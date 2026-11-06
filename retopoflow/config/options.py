@@ -419,6 +419,7 @@ class Options:
         'strokes snap dist':            10,         # pixels away to snap
         'strokes automerge':            True,
         'strokes merge dist':           10,         # pixels away to merge
+        'strokes connect neighbors':    True,       # Equals / T strips: sides connect to neighbouring boundary verts
 
         'knife automerge':              True,
         'knife merge dist':             10,         # pixels away to merge

@@ -26,7 +26,7 @@ from itertools import chain
 
 import bpy
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import intersect_line_line_2d as intersect_segment_segment_2d
 
 from ...config.options import visualization, options, retopoflow_datablocks
@@ -422,28 +422,49 @@ class RetopoFlow_Target:
         if point.is_2D(): return point
         return self.Point_to_Point2D(point)
 
-    def _iter_symmetry_points(self, point, normal):
+    def _symmetry_world_reflections(self):
+        '''
+        (point 4x4, normal 3x3) world-space reflections of the enabled mirror axes, combinations
+        included. The Mirror modifier mirrors in the TARGET's local frame, so the reflection is
+        M @ S @ M^-1 (RF3 negated world coordinates, i.e. mirrored around the world origin: with a
+        moved or rotated target, picking matched phantom images far from anything drawn).
+        '''
         mm = self.rftarget.mirror_mod
-        mx,my,mz = mm.x, mm.y, mm.z
+        xform = self.rftarget.xform
+        key = (mm.x, mm.y, mm.z, id(xform), id(xform.mx_p))
+        cached = getattr(self, '_symmetry_reflections_cache', None)
+        if cached and cached[0] == key: return cached[1]
+        M = Matrix(xform.mx_p)
+        Mi = M.inverted_safe()
+        mats = []
+        for fx, fy, fz in ((1,0,0), (0,1,0), (0,0,1), (1,1,0), (1,0,1), (0,1,1), (1,1,1)):
+            if (fx and not mm.x) or (fy and not mm.y) or (fz and not mm.z): continue
+            S = Matrix.Diagonal((-1 if fx else 1, -1 if fy else 1, -1 if fz else 1, 1))
+            R = M @ S @ Mi
+            mats.append((R, R.to_3x3().inverted_safe().transposed()))
+        self._symmetry_reflections_cache = (key, mats)
+        return mats
+
+    def _iter_symmetry_points(self, point, normal):
         yield ( point, normal )
-        if not mx and not my and not mz: return
-        px,py,pz = point
-        nx,ny,nz = normal
-        if mx:               yield ( Point((-px,  py,  pz)), Normal((-nx,  ny,  nz)) )
-        if my:               yield ( Point(( px, -py,  pz)), Normal(( nx, -ny,  nz)) )
-        if mz:               yield ( Point(( px,  py, -pz)), Normal(( nx,  ny, -nz)) )
-        if mx and my:        yield ( Point((-px, -py,  pz)), Normal((-nx, -ny,  nz)) )
-        if mx and mz:        yield ( Point((-px,  py, -pz)), Normal((-nx,  ny, -nz)) )
-        if my and mz:        yield ( Point(( px, -py, -pz)), Normal(( nx, -ny, -nz)) )
-        if mx and my and mz: yield ( Point((-px, -py, -pz)), Normal((-nx, -ny, -nz)) )
+        for R, Rn in self._symmetry_world_reflections():
+            yield ( Point(R @ Vector(point)), Normal(Rn @ Vector(normal)) )
 
     def iter_point2D_symmetries(self, co, normal, *, fwd=None):
+        '''
+        Screen positions of a point and its mirror images, ONE ENTRY PER IMAGE, in a fixed order
+        (None for an image that faces away or does not project). Callers zip the images of an
+        edge's / face's vertices, so they must stay aligned: RF3 dropped images, which paired
+        e.g. vertex A's mirror image with vertex B's real one and made phantom edges/faces.
+        Points somewhat outside the region are kept (an edge reaching off-screen when zoomed in
+        stays pickable); only far-off-screen points are dropped.
+        '''
         if not fwd: fwd = self.Vec_forward()
-        yield from (
-            pt2D
-            for (pt3D, no3D) in self._iter_symmetry_points(co, normal)
-            if self.Point2D_in_area(pt2D := self.Point_to_Point2D(pt3D)) and no3D.dot(fwd) <= 0
-        )
+        sx, sy = self.actions.size.x, self.actions.size.y
+        for (pt3D, no3D) in self._iter_symmetry_points(co, normal):
+            pt2D = self.Point_to_Point2D(pt3D)
+            ok = pt2D is not None and -sx <= pt2D.x <= 2 * sx and -sy <= pt2D.y <= 2 * sy and no3D.dot(fwd) <= 0
+            yield pt2D if ok else None
     def iter_point2D_nosymmetry(self, co, normal, *, fwd=None):
         yield self.Point_to_Point2D(co)
 

@@ -118,7 +118,7 @@ def main():
         with open(glog, 'w', encoding='utf-8', errors='replace') as log:
             subprocess.run([blender, '--factory-startup', '--python',
                             str(REPO / 'tests' / 'gui' / 'gui_session_cycles.py'), '--', '--out', str(gjson)],
-                           stdout=log, stderr=subprocess.STDOUT, timeout=900)
+                           stdout=log, stderr=subprocess.STDOUT, timeout=1500)
         if gjson.exists():
             g = json.loads(gjson.read_text(encoding='utf-8'))
             out['gui'] = {'status': 'ran', 'log': str(glog.relative_to(REPO))}
@@ -134,6 +134,54 @@ def main():
                                      'known_issue': None, 'description': '', 'message': g['errors'][0][:2000]})
         else:
             out['gui'] = {'status': 'crashed', 'log': str(glog.relative_to(REPO))}
+        # picking probe (HOTFIX 13A): no element picked far from the mouse / on a hidden back side
+        pjson = OUT_DIR / 'picking_probe.json'
+        if pjson.exists():
+            pjson.unlink()
+        with open(OUT_DIR / 'picking_probe.log', 'w', encoding='utf-8', errors='replace') as log:
+            subprocess.run([blender, '--factory-startup', '--python',
+                            str(REPO / 'tests' / 'gui' / 'gui_probe_picking.py'), '--', '--out', str(pjson)],
+                           stdout=log, stderr=subprocess.STDOUT, timeout=1200)
+        if pjson.exists():
+            pr = json.loads(pjson.read_text(encoding='utf-8'))
+            for s in pr['setups']:
+                bad = sum(s['far'].values()) + s.get('back_side', 0)
+                out['tests'].append({
+                    'id': 'tests.gui.picking_' + ''.join(ch if ch.isalnum() else '_' for ch in s['setup']).strip('_'),
+                    'category': 'G', 'status': 'pass' if bad == 0 and sum(s['hits'].values()) > 0 else 'fail',
+                    'duration_s': None, 'known_issue': None,
+                    'description': 'click picking returns only elements near the mouse (mirror images in the target frame)',
+                    'message': f"hits {s['hits']} far {s['far']} back side {s.get('back_side', 0)} {s['examples'][:2]}"[:2000],
+                })
+            if pr.get('errors'):
+                out['tests'].append({'id': 'tests.gui.picking_script', 'category': 'G', 'status': 'error', 'duration_s': None,
+                                     'known_issue': None, 'description': '', 'message': pr['errors'][0][:2000]})
+        else:
+            out['tests'].append({'id': 'tests.gui.picking_script', 'category': 'G', 'status': 'error', 'duration_s': None,
+                                 'known_issue': None, 'description': '', 'message': 'picking probe produced no results'})
+        # scenario scripts (HOTFIX 13A): one G test per scenario
+        for script, prefix, desc in (
+                ('gui_polystrips_hotfix.py', 'polystrips', 'PolyStrips stroke scenario (start position, duplicates, mirror, width)'),
+                ('gui_strokes_hotfix.py', 'strokes', 'Strokes neighbour connection scenario')):
+            if not (REPO / 'tests' / 'gui' / script).exists(): continue
+            sjson = OUT_DIR / (Path(script).stem + '.json')
+            if sjson.exists(): sjson.unlink()
+            with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
+                subprocess.run([blender, '--factory-startup', '--python', str(REPO / 'tests' / 'gui' / script),
+                                '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)
+            if not sjson.exists():
+                out['tests'].append({'id': f'tests.gui.{prefix}_script', 'category': 'G', 'status': 'error', 'duration_s': None,
+                                     'known_issue': None, 'description': desc, 'message': 'no results'})
+                continue
+            sr = json.loads(sjson.read_text(encoding='utf-8'))
+            for sc in sr['scenarios']:
+                out['tests'].append({
+                    'id': f'tests.gui.{prefix}_' + ''.join(ch if ch.isalnum() else '_' for ch in sc['name']).strip('_'),
+                    'category': 'G', 'status': 'pass' if sc['ok'] else 'fail', 'duration_s': None, 'known_issue': None,
+                    'description': desc, 'message': json.dumps(sc['detail'], default=str)[:2000]})
+            for err in sr.get('errors', []):
+                out['tests'].append({'id': f'tests.gui.{prefix}_script', 'category': 'G', 'status': 'error', 'duration_s': None,
+                                     'known_issue': None, 'description': desc, 'message': err[:2000]})
     else:
         out['gui'] = {'status': 'not run', 'reason': 'pass --gui to run (opens a Blender window)'}
 

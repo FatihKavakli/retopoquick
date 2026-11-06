@@ -183,6 +183,7 @@ class RetopoFlow(
             ('blender state',    lambda: failures_ui.update(self.blender_ui_reset() or {})),
             ('undo stack',       self.undo_clear),
             ('target',           self.done_target),
+            ('mirror viz',       self.free_mirror_viz),
             ('sources',          self.done_sources),
             ('fonts',            FontManager.unload_fontids),
             ('edit mode',        refresh_edit_mode),

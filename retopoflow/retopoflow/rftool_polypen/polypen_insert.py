@@ -24,12 +24,13 @@ import random
 from mathutils import Vector
 
 from mathutils.geometry import intersect_line_line_2d as intersect2d_segment_segment
+from mathutils.geometry import intersect_line_line
 
 from ..rftool import RFTool
 from ..rfwidgets.rfwidget_default import RFWidget_Default_Factory
 from ..rfwidgets.rfwidget_hidden  import RFWidget_Hidden_Factory
 from ..rfmesh.rfmesh_wrapper import RFVert, RFEdge, RFFace
-from ..rfmesh import polypen_ops, mesh_ops
+from ..rfmesh import polypen_ops, mesh_ops, topology_check
 
 from ...addon_common.common import gpustate
 from ...addon_common.common.drawing import (
@@ -147,7 +148,23 @@ class PolyPen_Insert():
     @FSM.on_state('insert')
     def insert(self):
         self.rfcontext.undo_push('insert')
-        return self._insert()
+        bm = self.rfcontext.rftarget.bme
+        before = set(bm.faces)
+        ret = self._insert()
+        # HOTFIX 13A shared validation: faces this click created must be clean topology
+        bm = self.rfcontext.rftarget.bme
+        new = [f for f in bm.faces if f not in before]
+        if new and ret != 'main':
+            axes, th = topology_check.mirror_spec(self.rfcontext.rftarget)
+            to_world = lambda co: Vector(self.rfcontext.rftarget.xform.l2w_point(Point(co)))
+            problems = topology_check.check(bm, new, to_world=to_world, mirror_axes=axes, mirror_threshold=th)
+            if problems:
+                dprint(f'PolyPen: not created: {problems}')
+                self.rfcontext.undo_cancel()
+                if hasattr(self.rfcontext, 'show_overlay'):
+                    self.rfcontext.show_overlay('error', f'PolyPen: not created: {problems[0]}', self.rfcontext.ERROR_MESSAGE_DURATION)
+                return 'main'
+        return ret
 
 
     @RFTool.on_mouse_move
@@ -394,6 +411,20 @@ class PolyPen_Insert():
         o = Point(ray.o)
         return self._pp_local(o + Vec(ray.d)) - self._pp_local(o)
 
+    def _pp_edge_point(self, edge, fallback):
+        """
+        Point of `edge` under the mouse (closest to the view ray), in target space: the knife
+        ends where the cursor is on screen. The source hit can be far from the edge in depth
+        (target above the surface, grazing views), so its closest point drifted along the edge.
+        """
+        ray = self.rfcontext.Point2D_to_Ray(self.actions.mouse)
+        if not ray: return fallback
+        o = Vector(self._pp_local(Point(ray.o)))
+        d = Vector(self._pp_local(Point(ray.o) + Vec(ray.d))) - o
+        a, b = edge.verts[0].co, edge.verts[1].co
+        hit = intersect_line_line(a, b, o, o + d)
+        return hit[0] if hit else fallback
+
     def _pp_wrap(self, bmv):
         return self.rfcontext.rftarget._wrap_bmvert(mesh_ops.unwrap(bmv))
 
@@ -419,12 +450,14 @@ class PolyPen_Insert():
         elif self.nearest_vert:
             self.prep_move(bmverts=[bmv0], action_confirm=(lambda: self.actions.released('insert')))
             return 'move'
-        elif self.nearest_edge and co is not None:
-            e1 = mesh_ops.unwrap(self.nearest_edge)
+        elif (hover_edge := self.nearest_edge or self.insert_edge) and co is not None:
+            # the edge the preview shows (insert distance) is the edge that is cut: RF3 previewed
+            # the split up to 'polypen insert dist' but cut only within 'polypen merge dist'
+            e1 = mesh_ops.unwrap(hover_edge)
             special = self._try_knife_special(bm, s, e1, co)
             if special is not None:
                 return special
-            target = {'edge': e1, 'co': co}
+            target = {'edge': e1, 'co': self._pp_edge_point(e1, co)}
             constrain = e1.verts[0].co.copy(), e1.verts[1].co.copy()
         elif self.nearest_face and co is not None and (s in mesh_ops.unwrap(self.nearest_face).verts or not s.link_faces):
             target = {'face': mesh_ops.unwrap(self.nearest_face), 'co': co}

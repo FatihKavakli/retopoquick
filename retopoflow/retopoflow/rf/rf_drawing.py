@@ -44,6 +44,7 @@ from ...addon_common.terminal.term_printer import sprint
 from ...config.options import options, visualization, themes
 from ...addon_common.common import draw_registry
 from ..overlay import OverlayTheme, TransientOverlays, DrawMemo
+from ..rfmesh import mirror_viz
 
 
 class RetopoFlow_Drawing:
@@ -59,12 +60,102 @@ class RetopoFlow_Drawing:
             # self.document.body.dirty(cause='--> options changed', children=True)
             for d in self.rfsources_draw: d.replace_opts(source_opts)
             self.update_overlay_theme()
+            self.mirror_viz_update()            # mirror display mode / effect changed
         options.add_callback(callback)
         self._draw_count = 0
         self.overlays = TransientOverlays()
         self._draw_memo = DrawMemo(max_entries=256)
         self._overlay_timer = None
+        self._mirror_viz = mirror_viz.MirrorVizCache()
+        self._mirror_batches = None
         self.update_overlay_theme()
+
+    ##################################
+    # mirror visualization (Edge / Face): geometry computed once, drawn as small batches
+
+    def _mirror_viz_key(self):
+        mode = options['symmetry view']
+        mm = getattr(self.rftarget, 'mirror_mod', None)
+        axes = tuple(a for a in mirror_viz.AXES if mm and getattr(mm, a))
+        if mode not in {'Edge', 'Face'} or not axes: return None
+        mx = lambda M: tuple(round(v, 6) for row in M for v in row)
+        return (mode, axes, mx(self.rftarget.xform.mx_p),
+                tuple((rfs.obj.name, mx(rfs.obj.matrix_world)) for rfs in self.rfsources),
+                round(visualization.get_source_settings().get('normal offset', 0.0), 9))
+
+    def mirror_viz_update(self):
+        '''Rebuild the cached mirror geometry when mode, axes, sources or transforms changed (not in a draw callback).'''
+        if not hasattr(self, '_mirror_viz') or not getattr(self, 'loading_done', False): return
+        key = self._mirror_viz_key()
+        if key is None:
+            self._mirror_viz.clear(); self._mirror_batches = None
+            return
+        mode, axes = key[0], key[1]
+        def compute():
+            dg = bpy.context.evaluated_depsgraph_get()
+            Vs, Ts, Ns, off = [], [], [], 0
+            for rfs in self.rfsources:
+                eobj = rfs.obj.evaluated_get(dg)
+                me = eobj.to_mesh()
+                try:
+                    V, T, N = mirror_viz.mesh_arrays(me, rfs.obj.matrix_world)
+                finally:
+                    eobj.to_mesh_clear()
+                Vs.append(V); Ts.append(T + off); Ns.append(N); off += len(V)
+            import numpy as np
+            V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
+            T = np.concatenate(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)
+            N = np.concatenate(Ns) if Ns else np.zeros((0, 3))
+            origin = tuple(self.rftarget.xform.l2w_point(Point((0, 0, 0))))
+            offset = key[4] * 2
+            out = {}
+            for a in axes:
+                nrm = tuple(self.rftarget.xform.l2w_normal(Vector({'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}[a])))
+                if mode == 'Edge':
+                    out[a] = mirror_viz.plane_segments(V, T, N, origin, nrm, offset=offset)
+                else:
+                    out[a] = mirror_viz.side_triangles(V, T, N, origin, nrm, mirror_viz.MIRRORED_SIDE[a], offset=offset)
+            return {'mode': mode, 'axes': out}
+        if self._mirror_viz.rebuild_if_needed(key, compute) or self._mirror_batches is None:
+            self._mirror_batches = self._make_mirror_batches(self._mirror_viz.geometry)
+
+    def _make_mirror_batches(self, geometry):
+        if geometry is None or bpy.app.background: return None
+        from gpu_extras.batch import batch_for_shader
+        batches = {}
+        if geometry['mode'] == 'Edge':
+            shader = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR')
+            for a, segs in geometry['axes'].items():
+                if len(segs) == 0: continue
+                batches[a] = (shader, batch_for_shader(shader, 'LINES', {'pos': segs.reshape(-1, 3).astype('float32')}))
+        else:
+            shader = gpu.shader.from_builtin('UNIFORM_COLOR')
+            for a, tris in geometry['axes'].items():
+                if len(tris) == 0: continue
+                batches[a] = (shader, batch_for_shader(shader, 'TRIS', {'pos': tris.reshape(-1, 3).astype('float32')}))
+        return {'mode': geometry['mode'], 'batches': batches}
+
+    def free_mirror_viz(self):
+        if hasattr(self, '_mirror_viz'): self._mirror_viz.clear()
+        self._mirror_batches = None
+
+    def draw_mirror_viz(self):
+        mb = getattr(self, '_mirror_batches', None)
+        if not mb: return
+        effect = options['symmetry effect']
+        gpustate.blend('ALPHA')
+        gpustate.depth_test('LESS_EQUAL')
+        gpustate.depth_mask(False)
+        w, h = self.drawing.get_screensize()
+        for a, (shader, batch) in mb['batches'].items():
+            color = self.overlay_theme.color(f'symmetry {a}', effect)
+            shader.bind()
+            shader.uniform_float('color', color)
+            if mb['mode'] == 'Edge':
+                shader.uniform_float('lineWidth', 3.0 * self.drawing.get_dpi_mult())
+                shader.uniform_float('viewportSize', (w, h))
+            batch.draw(shader)
+        gpustate.depth_mask(True)
 
     ##################################
     # overlays: theme, short-lived feedback
@@ -201,22 +292,9 @@ class RetopoFlow_Drawing:
 
         if options['symmetry view'] != 'None' and self.rftarget.mirror_mod.xyz:
             if options['symmetry view'] in {'Edge', 'Face'}:
-                # get frame of target, used for symmetry decorations on sources
-                ft = self.rftarget.get_frame()
-                # render sources
-                for rs,rfs in zip(self.rfsources, self.rfsources_draw):
-                    rfs.draw(
-                        view_forward, self.unit_scaling_factor,
-                        buf_matrix_target, buf_matrix_target_inv,
-                        buf_matrix_view, buf_matrix_view_invtrans, buf_matrix_proj,
-                        1.00, 0.05,  # alpha above, alpha below
-                        False, 0.5,  # cull backfaces, alpha_backfaces
-                        False,       # draw mirrored
-                        symmetry=self.rftarget.mirror_mod.xyz,
-                        symmetry_view=options['symmetry view'],
-                        symmetry_effect=options['symmetry effect'],
-                        symmetry_frame=ft,
-                    )
+                # RF3 redrew every source mesh (twice) each frame here; the visible part (the
+                # crossing line / the mirrored side) is now cached geometry (mirror_viz_update)
+                self.draw_mirror_viz()
             elif options['symmetry view'] == 'Plane':
                 # draw symmetry planes
                 gpustate.depth_test('LESS_EQUAL')

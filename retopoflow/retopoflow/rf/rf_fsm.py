@@ -54,6 +54,8 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         if timer and hasattr(self, 'lifecycle'):
             self.lifecycle_mark_event() # an operation starting in this event can be cancelled
             if self.apply_session_guard(): return
+        if timer and hasattr(self, 'mirror_viz_update'):
+            self.mirror_viz_update()    # cheap unless mirror mode / axes / transforms changed
         if not self.loading_done:
             # calling self.fsm.update() in case mouse is hovering over ui
             self.fsm.update()

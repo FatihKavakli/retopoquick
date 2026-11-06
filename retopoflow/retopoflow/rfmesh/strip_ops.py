@@ -234,10 +234,11 @@ def auto_count(length, width):
     return max(1, int(round(length / width)))
 
 
-def plan(points, *, width, split_angle=60.0, count=None, smooth_error=None):
+def plan(points, *, width, split_angle=60.0, count=None, smooth_error=None, segment_length=None):
     '''
     The layout of a strip along a stroke: a list of spans (one per corner-free piece) with their
-    Path and segment count. count=None: square quads; otherwise distributed by span length.
+    Path and segment count. count=None: quads `segment_length` long (default: square, = width);
+    otherwise distributed by span length.
     '''
     spacing = max(width / 8, 1e-6)
     pts = resample(points, spacing)
@@ -253,7 +254,7 @@ def plan(points, *, width, split_angle=60.0, count=None, smooth_error=None):
         spans.append(Path(fit_curve(seg, err)))
     total = sum(s.length for s in spans)
     if count is None:
-        counts = [auto_count(s.length, width) for s in spans]
+        counts = [auto_count(s.length, segment_length or width) for s in spans]
     else:
         counts = [max(1, int(round(count * s.length / total))) for s in spans]
         diff = count - sum(counts)
@@ -267,22 +268,25 @@ def plan(points, *, width, split_angle=60.0, count=None, smooth_error=None):
     return [{'path': s, 'count': c} for s, c in zip(spans, counts)]
 
 
-def cross_sections(spans, *, width, normal, start_side=None, max_miter=2.0):
+def cross_sections(spans, *, width, normal, start_side=None, max_miter=2.0, width_at=None):
     '''
     Center, side direction and half width of every cross section (edge across the strip).
     The side direction lies in the surface tangent plane (normal x tangent) and never flips
     between neighbours (no twist); at a corner between spans the section is mitred: it lies on
     the bisector and is longer by 1/cos(half angle) (capped), so the strip keeps its width.
+    width_at(f): width at fraction f (0..1) of the strip's length (default: constant `width`).
     '''
     sections = []
     prev_side = Vector(start_side) if start_side is not None else None
+    total = sum(span['path'].length for span in spans) or 1.0
+    before = 0.0
     for si, span in enumerate(spans):
         path, n = span['path'], span['count']
         for i in range(n + 1):
             if si > 0 and i == 0: continue          # shared with the previous span's end
             d = path.length * i / n
             c, t = path.at(d)
-            hw = width / 2
+            hw = (width_at((before + d) / total) if width_at else width) / 2
             if i == n and si < len(spans) - 1:
                 # corner: bisector of the incoming and outgoing directions
                 t_out = spans[si + 1]['path'].at(0.0)[1]
@@ -300,6 +304,7 @@ def cross_sections(spans, *, width, normal, start_side=None, max_miter=2.0):
                 side = -side
             sections.append((c, side, hw))
             prev_side = side
+        before += path.length
     return sections
 
 
@@ -382,15 +387,21 @@ def build(bme, points, *, width, project, normal, to_world, to_local, split_angl
     pts = [Vector(p) for p in points]
     def edge_len(e): return (to_world(e.verts[0].co) - to_world(e.verts[1].co)).length
     def edge_mid(e): return (to_world(e.verts[0].co) + to_world(e.verts[1].co)) / 2
+    L0 = edge_len(start_edge) if start_edge is not None else None
+    L1 = edge_len(end_edge) if end_edge is not None else None
+    segment_length = None
     if size_method == 'SNAPPED':
-        snapped = [edge_len(e) for e in (start_edge, end_edge) if e is not None]
+        snapped = [l for l in (L0, L1) if l is not None]
         if snapped: width = sum(snapped) / len(snapped)
+        hints = [h for h in (spacing_hint(e, to_world) for e in (start_edge, end_edge) if e is not None) if h]
+        if hints: segment_length = sum(hints) / len(hints)     # quads as long as the strip it extends
     if width <= 0: raise StripError('strip width must be positive')
     # attached ends: the strip starts / ends at the edge's midpoint
     if start_edge is not None: pts = [edge_mid(start_edge)] + pts
     if end_edge is not None: pts = pts + [edge_mid(end_edge)]
-    spans = plan(pts, width=width, split_angle=split_angle, count=count)
-    secs = cross_sections(spans, width=width, normal=normal)
+    spans = plan(pts, width=width, split_angle=split_angle, count=count, segment_length=segment_length)
+    secs = cross_sections(spans, width=width, normal=normal,
+                          width_at=width_profile(width, L0, L1, size_method, sum(s['path'].length for s in spans)))
     left, right = rails(secs, project)
     n = len(secs)
     with mesh_ops.transaction(bme, 'PolyStrips stroke'):
@@ -411,17 +422,69 @@ def build(bme, points, *, width, project, normal, to_world, to_local, split_angl
         return {'faces': faces, 'left': lv, 'right': rv, 'width': width, 'count': n - 1}
 
 
+def spacing_hint(edge, to_world):
+    '''Length of the quads the edge's face continues (its edges leaving `edge`), or None.'''
+    edge = mesh_ops.unwrap(edge)
+    ls = []
+    for f in edge.link_faces:
+        for e in f.edges:
+            if e is edge: continue
+            if len(set(e.verts) & set(edge.verts)) == 1:
+                ls.append((to_world(e.verts[0].co) - to_world(e.verts[1].co)).length)
+    return sum(ls) / len(ls) if ls else None
+
+
+def width_profile(width, L0, L1, size_method, length):
+    '''
+    Width along the strip (fraction 0..1). Attached ends keep their edge's length; SNAPPED
+    interpolates linearly between the attached edges (uneven neighbours), otherwise the width
+    eases from the edge's length to `width` over two of the larger widths (no sudden step at the end).
+    '''
+    if L0 is None and L1 is None: return None
+    if size_method == 'SNAPPED':
+        if L0 is not None and L1 is not None: return lambda f: L0 + (L1 - L0) * f
+        L = L0 if L0 is not None else L1
+        return lambda f: L
+    # blend over twice the larger of the two widths (each end), at most half the strip
+    b0 = min(0.5, 2 * max(width, L0) / length) if L0 is not None and length > 0 else 0.5
+    b1 = min(0.5, 2 * max(width, L1) / length) if L1 is not None and length > 0 else 0.5
+    ease = lambda t: t * t * (3 - 2 * t)
+    def w(f):
+        out = width
+        if L0 is not None and f < b0: out = L0 + (out - L0) * ease(f / b0)
+        if L1 is not None and f > 1 - b1: out = L1 + (out - L1) * ease((1 - f) / b1)
+        return out
+    return w
+
+
 def _orient_like_neighbours(faces, normal, to_world):
-    '''Face normals point away from the source (same side as the surface normal).'''
-    import bmesh as _bmesh
-    flip = []
+    '''
+    One orientation for the whole strip (its faces are consistent with each other): the same
+    winding as attached existing faces across shared edges, otherwise facing away from the
+    source (majority of the faces, so a twisting surface does not flip single faces).
+    '''
+    faces = [f for f in faces if f.is_valid]
+    if not faces: return
+    new = set(faces)
+    votes = []
     for f in faces:
-        c = sum((to_world(v.co) for v in f.verts), Vector((0, 0, 0))) / len(f.verts)
-        ws = [to_world(v.co) for v in f.verts]
-        fn = (ws[1] - ws[0]).cross(ws[2] - ws[0])
-        if fn.dot(Vector(normal(c))) < 0: flip.append(f)
-    for f in flip:
-        f.normal_flip()
+        for e in f.edges:
+            if len(e.link_loops) != 2: continue
+            l0, l1 = e.link_loops
+            if (l0.face in new) == (l1.face in new): continue
+            votes.append(l0.vert is l1.vert)                 # same direction: needs a flip
+    if votes:
+        flip = sum(votes) > len(votes) / 2
+    else:
+        score = 0
+        for f in faces:
+            ws = [to_world(v.co) for v in f.verts]
+            c = sum(ws, Vector((0, 0, 0))) / len(ws)
+            fn = (ws[1] - ws[0]).cross(ws[2] - ws[0])
+            score += 1 if fn.dot(Vector(normal(c))) < 0 else -1
+        flip = score > 0
+    if flip:
+        for f in faces: f.normal_flip()
     for f in faces: f.normal_update()
 
 

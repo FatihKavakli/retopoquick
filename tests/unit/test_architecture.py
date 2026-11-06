@@ -80,6 +80,14 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/strip_ops.py (PolyStrips) builds on mesh_ops only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.strip_ops']), ['retopoflow.rfmesh.mesh_ops'])
 
+    def test_topology_check_dependencies(self):
+        """rfmesh/topology_check.py (HOTFIX 13A shared validation) builds on mesh_ops only."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.topology_check']), ['retopoflow.rfmesh.mesh_ops'])
+
+    def test_mirror_viz_has_no_addon_dependencies(self):
+        """rfmesh/mirror_viz.py (HOTFIX 13A mirror display geometry) is pure numpy."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.mirror_viz']), [])
+
     def test_polypen_ops_dependencies(self):
         """rfmesh/polypen_ops.py builds on mesh_ops and selection only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.polypen_ops']),

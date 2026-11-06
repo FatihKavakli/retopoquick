@@ -342,7 +342,10 @@ def driver():
             # after exit: nothing of RF draws or waits on a timer any more
             redraw_window(win)
             if kind == 'viewport':
-                rec['viewport_ok'] = rec.get('viewport_ok', False) and DR.live() == 0
+                mc = vp_state.get('mirror_cache')
+                freed = mc is not None and mc.geometry is None
+                rec['steps'].append(f'{"ok  " if freed else "FAIL"} mirror geometry freed on exit')
+                rec['viewport_ok'] = rec.get('viewport_ok', False) and DR.live() == 0 and freed
             rec['steps'].append(f'after exit: registry live={DR.live()} {DR.describe()}')
             rec['steps'].append(f'3D views after exit: {view3d_summary(win)}')
             # join the split back: close the smaller 3D view
@@ -826,6 +829,67 @@ def check_viewport(rf, rec, out):
     redraw(1)
     chk('rolled-back action reported in viewport', msg and 'failing viewport action' in msg, msg)
     rf.overlays.clear()
+
+    # 9. mirror display (HOTFIX 13A): Edge/Face geometry cached outside drawing, invalidated by
+    #    mode / axes / source transforms, never rebuilt in a draw callback, freed on exit
+    import numpy as np
+    opts = sys.modules['retopoflow.config.options'].options
+    mm = rf.rftarget.mirror_mod
+    saved = (opts['symmetry view'], mm.x, mm.y, mm.z)
+    had_mirror = any(m.type == 'MIRROR' for m in rf.rftarget.obj.modifiers)
+    cache = rf._mirror_viz
+    origin = np.array(tuple(rf.rftarget.xform.l2w_point(maths.Point((0, 0, 0)))))
+    mm.x, mm.y, mm.z = True, False, False
+    opts['symmetry view'] = 'Edge'
+    rf.mirror_viz_update()
+    b0 = cache.builds
+    segs = cache.geometry['axes']['x'] if cache.geometry else np.zeros((0, 2, 3))
+    s9 = dict(stats)
+    redraw(3)
+    chk('mirror Edge: crossing line built once, drawn from cache', len(segs) > 0 and rf._mirror_batches and cache.builds == b0
+        and stats['errors'] == s9['errors'], f'{len(segs)} segments, builds {cache.builds}')
+    off = abs((segs.reshape(-1, 3) - origin)[:, 0]).max() if len(segs) else 1
+    chk('mirror Edge: segments lie on the mirror plane', off < 0.05, f'max |x - plane| {off:.4f}')
+    rf.mirror_viz_update(); rf.mirror_viz_update()
+    chk('mirror: unchanged state does not rebuild', cache.builds == b0, cache.builds)
+    srcobj = bpy.data.objects['gui_source']
+    loc = tuple(srcobj.location)
+    srcobj.location.x += 0.3
+    bpy.context.view_layer.update()
+    rf.mirror_viz_update()
+    moved = cache.geometry['axes']['x']
+    srcobj.location = loc
+    bpy.context.view_layer.update()
+    rf.mirror_viz_update()
+    chk('mirror: moving a source invalidates the cache', cache.builds == b0 + 2 and len(moved) > 0
+        and abs(len(moved) - len(segs)) >= 0, f'builds {cache.builds - b0}')
+    opts['symmetry view'] = 'Face'
+    rf.mirror_viz_update()
+    tris = cache.geometry['axes']['x'] if cache.geometry and cache.geometry['mode'] == 'Face' else np.zeros((0, 3, 3))
+    side = ((tris.mean(axis=1) - origin)[:, 0] < 0).all() if len(tris) else False
+    redraw(2)
+    chk('mirror Face: only mirrored-side (-x) source triangles', len(tris) > 0 and side and stats['errors'] == s9['errors'],
+        f'{len(tris)} triangles')
+    mm.y = True
+    rf.mirror_viz_update()
+    chk('mirror: enabling an axis rebuilds for it', set(cache.geometry['axes']) == {'x', 'y'}, sorted(cache.geometry['axes']))
+    for mode in ('Plane', 'None'):
+        opts['symmetry view'] = mode
+        rf.mirror_viz_update()
+        redraw(1)
+        chk(f'mirror {mode}: cached geometry released', cache.geometry is None and rf._mirror_batches is None)
+    opts['symmetry view'] = 'Edge'
+    rf.mirror_viz_update()
+    opts['symmetry view'], mm.x, mm.y, mm.z = saved
+    if not had_mirror:
+        # enabling an axis created a Mirror modifier on the target (as the UI does); this test
+        # put it there, so it removes it again (the session must leave the object as it was)
+        for m in [m for m in rf.rftarget.obj.modifiers if m.type == 'MIRROR']:
+            rf.rftarget.obj.modifiers.remove(m)
+        mm.mod = None
+    rf.mirror_viz_update()
+    out['mirror_cache'] = cache
+    out['mirror_left_built'] = cache.geometry is not None
     out['draw_live_before_exit'] = DR.live()
     out['ok'] = bool(ok)
 
@@ -928,8 +992,7 @@ def check_polypen(rf, rec, out):
         tool.next_state = None
         inspect.unwrap(type(tool).set_next_state)(tool)      # (skip the once-per-frame filter)
         state = tool.next_state
-        rf.undo_push('insert')
-        tool._insert()
+        inspect.unwrap(type(tool).insert)(tool)              # the insert state: undo step, operation, validation
         tool._fsm.force_set_state('main')
         rf.dirty()
         return state
@@ -992,7 +1055,7 @@ def check_polypen(rf, rec, out):
         if free_pt is not None:
             st2 = click(free_pt, 'Quad-Only')
             chk('Quad mode: extrude a chain of two boundary edges', st2 == 'edge-extrude'
-                and counts(rf.rftarget)[2] == n1[2] + 2 and valid(), (st2, n1, counts(rf.rftarget)))
+                and counts(rf.rftarget)[2] == n1[2] + 2 and valid(), (st2, n1, counts(rf.rftarget), rf.overlays.get('error')))
         else:
             rec['steps'].append('     extrude: no free point around the strip (not tested)')
     chk('Quad mode: one click makes a quad', st1 == 'edge-quad' and counts(rf.rftarget)[2] >= n0[2] + 1 and valid())
@@ -1018,6 +1081,8 @@ def check_polypen(rf, rec, out):
     if best: pair = best[1:]
     if pair:
         a, b = pair
+        rf.rftarget.bme.verts.index_update()
+        knife_idx = (a.index, [v.index for v in vis])          # (undo below rebuilds the BMesh)
         rf.select(rf.rftarget._wrap_bmvert(a))
         n0 = counts(rf.rftarget)
         xy = rf.Point_to_Point2D(maths.Point(bpy.data.objects['gui_target'].matrix_world @ b.co)) if False else rf.Point_to_Point2D(rf.rftarget._wrap_bmvert(b).co)
@@ -1030,11 +1095,149 @@ def check_polypen(rf, rec, out):
     else:
         chk('knife pair of visible target vertices', False)
 
+    # HOTFIX 13A Issue 2: knife candidates by screen distance (what the preview shows is what is cut)
+    if pair:
+        yield from check_polypen_knife_distance(rf, rec, chk, click, valid, *knife_idx, maths, opts)
+
     while len(rf._undostack._undo) > depth: rf.undo_pop()
     chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
     for k, v in saved.items(): opts[k] = v
     opts.clean(force=True)
     out['ok'] = bool(ok)
+
+
+def check_polypen_knife_distance(rf, rec, chk, click, valid, ia, vis_idx, maths, opts):
+    """
+    Selected vertex a; the mouse placed at measured screen distances from a target edge e that is
+    several faces away: near (4 px) -> knife to e; between merge and insert distance -> the
+    previewed edge is the cut edge; inside a face, farther than the insert distance from every
+    edge -> no edge is cut; between two edges -> the closer one; same pixel distances at other
+    zoom levels. (Elements are looked up by index after every undo: undo rebuilds the BMesh.)
+    """
+    import inspect
+    from mathutils import Vector
+    from mathutils.geometry import intersect_point_line
+    tool = next(t for t in rf.rftools if t.name == 'PolyPen')
+    dpi = rf.drawing.get_dpi_mult()
+    xf = rf.rftarget.xform
+    scr = lambda co: Vector(rf.Point_to_Point2D(maths.Point(xf.l2w_point(co))))
+    bm = rf.rftarget.bme
+    bm.verts.ensure_lookup_table()
+    a = bm.verts[ia]
+    near_a = set(a.link_faces)
+    visset = {bm.verts[i] for i in vis_idx}
+    faces = [f for f in bm.faces if a not in f.verts and len(f.verts) == 4
+             and not (near_a & {g for v in f.verts for g in v.link_faces}) and all(v in visset for v in f.verts)]
+    if not faces:
+        chk('knife distance: a quad several faces away from the selected vertex', False)
+        return
+    f = min(faces, key=lambda f: (f.calc_center_median() - a.co).length)     # the nearest quad not touching a's faces
+    fv = [v.index for v in f.verts]                       # quad corners in order
+    E1, E2 = (fv[0], fv[1]), (fv[2], fv[3])               # opposite sides
+    def resolve():
+        bm = rf.rftarget.bme
+        bm.verts.ensure_lookup_table()
+        return bm, bm.verts[ia], [bm.verts[i].co.copy() for i in E1], [bm.verts[i].co.copy() for i in E2],             sum((bm.verts[i].co for i in fv), Vector()) / 4
+    def mid_and_perp(E, center):
+        p0, p1 = scr(E[0]), scr(E[1])
+        m = (p0 + p1) / 2
+        d = (p1 - p0).normalized()
+        perp = Vector((-d.y, d.x))
+        if perp.dot(scr(center) - m) < 0: perp = -perp          # into the face
+        return m, perp
+    def on_edge(v, E):
+        if v is None: return False
+        pt, t = intersect_point_line(v.co, E[0], E[1])
+        return -1e-6 <= t <= 1 + 1e-6 and (pt - v.co).length < 1e-4 * max(1.0, (E[1] - E[0]).length)
+    def select_a():
+        bm, va, *_ = resolve()
+        rf.deselect_all()
+        rf.select(rf.rftarget._wrap_bmvert(va))
+    def run(xy):
+        select_a()
+        bm, va, c1, c2, _ = resolve()
+        before = {v.co.to_tuple(6) for v in bm.verts}
+        n0 = counts(rf.rftarget)
+        st = click(xy, 'Tri/Quad')
+        ins = tool.insert_edge is not None
+        hit = rf.actions.hit_pos
+        bm = rf.rftarget.bme
+        new = [v for v in bm.verts if v.co.to_tuple(6) not in before]
+        end = min(new, key=lambda v: (scr(v.co) - Vector(xy)).length) if new else None     # the vertex under the mouse
+        n1 = counts(rf.rftarget)
+        res = {'state': st, 'cut_e1': on_edge(end, c1), 'cut_e2': on_edge(end, c2), 'faces': n1[2] - n0[2],
+               'valid': valid(), 'insert_edge': ins,
+               'end_px': round((scr(end.co) - Vector(xy)).length, 1) if end else None,
+               'end_off_e1': f'{(intersect_point_line(end.co, *c1)[0] - end.co).length:.2e}' if end else None}
+        rf.undo_pop()
+        return res
+    # frame a and the quad so the quad is large enough on screen for pixel distances to mean something
+    r3d = rf.actions.r3d
+    view0 = (r3d.view_location.copy(), r3d.view_distance)
+    _, va, c1, c2, center = resolve()
+    wa, wc = Vector(xf.l2w_point(va.co)), Vector(xf.l2w_point(center))
+    r3d.view_location = (wa + wc) / 2
+    for _ in range(3):
+        redraw_window(rf.actions.window)
+        sep = (scr(va.co) - scr(center)).length
+        if sep > 1: r3d.view_distance *= sep / (0.4 * rf.actions.region.width)
+    redraw_window(rf.actions.window)
+    yield 0.2
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    _, _, c1, c2, center = resolve()
+    m1, p1 = mid_and_perp(c1, center)
+    m2, _ = mid_and_perp(c2, center)
+    merge, insert = opts['polypen merge dist'] * dpi, opts['polypen insert dist'] * dpi
+    r = run(m1 + p1 * 4 * dpi)
+    chk('knife: cursor 4 px from an edge several faces away cuts to that edge', r['cut_e1'] and r['faces'] >= 2 and r['valid'], r)
+    between = (merge + insert) / 2
+    r = run(m1 + p1 * between)
+    chk(f'knife: cursor {between:.0f} px (between merge and insert distance) cuts the previewed edge',
+        r['insert_edge'] and r['cut_e1'] and r['valid'], r)
+    gap = (m2 - m1).length / 2
+    if gap > insert + 2:
+        r = run((m1 + m2) / 2)
+        chk(f'knife: cursor in a face {gap:.0f} px from its sides cuts no edge',
+            not r['cut_e1'] and not r['cut_e2'] and r['faces'] == 0 and r['valid'], r)
+    else:
+        rec['steps'].append(f'     knife far: faces too small on screen ({gap:.0f} px), not tested')
+    # two candidate edges within the insert distance: e1 at 5 px, the quad side at its corner at 12 px
+    corner, other = scr(c1[0]), scr(c1[1])
+    along = (other - corner).normalized()
+    r = run(corner + along * 12 * dpi + p1 * 5 * dpi)
+    chk('knife: two edges in reach, the closer one is cut', r['cut_e1'] and r['valid'], r)
+    # zoom levels: the candidate distance is in screen pixels (with UI scale), not scene units
+    dist0 = r3d.view_distance
+    for zoom in (0.6, 1.8):
+        r3d.view_distance = dist0 * zoom
+        redraw_window(rf.actions.window)
+        yield 0.2
+        _, _, c1, _, center = resolve()
+        m1z, p1z = mid_and_perp(c1, center)
+        res = []
+        for d in (6 * dpi, insert + 6 * dpi):
+            select_a()
+            xy = maths.Point2D(m1z + p1z * d)
+            rf.actions.mouse = xy
+            rf.actions.hit_pos = rf.raycast_sources_Point2D(xy)[0]
+            rf._draw_count += 1
+            rf.get_accel_visible(force=True)
+            tool.gather_selection(); tool.gather_visible()
+            inspect.unwrap(type(tool).set_next_state)(tool)
+            e = tool.insert_edge
+            res.append(e is not None and {v.index for v in mesh_unwrap(e).verts} == set(E1))
+        chk(f'knife at zoom x{zoom}: edge is a candidate at 6 px, not at insert distance + 6 px', res == [True, False], res)
+    r3d.view_location, r3d.view_distance = view0
+    redraw_window(rf.actions.window)
+    yield 0.2
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    rf.deselect_all()
+
+
+def mesh_unwrap(e):
+    return getattr(e, 'bmelem', e)
 
 
 def check_polystrips(rf, rec, out):

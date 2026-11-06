@@ -383,7 +383,11 @@ def extrude_edges(bme, edges, offset_fn):
     with mesh_ops.transaction(bme, 'PolyPen extrude'):
         new = [mesh_ops.create_vert(bme, Vector(offset_fn(v.co.copy()))) for v in chain]
         for (a0, a1), (b0, b1) in zip(zip(chain, chain[1:]), zip(new, new[1:])):
-            mesh_ops.create_face(bme, [a0, a1, b1, b0])
+            # wind opposite to the existing face on the shared edge (HOTFIX 13A: the extruded
+            # quads had flipped normals when the existing face ran a0 -> a1)
+            e = mesh_ops.edge_between(a0, a1)
+            same_dir = e is not None and e.link_loops and e.link_loops[0].vert is a0
+            mesh_ops.create_face(bme, [a1, a0, b0, b1] if same_dir else [a0, a1, b1, b0])
         side = [mesh_ops.edge_between(b0, b1) for b0, b1 in zip(new, new[1:])]
         return side, new
 

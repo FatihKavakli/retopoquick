@@ -55,7 +55,7 @@ from ...addon_common.common.drawing import DrawCallbacks
 from ...addon_common.common.timerhandler import StopwatchHandler
 from ...addon_common.terminal.term_printer import sprint
 from ...config.options import options, themes
-from ..rfmesh import stroke_ops, mesh_ops
+from ..rfmesh import stroke_ops, mesh_ops, topology_check
 
 from .strokes_utils import (
     process_stroke_filter, process_stroke_source,
@@ -75,6 +75,7 @@ class Strokes_Insert():
 
         self.connection_pre = None
         self.connection_post = None
+        self._sk_conn_preview = None
 
     def _nearest_connection(self):
         if not options['strokes snap stroke']: return None
@@ -117,6 +118,69 @@ class Strokes_Insert():
     @RFWidget.on_actioning('Strokes stroke')
     def stroking(self):
         self.connection_post = self._nearest_connection()
+        self._sk_preview_connections()
+
+    def _sk_preview_connections(self):
+        '''
+        HOTFIX 13A: while the stroke is drawn, the neighbouring vertices the new strip's sides
+        will connect to (Equals / T extrusion of the selected edges) are computed (throttled,
+        outside drawing) and drawn as dashed lines; nothing is created yet.
+        '''
+        if not options['strokes connect neighbors']:
+            self._sk_conn_preview = None
+            return
+        now = time.time()
+        if now - getattr(self, '_sk_preview_time', 0.0) < 0.08: return
+        self._sk_preview_time = now
+        rf = self.rfcontext
+        stroke2D = list(self.rfwidgets['brush'].stroke2D)
+        if len(stroke2D) < 4: return
+        step = max(1, len(stroke2D) // 24)
+        pts = [rf.raycast_sources_Point2D(p)[0] for p in stroke2D[::step] + stroke2D[-1:]]
+        pts = [Vector(p) for p in pts if p]
+        edges = self.get_edges_for_extrude()
+        if len(pts) < 2 or not edges:
+            self._sk_conn_preview = None
+            return
+        try:
+            to_world, _, _, normal = self._sk_space()
+            avg = stroke_ops.average_edge_length(edges, to_world) or 0.0
+            if not avg: return
+            conn_vert = self.connection_pre[0] if self.connection_pre else None
+            rail = None
+            if conn_vert is not None and conn_vert.select:
+                start = mesh_ops.unwrap(conn_vert)
+                for strip in find_edge_strips(edges):
+                    verts = [mesh_ops.unwrap(v) for v in get_strip_verts(strip)]
+                    if start in verts: rail = verts
+                if rail is None: return
+                rw = [to_world(v.co) for v in rail]
+                L = stroke_ops.polyline_length([rw[rail.index(start)]] + pts)
+                rows = stroke_ops.t_rows(rw, rail.index(start), pts, spans=max(1, int(round(L / avg))), normal=normal,
+                                         extrapolation=options['strokes extrapolation'])
+            else:
+                rail = self._sk_best_strip(pts)
+                if not rail: return
+                rail = [mesh_ops.unwrap(v) for v in rail]
+                rw = [to_world(v.co) for v in rail]
+                rows, _ = stroke_ops.equals_rows(rw, pts, loops=self._sk_equals_loops(rail, rw, pts, avg))
+            conn = stroke_ops.side_connections(rf.rftarget.bme, rail, rows, to_world=to_world, tol=avg * self.CONNECT_TOL)
+            self._sk_conn_preview = [(rows[j][c], to_world(v.co)) for (j, c), v in conn.items()]
+        except Exception as e:
+            dprint(f'Strokes: connection preview failed: {e}')
+            self._sk_conn_preview = None
+
+    @DrawCallbacks.on_draw('post2d')
+    def draw_postpixel_neighbor_connections(self):
+        pv = getattr(self, '_sk_conn_preview', None)
+        if not pv: return
+        P = self.rfcontext.Point_to_Point2D
+        gpustate.blend('ALPHA')
+        for a, b in pv:
+            pa, pb = P(Point(a)), P(Point(b))
+            if pa is None or pb is None: continue
+            Globals.drawing.draw2D_linestrip([pa, pb], themes['stroke'], width=2, stipple=[4, 4])
+            Globals.drawing.draw2D_point(pb, themes['stroke'], radius=5)
 
     @RFWidget.on_action('Strokes stroke')
     def stroke(self):
@@ -231,17 +295,24 @@ class Strokes_Insert():
         self.connection_pre = None
         self.connection_post = None
 
+        self._sk_conn_preview = None
         if self.replay: self.replay()
 
     # ------------------------------------------------------------------ world-space strokes (M13)
 
     SPAN_METHODS = {'Brush Size': 'BRUSH', 'Fixed': 'FIXED', 'Average': 'AVERAGE', 'Length': 'LENGTH'}
+    CONNECT_TOL = 0.4           # neighbour connection distance, x average selected edge length
 
     def _sk_space(self):
         rf = self.rfcontext
         xform = rf.rftarget.xform
+        mm = rf.rftarget.mirror_mod
         def to_world(co): return Vector(xform.l2w_point(Point(co)))
-        def to_local(p): return Vector(xform.w2l_point(Point(p)))
+        if mm and (mm.x or mm.y or mm.z):
+            # new vertices stay on the real side of the mirror (on the plane when they reach it)
+            def to_local(p): return Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
+        else:
+            def to_local(p): return Vector(xform.w2l_point(Point(p)))
         def project(p):
             hit = rf.nearest_sources_Point(Point(p))[0]
             return Vector(hit) if hit is not None else None
@@ -281,6 +352,31 @@ class Strokes_Insert():
     def _sk_undo(self, label, repeat):
         if repeat: self.rfcontext.undo_repush(label)
         else: self.rfcontext.undo_push(label)
+
+    def _sk_equals_loops(self, rail, rw, pts, unit):
+        '''
+        Rows of an Equals strip: as many as the neighbouring columns have between the selected
+        edges and the stroke when they reach it (HOTFIX 13A: vertex count matching), otherwise
+        the distance to the stroke divided by the edge length (RF3 / M13).
+        '''
+        dist = min((p - q).length for p in (pts[0], pts[len(pts) // 2], pts[-1]) for q in rw)
+        loops = max(1, int(round(dist / unit)))
+        if options['strokes connect neighbors']:
+            to_world = self._sk_space()[0]
+            last = stroke_ops.equals_rows(rw, pts, loops=1)[0][-1]
+            hint = stroke_ops.column_rows_hint(rail, (last[0], last[-1]), to_world=to_world, tol=unit * self.CONNECT_TOL)
+            if hint: loops = hint
+        return loops
+
+    def _sk_validate(self, faces, to_world):
+        '''Shared topology validation (topology_check) of generated faces; True when clean.'''
+        axes, th = topology_check.mirror_spec(self.rfcontext.rftarget)
+        problems = topology_check.check(self.rfcontext.rftarget.bme, faces, to_world=to_world,
+                                        mirror_axes=axes, mirror_threshold=th)
+        if problems:
+            self._sk_fail(stroke_ops.StrokeError(f'not created: {problems[0]}'))
+            return False
+        return True
 
     def _sk_fail(self, e):
         dprint(f'Strokes: {e}')
@@ -357,9 +453,7 @@ class Strokes_Insert():
         rail = [mesh_ops.unwrap(v) for v in rail]
         if self.strip_loops is None:
             rw = [to_world(v.co) for v in rail]
-            dist = min((p - q).length for p in (pts[0], pts[len(pts) // 2], pts[-1]) for q in rw)
-            unit = avg or step or 1.0
-            self.strip_loops = max(1, int(round(dist / unit)))
+            self.strip_loops = self._sk_equals_loops(rail, rw, pts, avg or step or 1.0)
         ends = [mesh_ops.unwrap(c[0]) if c else None for c in (self._sk_conn_pre, self._sk_conn_post)]
         ends = [e if e is not None and e not in rail else None for e in ends]
         try:
@@ -367,12 +461,15 @@ class Strokes_Insert():
                                             project=project, normal=normal, to_world=to_world, to_local=to_local,
                                             smoothing=options['strokes smoothing'], spacing=options['strokes spacing'],
                                             split_angle=options['strokes split angle'],
-                                            snap_tol=(avg or step or 0.0) * 0.25, end_verts=tuple(ends))
+                                            snap_tol=(avg or step or 0.0) * 0.25, end_verts=tuple(ends),
+                                            connect_tol=(avg or step or 0.0) * self.CONNECT_TOL if options['strokes connect neighbors'] else 0.0)
             if options['strokes automerge']:
                 side = [r[0] for r in res['rows'][1:-1]] + [r[-1] for r in res['rows'][1:-1]]
+                side = [v for v in side if v not in set(res['connections'].values())]
                 stroke_ops.merge_sides(self.rfcontext.rftarget.bme, side, (avg or step or 0.0) * 0.25, to_world)
         except mesh_ops.MeshOpError as e:
             return self._sk_fail(e)
+        if not self._sk_validate(res['faces'], to_world): return
         with self.defer_recomputing_while():
             last = [v for v in res['rows'][-1] if v.is_valid]
             edges = [mesh_ops.edge_between(a, b) for a, b in zip(last, last[1:])]
@@ -402,9 +499,11 @@ class Strokes_Insert():
                                        spans=self.strip_crosses, project=project, normal=normal,
                                        to_world=to_world, to_local=to_local,
                                        extrapolation=options['strokes extrapolation'],
-                                       split_angle=options['strokes split angle'])
+                                       split_angle=options['strokes split angle'],
+                                       connect_tol=(avg or brush or 0.0) * self.CONNECT_TOL if options['strokes connect neighbors'] else 0.0)
         except mesh_ops.MeshOpError as e:
             return self._sk_fail(e)
+        if not self._sk_validate(res['faces'], to_world): return
         with self.defer_recomputing_while():
             last = res['rows'][-1]
             edges = [mesh_ops.edge_between(a, b) for a, b in zip(last, last[1:])]

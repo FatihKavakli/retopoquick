@@ -78,6 +78,7 @@ class Accel2D:
     def _insert_edge(self, edge):
         pts_list = zip(*[ self.Point_to_Point2Ds(v.co, v.normal) for v in edge.verts ])
         for co0, co1 in pts_list:
+            if co0 is None or co1 is None: continue
             (i0, j0), (i1, j1) = self.compute_ij(co0), self.compute_ij(co1)
             mini, minj, maxi, maxj = min(i0, i1), min(j0, j1), max(i0, i1), max(j0, j1)
             for i in range(mini, maxi + 1):
@@ -107,6 +108,7 @@ class Accel2D:
                     pt
                     for ef in chain(edges, faces)
                     for ef_pts in zip(*[Point_to_Point2Ds(v.co, v.normal) for v in ef.verts])
+                    if all(pt is not None for pt in ef_pts)
                     for pt in ef_pts
                 )
         if bbox.count == 0:
@@ -129,6 +131,7 @@ class Accel2D:
         with time_it('insert verts', enabled=Accel2D.DEBUG):
             for v in verts:
                 for pt in Point_to_Point2Ds(v.co, v.normal):
+                    if pt is None: continue
                     tot_inserted += 1
                     i, j = self.compute_ij(pt)
                     self._put((i, j), v)
@@ -140,6 +143,7 @@ class Accel2D:
             for ef in faces:
                 ef_pts_list = zip(*[Point_to_Point2Ds(v.co, v.normal) for v in ef.verts])
                 for ef_pts in ef_pts_list:
+                    if any(pt is None for pt in ef_pts): continue
                     tot_inserted += 1
                     bbox2 = BBox2D((self.compute_ij(pt) for pt in ef_pts))
                     mini, minj, maxi, maxj = int(bbox2.mx), int(bbox2.my), int(bbox2.Mx), int(bbox2.My)

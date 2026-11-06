@@ -872,8 +872,7 @@ class RFMesh():
             ptsets = [Point_to_Point2Ds(l2w_point(bmv.co), l2w_normal(bmv.normal), fwd=fwd) for bmv in bmf.verts]
             ptsets = list(zip(*ptsets))
             for pts in ptsets:
-                pts = [pt for pt in pts if pt]
-                if len(pts) < 3: continue
+                if len(pts) < 3 or any(pt is None for pt in pts): continue     # (partial image: not this face)
                 pt0 = pts[0]
                 # TODO: Get dist?
                 for pt1,pt2 in zip(pts[1:-1],pts[2:]):
@@ -896,8 +895,7 @@ class RFMesh():
             ptsets = [Point_to_Point2Ds(l2w_point(bmv.co), l2w_normal(bmv.normal), fwd=fwd) for bmv in bmf.verts]
             ptsets = list(zip(*ptsets))
             for pts in ptsets:
-                pts = [pt for pt in pts if pt]
-                if len(pts) < 3: continue
+                if len(pts) < 3 or any(pt is None for pt in pts): continue     # (partial image: not this face)
                 pt0 = pts[0]
                 for pt1,pt2 in zip(pts[1:-1],pts[2:]):
                     if intersect_point_tri_2d(xy, pt0, pt1, pt2):

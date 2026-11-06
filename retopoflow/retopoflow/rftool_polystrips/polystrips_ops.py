@@ -21,7 +21,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 
 import math
 from mathutils import Vector
-from mathutils.geometry import intersect_point_tri_2d, intersect_point_tri_2d
+from mathutils.geometry import intersect_point_tri_2d, intersect_line_line_2d
 
 from ..rftool import RFTool
 
@@ -32,7 +32,7 @@ from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import iter_pairs
 
 from ..rfwidget import RFWidget
-from ..rfmesh import strip_ops, mesh_ops
+from ..rfmesh import strip_ops, mesh_ops, topology_check
 from ...addon_common.common.maths import Point, Point2D
 from ...config.options import options
 from .polystrips_utils import (
@@ -50,11 +50,20 @@ class PolyStrips_Ops:
     # ------------------------------------------------------------------ world-space strips (M12)
 
     def _ps_space(self):
-        """Callables for strip_ops: target <-> world, surface projection and normal."""
+        """
+        Callables for strip_ops: target <-> world, surface projection and normal. With a Mirror
+        modifier, to_local() keeps new vertices on the real side: points on the mirrored side
+        or within the symmetry threshold are put on the plane (on the source's cross-section),
+        as RF does when a vertex is moved (HOTFIX 13A).
+        """
         rf = self.rfcontext
         xform = rf.rftarget.xform
+        mm = rf.rftarget.mirror_mod
         def to_world(co): return Vector(xform.l2w_point(Point(co)))
-        def to_local(p): return Vector(xform.w2l_point(Point(p)))
+        if mm and (mm.x or mm.y or mm.z):
+            def to_local(p): return Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
+        else:
+            def to_local(p): return Vector(xform.w2l_point(Point(p)))
         def project(p):
             hit = rf.nearest_sources_Point(Point(p))[0]
             return Vector(hit) if hit is not None else None
@@ -62,6 +71,21 @@ class PolyStrips_Ops:
             n = rf.nearest_sources_Point(Point(p))[1]
             return Vector(n) if n is not None else Vector((0, 0, 1))
         return to_world, to_local, project, normal
+
+    def _ps_validate(self, faces, to_world):
+        """Shared topology validation of generated faces (topology_check): list of problems."""
+        rf = self.rfcontext
+        mm = rf.rftarget.mirror_mod
+        axes = tuple(a for a in 'xyz' if mm and getattr(mm, a))
+        th = mm.symmetry_threshold * rf.rftarget.unit_scaling_factor / 2.0 if axes else 0.0
+        return topology_check.check(rf.rftarget.bme, faces, to_world=to_world, mirror_axes=axes,
+                                    mirror_threshold=th * 1.01 + 1e-9)
+
+    def _ps_reject(self, message):
+        rf = self.rfcontext
+        dprint(f'PolyStrips: {message}')
+        if hasattr(rf, 'show_overlay'):
+            rf.show_overlay('error', f'PolyStrips: {message}', rf.ERROR_MESSAGE_DURATION)
 
     def _ps_pixel_size(self, xy, depth_point):
         """World size of one pixel at the depth of `depth_point` (brush sizing)."""
@@ -78,11 +102,62 @@ class PolyStrips_Ops:
             return mesh_ops.unwrap(bme)
         return None
 
-    def _ps_face_edge_at(self, xy, direction_world, to_world):
+    def _ps_face_at(self, xy):
+        """The visible target face under the screen point (containment), or None."""
+        bmf, _ = self.rfcontext.accel_nearest2D_face(point=xy, max_dist=1)
+        return mesh_ops.unwrap(bmf) if bmf is not None else None
+
+    def _ps_crossing_edge(self, face, xy_in, xy_out, to_world):
+        """
+        The edge of `face` that the screen segment xy_in (inside) -> xy_out (outside) crosses:
+        where the stroke leaves the existing geometry. Nearest crossing to xy_in.
+        """
         rf = self.rfcontext
-        bmf, _ = rf.accel_nearest2D_face(point=xy, max_dist=0)
-        if bmf is None: return None
-        return strip_ops.face_exit_edge(mesh_ops.unwrap(bmf), direction_world, to_world)
+        best = None
+        a2, b2 = Vector((xy_in.x, xy_in.y)), Vector((xy_out.x, xy_out.y))
+        for e in face.edges:
+            p = [rf.Point_to_Point2D(Point(to_world(v.co))) for v in e.verts]
+            if None in p: continue
+            hit = intersect_line_line_2d(a2, b2, Vector((p[0].x, p[0].y)), Vector((p[1].x, p[1].y)))
+            if hit is None: continue
+            d = (hit - a2).length
+            if best is None or d < best[0]: best = (d, e)
+        return best[1] if best else None
+
+    def _ps_classify(self, hits, to_world, radius):
+        """
+        Where the stroke is relative to existing faces (HOTFIX 13A, start position independence).
+        Returns (kind, data):
+          'free'      -> data = (hits, start_edge, end_edge): stroke part outside existing faces
+                         and the boundary edges where it leaves / enters them (None: free end)
+          'duplicate' -> data = faces under the whole stroke (same region drawn again)
+          'ambiguous' -> data = message (crosses faces in the middle / leaves through an inner edge)
+        """
+        faces = [self._ps_face_at(xy) for xy, _ in hits]
+        covered = [f is not None for f in faces]
+        under = [f for f in dict.fromkeys(faces) if f is not None]
+        if all(covered):
+            return 'duplicate', under
+        i0 = covered.index(False)                                   # first point outside faces
+        i1 = len(covered) - 1 - covered[::-1].index(False)          # last point outside faces
+        if any(covered[i0:i1 + 1]):
+            return 'ambiguous', 'the stroke crosses existing faces; end it on the existing geometry or draw it beside it'
+        # outside part shorter than the brush radius (e.g. the ends of a stroke redrawn over a
+        # strip touch its end edges): the stroke is over the existing faces
+        free_px = sum(((b[0] - a[0]).length for a, b in zip(hits[i0:i1 + 1], hits[i0 + 1:i1 + 1])), 0.0)
+        if under and free_px < radius:
+            return 'duplicate', under
+        start_edge = end_edge = None
+        if i0 > 0:
+            start_edge = self._ps_crossing_edge(faces[i0 - 1], hits[i0 - 1][0], hits[i0][0], to_world)
+        if i1 < len(hits) - 1:
+            end_edge = self._ps_crossing_edge(faces[i1 + 1], hits[i1 + 1][0], hits[i1][0], to_world)
+        for e in (start_edge, end_edge):
+            if e is not None and len(e.link_faces) != 1:
+                return 'ambiguous', 'the stroke leaves the existing faces through an inner edge'
+        if (i0 > 0 and start_edge is None) or (i1 < len(hits) - 1 and end_edge is None):
+            return 'ambiguous', 'could not find where the stroke leaves the existing faces'
+        return 'free', (hits[i0:i1 + 1], start_edge, end_edge)
 
     @RFWidget.on_action('PolyStrips stroke')
     @RFTool.dirty_when_done
@@ -92,6 +167,12 @@ class PolyStrips_Ops:
         the size method (brush / snapped to the attached edges / fixed world distance), corners
         where the stroke bends more than the split angle, attachment to boundary edges or faces
         at its ends, or alongside a chain of boundary edges.
+
+        HOTFIX 13A: the part of the stroke over existing faces is not built again; the strip
+        attaches where the stroke leaves / enters them (any start position: strip end, strip
+        interior, a face, ...). A stroke entirely over existing faces selects them instead of
+        duplicating them; one crossing faces in the middle is rejected. The result is validated
+        (topology_check) and rolled back with feedback when it is not clean.
         """
         rf = self.rfcontext
         widget = self.rfwidgets['brushstroke']
@@ -101,41 +182,59 @@ class PolyStrips_Ops:
         hits = [(xy, p) for xy, p in hits if p is not None and not rf.is_point_on_mirrored_side(p)]
         if len(hits) < 2: return
         to_world, to_local, project, normal = self._ps_space()
-        pts = [Vector(p) for _, p in hits]
-        xy0, xy1 = hits[0][0], hits[-1][0]
-        rf.undo_push('stroke')
-        pix = self._ps_pixel_size(xy0, pts[0]) or 0.0
-        brush_width = 2 * radius * self.drawing.get_dpi_mult() * pix if pix else 0.0
         method = options['polystrips size method']
-        width = options['polystrips fixed width'] * rf.unit_scaling_factor if method == 'FIXED' else brush_width
         bm = rf.rftarget.bme
+
+        chain = None
+        if options['polystrips alongside']:
+            chain_edges = self._ps_alongside_edges([xy for xy, _ in hits], radius)
+            chain = strip_ops.edge_chain(chain_edges) if chain_edges else None
+        start = end = None
+        if not chain:
+            kind, data = self._ps_classify(hits, to_world, radius * self.drawing.get_dpi_mult())
+            if kind == 'duplicate':
+                rf.undo_push('select existing strip')
+                rf.select([rf.rftarget._wrap_bmface(f) for f in data], supparts=False)
+                self._ps_reject('faces already exist under the whole stroke: selected them, nothing was created')
+                return
+            if kind == 'ambiguous':
+                self._ps_reject(data)
+                return
+            hits, start, end = data
+            if len(hits) < 2:
+                self._ps_reject('the stroke is too short outside the existing faces')
+                return
+            xy0, xy1 = hits[0][0], hits[-1][0]
+            # a free end near a boundary edge (within the brush) attaches to it, as before
+            if start is None: start = self._ps_boundary_edge_at(xy0, radius)
+            if end is None: end = self._ps_boundary_edge_at(xy1, radius)
+            if end is start: end = None
+
+        pts = [Vector(p) for _, p in hits]
+        rf.undo_push('stroke')
+        pix = self._ps_pixel_size(hits[0][0], pts[0]) or 0.0
+        brush_width = 2 * radius * self.drawing.get_dpi_mult() * pix if pix else 0.0
+        width = options['polystrips fixed width'] * rf.unit_scaling_factor if method == 'FIXED' else brush_width
         try:
-            chain = None
-            if options['polystrips alongside']:
-                chain_edges = self._ps_alongside_edges([xy for xy, _ in hits], radius)
-                chain = strip_ops.edge_chain(chain_edges) if chain_edges else None
             if chain:
                 if method == 'SNAPPED': width = brush_width
                 mid = pts[len(pts) // 2]
                 res = strip_ops.alongside(bm, chain, width=width, side_hint=mid, project=project,
                                           normal=normal, to_world=to_world, to_local=to_local)
-                faces = res['faces']
             else:
-                start = self._ps_boundary_edge_at(xy0, radius) or \
-                        self._ps_face_edge_at(xy0, pts[min(3, len(pts) - 1)] - pts[0], to_world)
-                end = self._ps_boundary_edge_at(xy1, radius) or \
-                      self._ps_face_edge_at(xy1, pts[max(-4, -len(pts))] - pts[-1], to_world)
-                if end is start: end = None
                 res = strip_ops.build(bm, pts, width=width, project=project, normal=normal,
                                       to_world=to_world, to_local=to_local,
                                       split_angle=options['polystrips split angle'],
                                       start_edge=start, end_edge=end, size_method=method)
-                faces = res['faces']
+            faces = res['faces']
         except mesh_ops.MeshOpError as e:
-            dprint(f'PolyStrips: stroke failed: {e}')
             rf.undo_cancel()
-            if hasattr(rf, 'show_overlay'):
-                rf.show_overlay('error', f'PolyStrips: {e}', rf.ERROR_MESSAGE_DURATION)
+            self._ps_reject(str(e))
+            return
+        problems = self._ps_validate(faces, to_world)
+        if problems:
+            rf.undo_cancel()                                     # nothing broken is left behind
+            self._ps_reject(f'not created: {problems[0]}')
             return
         rf.select([rf.rftarget._wrap_bmface(f) for f in faces], supparts=False)
 
@@ -172,6 +271,8 @@ class PolyStrips_Ops:
             try:
                 out = strip_ops.rebuild(bm, faces, project=project, normal=normal,
                                         to_world=to_world, to_local=to_local, **kw)
+                if self._ps_validate(out['faces'], to_world):
+                    raise strip_ops.StripError('the changed strip would not be clean topology')
                 changed += 1
                 rf.select([rf.rftarget._wrap_bmface(f) for f in out['faces']], supparts=False, only=False)
             except strip_ops.StripError as e:

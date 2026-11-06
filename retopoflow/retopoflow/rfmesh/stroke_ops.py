@@ -209,11 +209,33 @@ def _face(bme, verts):
 
 
 def _orient(faces, normal, to_world):
+    '''
+    New faces are consistent with each other (built row by row); flip them together so they
+    match the existing faces they share edges with (HOTFIX 13A: no flipped seams), or, when
+    they touch none, face away from the source (majority).
+    '''
+    faces = [f for f in faces if f.is_valid]
+    if not faces: return
+    new = set(faces)
+    votes = []
     for f in faces:
-        ws = [to_world(v.co) for v in f.verts]
-        c = sum(ws, Vector((0, 0, 0))) / len(ws)
-        fn = (ws[1] - ws[0]).cross(ws[2] - ws[0])
-        if fn.dot(Vector(normal(c))) < 0: f.normal_flip()
+        for e in f.edges:
+            if len(e.link_loops) != 2: continue
+            l0, l1 = e.link_loops
+            if (l0.face in new) == (l1.face in new): continue
+            votes.append(l0.vert is l1.vert)
+    if votes:
+        flip = sum(votes) > len(votes) / 2
+    else:
+        score = 0
+        for f in faces:
+            ws = [to_world(v.co) for v in f.verts]
+            c = sum(ws, Vector((0, 0, 0))) / len(ws)
+            fn = (ws[1] - ws[0]).cross(ws[2] - ws[0])
+            score += 1 if fn.dot(Vector(normal(c))) < 0 else -1
+        flip = score > 0
+    for f in faces:
+        if flip: f.normal_flip()
         f.normal_update()
 
 
@@ -272,24 +294,17 @@ def _smooth_rows(rows, smoothing, fixed_rows):
     return rows
 
 
-def extrude_equals(bme, rail, points, *, loops=1, project, normal, to_world, to_local,
-                   smoothing=0.0, spacing=0.0, split_angle=60.0, snap_tol=0.0, end_verts=(None, None)):
+def equals_rows(rail_world, points, *, loops, smoothing=0.0, spacing=0.0, split_angle=60.0):
     '''
-    Equals strip: the selected edge strip `rail` (ordered verts) is extruded to the stroke, which
-    is divided into as many spans as the rail (by the rail's relative edge lengths, so the
-    quads line up), with `loops` rows of quads in between. end_verts: existing verts the stroke
-    ends snapped to. Returns {'faces', 'rows'}.
+    World rows of an Equals strip (row 0 = the rail): the stroke is divided like the rail (by its
+    relative edge lengths, so the quads line up), `loops` rows in between.
+    Returns (rows, reversed): reversed = the stroke was drawn against the rail's direction.
     '''
-    rail = [mesh_ops.unwrap(v) for v in rail]
-    n = len(rail) - 1
-    if n < 1: raise StrokeError('Equals strip: select an edge strip to extrude')
-    rw = [Vector(to_world(v.co)) for v in rail]
+    rw = [Vector(p) for p in rail_world]
+    n = len(rw) - 1
     pts = [Vector(p) for p in points]
-    # orient the stroke like the rail
-    if (pts[0] - rw[0]).length + (pts[-1] - rw[-1]).length > (pts[-1] - rw[0]).length + (pts[0] - rw[-1]).length:
-        pts.reverse()
-        end_verts = (end_verts[1], end_verts[0])
-    # stroke points at the rail's relative arc lengths
+    rev = (pts[0] - rw[0]).length + (pts[-1] - rw[-1]).length > (pts[-1] - rw[0]).length + (pts[0] - rw[-1]).length
+    if rev: pts.reverse()
     seg = [(b - a).length for a, b in zip(rw, rw[1:])]
     tot = sum(seg)
     fr = [0.0]
@@ -300,36 +315,13 @@ def extrude_equals(bme, rail, points, *, loops=1, project, normal, to_world, to_
     ts = _blend_ts(loops, spacing)
     rows = [[a.lerp(b, t) for a, b in zip(rw, target)] for t in ts]
     rows = _smooth_rows(rows, smoothing, fixed_rows={0, loops})
-    with mesh_ops.transaction(bme, 'Strokes equals strip'):
-        vrows = [rail]
-        for j in range(1, loops + 1):
-            ends = end_verts if j == loops else (None, None)
-            # every new row reuses existing vertices at its points (a fill across a hole must not
-            # put vertices on top of the hole's own vertices)
-            vrows.append(_place(bme, rows[j], project=project, to_world=to_world, to_local=to_local,
-                                snap_tol=snap_tol, ends=ends))
-        faces = []
-        for j in range(loops):
-            for i in range(n):
-                faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
-        _orient(faces, normal, to_world)
-        return {'faces': faces, 'rows': vrows}
+    return rows, rev
 
 
-def extrude_t(bme, rail, start_index, points, *, spans, project, normal, to_world, to_local,
-              extrapolation='FLAT', split_angle=60.0):
-    '''
-    T strip: the stroke starts at rail[start_index] and goes away from the selected edge strip
-    `rail`; the whole strip is extruded along it in `spans` rows.
-    FLAT: every row is the rail moved by the stroke's offset (edges extruded in a straight line).
-    ADAPT: every rail vertex moves along its own perpendicular by the stroke's distance, so the
-    rows fan out and keep the rail's curvature.
-    Returns {'faces', 'rows'}.
-    '''
+def t_rows(rail_world, start_index, points, *, spans, normal, extrapolation='FLAT', split_angle=60.0):
+    '''World rows of a T strip (row 0 = the rail). See extrude_t.'''
     if extrapolation not in EXTRAPOLATION: raise ValueError(f'unknown extrapolation {extrapolation!r}')
-    rail = [mesh_ops.unwrap(v) for v in rail]
-    if len(rail) < 2: raise StrokeError('T strip: select an edge strip')
-    rw = [Vector(to_world(v.co)) for v in rail]
+    rw = [Vector(p) for p in rail_world]
     anchor = rw[start_index]
     pts = distribute([anchor] + [Vector(p) for p in points], spans, split_angle=split_angle)
     offsets = [p - anchor for p in pts]
@@ -350,20 +342,161 @@ def extrude_t(bme, rail, start_index, points, *, spans, project, normal, to_worl
         perps[0] = (q @ perps[1]).normalized()
         q = perps[-3].rotation_difference(perps[-2])
         perps[-1] = (q @ perps[-2]).normalized()
-    rows = []
+    rows = [rw]
     for k in range(1, len(pts)):
         if extrapolation == 'FLAT':
             rows.append([p + offsets[k] for p in rw])
         else:
             rows.append([p + perps[i] * dists[k] for i, p in enumerate(rw)])
+    return rows
+
+
+def _is_boundary_vert(v):
+    return any(len(e.link_faces) <= 1 for e in v.link_edges)
+
+
+def side_connections(bme, rail, rows, *, to_world, tol, index=None):
+    '''
+    Existing vertices the two sides of a new strip connect to (HOTFIX 13A, Strokes neighbours).
+    rows: world rows (row 0 = `rail`). For each side column (the rail's first / last vertex,
+    i.e. left / right of the selected edges as seen along the stroke) the column points of rows
+    1.. are matched, in order, to existing boundary vertices within `tol` (world):
+      - the first match is edge-connected to the rail's end vertex (continues the topology that
+        is already there),
+      - or the matches form a chain of boundary vertices joined by boundary edges along the
+        WHOLE column (at least two rows: a neighbouring boundary running alongside, e.g.
+        another island);
+    each following match must be joined to the previous one by a boundary edge (the column
+    follows the existing boundary, never jumps). A lone vertex that merely happens to be near
+    is not connected. Returns {(row, column): vert} with column 0 or -1.
+    Several possible chains for a side (e.g. the continuation of the existing faces and another
+    boundary nearby) are ranked predictably: connected to the rail first, then the longer
+    chain, then the smaller mean distance.
+    '''
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    railset = set(rail)
+    index = index or _VertIndex(bme, to_world)
+    out = {}
+    taken = set()
+    def candidates(p, exclude, prev):
+        for co, i, d in sorted(index.tree.find_range(Vector(p), tol), key=lambda h: h[2]):
+            v = index.verts[i]
+            if not v.is_valid or v in railset or v in taken or v in exclude or v.hide: continue
+            if not _is_boundary_vert(v): continue
+            if prev is not None:
+                e = mesh_ops.edge_between(prev, v)
+                if e is None or len(e.link_faces) > 1: continue
+            yield v, d
+    for c in (0, -1):
+        anchor = rail[c]
+        best = None
+        for first, d0 in candidates(rows[1][c], (), None):
+            chain, dists = [first], [d0]
+            for j in range(2, len(rows)):
+                nxt = next(candidates(rows[j][c], chain, chain[-1]), None)
+                if nxt is None: break
+                chain.append(nxt[0]); dists.append(nxt[1])
+            e0 = mesh_ops.edge_between(anchor, first)
+            adjacent = e0 is not None and len(e0.link_faces) <= 1
+            if not (adjacent or (len(chain) >= 2 and len(chain) == len(rows) - 1)): continue
+            key = (0 if adjacent else 1, -len(chain), sum(dists) / len(dists))
+            if best is None or key < best[0]: best = (key, chain)
+        if best is None: continue
+        for j, v in enumerate(best[1], start=1):
+            out[(j, c)] = v
+            taken.add(v)
+    return out
+
+
+def column_rows_hint(rail, end_points, *, to_world, tol, max_steps=64):
+    '''
+    Loops for an Equals strip so its sides match the neighbouring columns (vertex count
+    matching): from each rail end, walk along the existing boundary away from the rail; when
+    the walk reaches the stroke's end point for that side (within `tol`) after k edges, the
+    side wants k rows. Returns k when the sides agree (or only one side has a column), else None.
+    end_points: world points where the strip's last row meets each side (first, last).
+    '''
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    railset = set(rail)
+    hints = []
+    for c, target in zip((0, -1), end_points):
+        anchor = rail[c]
+        prev, cur = None, anchor
+        best = None
+        for step in range(1, max_steps + 1):
+            nxt = [e.other_vert(cur) for e in cur.link_edges
+                   if len(e.link_faces) == 1 and e.other_vert(cur) is not prev and e.other_vert(cur) not in railset]
+            if len(nxt) != 1: break
+            prev, cur = cur, nxt[0]
+            d = (Vector(to_world(cur.co)) - Vector(target)).length
+            if d <= tol and (best is None or d < best[0]): best = (d, step)
+        if best: hints.append(best[1])
+    if not hints: return None
+    return hints[0] if len(set(hints)) == 1 else None
+
+
+def _row_ends(conn, j, given=(None, None)):
+    return (given[0] or conn.get((j, 0)), given[1] or conn.get((j, -1)))
+
+
+def extrude_equals(bme, rail, points, *, loops=1, project, normal, to_world, to_local,
+                   smoothing=0.0, spacing=0.0, split_angle=60.0, snap_tol=0.0, end_verts=(None, None),
+                   connect_tol=0.0):
+    '''
+    Equals strip: the selected edge strip `rail` (ordered verts) is extruded to the stroke, which
+    is divided into as many spans as the rail (by the rail's relative edge lengths, so the
+    quads line up), with `loops` rows of quads in between. end_verts: existing verts the stroke
+    ends snapped to. connect_tol > 0: the strip's sides connect to neighbouring boundary
+    vertices (side_connections). Returns {'faces', 'rows', 'connections'}.
+    '''
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    n = len(rail) - 1
+    if n < 1: raise StrokeError('Equals strip: select an edge strip to extrude')
+    rw = [Vector(to_world(v.co)) for v in rail]
+    rows, rev = equals_rows(rw, points, loops=loops, smoothing=smoothing, spacing=spacing, split_angle=split_angle)
+    if rev: end_verts = (end_verts[1], end_verts[0])
+    conn = side_connections(bme, rail, rows, to_world=to_world, tol=connect_tol) if connect_tol > 0 else {}
+    with mesh_ops.transaction(bme, 'Strokes equals strip'):
+        vrows = [rail]
+        for j in range(1, loops + 1):
+            ends = _row_ends(conn, j, end_verts if j == loops else (None, None))
+            # every new row reuses existing vertices at its points (a fill across a hole must not
+            # put vertices on top of the hole's own vertices)
+            vrows.append(_place(bme, rows[j], project=project, to_world=to_world, to_local=to_local,
+                                snap_tol=snap_tol, ends=ends))
+        faces = []
+        for j in range(loops):
+            for i in range(n):
+                faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
+        _orient(faces, normal, to_world)
+        return {'faces': faces, 'rows': vrows, 'connections': conn}
+
+
+def extrude_t(bme, rail, start_index, points, *, spans, project, normal, to_world, to_local,
+              extrapolation='FLAT', split_angle=60.0, connect_tol=0.0):
+    '''
+    T strip: the stroke starts at rail[start_index] and goes away from the selected edge strip
+    `rail`; the whole strip is extruded along it in `spans` rows.
+    FLAT: every row is the rail moved by the stroke's offset (edges extruded in a straight line).
+    ADAPT: every rail vertex moves along its own perpendicular by the stroke's distance, so the
+    rows fan out and keep the rail's curvature.
+    connect_tol > 0: the strip's sides connect to neighbouring boundary vertices.
+    Returns {'faces', 'rows', 'connections'}.
+    '''
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    if len(rail) < 2: raise StrokeError('T strip: select an edge strip')
+    rw = [Vector(to_world(v.co)) for v in rail]
+    rows = t_rows(rw, start_index, points, spans=spans, normal=normal, extrapolation=extrapolation, split_angle=split_angle)
+    conn = side_connections(bme, rail, rows, to_world=to_world, tol=connect_tol) if connect_tol > 0 else {}
     with mesh_ops.transaction(bme, 'Strokes T strip'):
-        vrows = [rail] + [_place(bme, row, project=project, to_world=to_world, to_local=to_local, snap_tol=0.0) for row in rows]
+        vrows = [rail] + [_place(bme, row, project=project, to_world=to_world, to_local=to_local, snap_tol=0.0,
+                                 ends=_row_ends(conn, j)) for j, row in enumerate(rows[1:], start=1)]
         faces = []
         for j in range(len(vrows) - 1):
             for i in range(len(rail) - 1):
                 faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
         _orient(faces, normal, to_world)
-        return {'faces': faces, 'rows': vrows}
+        return {'faces': faces, 'rows': vrows, 'connections': conn}
 
 
 def extrude_loop(bme, loop, points, *, loops=1, project, normal, to_world, to_local, smoothing=0.0,

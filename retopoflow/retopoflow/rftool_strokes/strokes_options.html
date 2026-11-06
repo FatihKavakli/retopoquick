@@ -96,6 +96,10 @@ def set_span_mode(self, value):
                     <input type="checkbox" checked="BoundBool('''options['strokes automerge']''')" title="If enabled, grabbed vertices automatically merged with nearby vertices">
                     Enable Automerge
                 </label>
+                <label>
+                    <input type="checkbox" checked="BoundBool('''options['strokes connect neighbors']''')" title="If enabled, the sides of an extruded strip connect to neighbouring boundary vertices (shown with dashed lines while drawing)">
+                    Connect to neighbors
+                </label>
                 <div class="labeled-input-text">
                     <label for="strokes-merge-distance">Merge distance</label>
                     <input id="strokes-merge-distance" type="number" value="BoundInt( '''options['strokes merge dist'] ''')" title="Pixel distance for merging and snapping (only when Automerge is enabled)">

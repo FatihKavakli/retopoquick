@@ -46,6 +46,26 @@ python tests/compare_results.py tests/baseline/m02_baseline.json tests/_out/resu
 
 Run commands from the repository root.
 
+HOTFIX 13A G scripts (also run by `run_all.py --gui`, one G test per setup / scenario):
+
+```bash
+blender --factory-startup --python tests/gui/gui_probe_picking.py -- --out tests/_out/picking_probe.json
+```
+
+```bash
+blender --factory-startup --python tests/gui/gui_polystrips_hotfix.py -- --out tests/_out/gui_polystrips_hotfix.json
+```
+
+```bash
+blender --factory-startup --python tests/gui/gui_strokes_hotfix.py -- --out tests/_out/gui_strokes_hotfix.json
+```
+
+Mirror display profiling (informational, not pass/fail; prints ms per redraw for every mode):
+
+```bash
+blender --factory-startup --python tests/gui/gui_profile_mirror.py -- --out tests/_out/mirror_profile.json
+```
+
 - `--no-perf` skips the performance measurements, which take about 4 minutes. The tests themselves take about 25 s.
 - Blender is located through `--blender`, the `RF_BLENDER` environment variable, or a list of common install paths. If none is found, the B suite is reported as **not run**, never as passed.
 - Results go to `tests/_out/results_latest.json` and a timestamped copy. The Blender log is written to `tests/_out/blender_run.log`.
@@ -115,6 +135,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/m11_baseline.json` | After M10 (tool lifecycle) and M11 (PolyPen), recorded together; 17 G cycles, including every tool's operation exits, session guards, add-on disable and PolyPen's insert path. `RF_GUI_ONLY=a,b` runs selected G cycles during development. |
 | `baseline/m12_baseline.json` | After M12 (PolyStrips); 18 G cycles, including PolyStrips strokes, sizing, count/width edits and boundary attachment in a live session. |
 | `baseline/m13_baseline.json` | After M13 (Strokes); 19 G cycles, including Strokes edge/Equals/T strips, closed circles and spacing at other drawing distances and view orientations. |
+| `baseline/hotfix13a_baseline.json` | After HOTFIX 13A; the 19 G cycles plus the G scripts below (picking probe, PolyStrips and Strokes scenarios), one G test per setup / scenario. |
 
 Compare new work against the latest baseline.
 

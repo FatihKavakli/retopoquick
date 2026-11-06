@@ -165,6 +165,10 @@ class TestCreation(PPTestCase):
         self.assertTrue(all(abs(v.co.y + 1) < 1e-6 for v in new))
         self.assertEqual(len(side), 3)
         self.valid()
+        # HOTFIX 13A: the extruded quads wind like their neighbours (no flipped seam)
+        TC = rf_headless.module('retopoflow.rfmesh.topology_check')
+        new_faces = {f for v in new for f in v.link_faces}
+        self.assertEqual(TC.check(self.bm, list(new_faces), to_world=lambda co: Vector(co)), [])
 
     def test_failures_leave_mesh_unchanged(self):
         r = self.rows
