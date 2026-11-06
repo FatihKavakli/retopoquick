@@ -120,6 +120,19 @@ class Drawing:
     def scale(self, s): return s * self._dpi_mult if s is not None else None
     def unscale(self, s): return s / self._dpi_mult if s is not None else None
     def get_dpi_mult(self): return self._dpi_mult
+    def get_screensize(self):
+        '''
+        Size of the region being drawn into. Pixel matrices map region pixels; RF3 passed the
+        area size, which includes the header/tool header, so 2D points and lines were scaled
+        differently along x and y (more so in small viewports).
+        '''
+        rgn = self.rgn
+        if rgn is not None:
+            try:
+                return (rgn.width, rgn.height)
+            except ReferenceError:
+                pass
+        return (self.area.width, self.area.height)
     def get_pixel_size(self): return self._pixel_size
     def line_width(self, width): gpustate.line_width(max(1, self.scale(width)))
     def point_size(self, size): gpustate.point_size(max(1, self.scale(size)))
@@ -340,7 +353,7 @@ class Drawing:
         border = self.scale(border)
         if borderColor is None: borderColor = (0,0,0,0)
         shader_2D_point.bind()
-        ubos_2D_point.options.screensize = (self.area.width, self.area.height, 0, 0)
+        ubos_2D_point.options.screensize = (*self.get_screensize(), 0, 0)
         ubos_2D_point.options.mvpmatrix = self.get_pixel_matrix()
         ubos_2D_point.options.radius_border = (radius, border, 0, 0)
         ubos_2D_point.options.color = color
@@ -356,7 +369,7 @@ class Drawing:
         border = self.scale(border)
         if borderColor is None: borderColor = (0,0,0,0)
         shader_2D_point.bind()
-        ubos_2D_point.options.screensize = (self.area.width, self.area.height, 0, 0)
+        ubos_2D_point.options.screensize = (*self.get_screensize(), 0, 0)
         ubos_2D_point.options.mvpmatrix = self.get_pixel_matrix()
         ubos_2D_point.options.radius_border = (radius, border, 0, 0)
         ubos_2D_point.options.color = color
@@ -375,7 +388,7 @@ class Drawing:
         offset = self.scale(offset)
         shader_2D_lineseg.bind()
         ubos_2D_lineseg.options.MVPMatrix = self.get_pixel_matrix()
-        ubos_2D_lineseg.options.screensize = (self.area.width, self.area.height, 0, 0)
+        ubos_2D_lineseg.options.screensize = (*self.get_screensize(), 0, 0)
         ubos_2D_lineseg.options.pos0 = (*p0, 0, 1)
         ubos_2D_lineseg.options.color0 = color0
         ubos_2D_lineseg.options.pos1 = (*p1, 0, 1)
@@ -393,7 +406,7 @@ class Drawing:
         offset = self.scale(offset)
         shader_2D_lineseg.bind()
         ubos_2D_lineseg.options.MVPMatrix = self.get_pixel_matrix()
-        ubos_2D_lineseg.options.screensize = (self.area.width, self.area.height, 0, 0)
+        ubos_2D_lineseg.options.screensize = (*self.get_screensize(), 0, 0)
         ubos_2D_lineseg.options.color0 = color0
         ubos_2D_lineseg.options.color1 = color1
         ubos_2D_lineseg.options.stipple_width = (stipple[0], stipple[1], offset, width)
@@ -414,7 +427,7 @@ class Drawing:
         stipple = [self.scale(v) for v in stipple] if stipple else [1.0, 0.0]
         offset = self.scale(offset)
         shader_2D_lineseg.bind()
-        ubos_2D_lineseg.options.screensize = (self.area.width, self.area.height)
+        ubos_2D_lineseg.options.screensize = self.get_screensize()
         ubos_2D_lineseg.options.color0 = color0
         ubos_2D_lineseg.options.color1 = color1
         ubos_2D_lineseg.options.stipple_width = (stipple[0], stipple[1], offset, width)
@@ -436,7 +449,7 @@ class Drawing:
         offset = self.scale(offset)
         shader_2D_lineseg.bind()
         ubos_2D_lineseg.options.MVPMatrix = self.get_pixel_matrix()
-        ubos_2D_lineseg.options.screensize = (self.area.width, self.area.height)
+        ubos_2D_lineseg.options.screensize = self.get_screensize()
         ubos_2D_lineseg.options.color0 = color0
         ubos_2D_lineseg.options.color1 = color1
         for p0,p1 in iter_pairs(points, False):
@@ -457,7 +470,7 @@ class Drawing:
         offset = self.scale(offset)
         shader_2D_circle.bind()
         ubos_2D_circle.options.MVPMatrix = self.get_pixel_matrix()
-        ubos_2D_circle.options.screensize = (self.area.width, self.area.height, 0.0, 0.0)
+        ubos_2D_circle.options.screensize = (*self.get_screensize(), 0.0, 0.0)
         ubos_2D_circle.options.center = (center.x, center.y, 0.0, 0.0)
         ubos_2D_circle.options.color0 = color0
         ubos_2D_circle.options.color1 = color1
@@ -474,7 +487,7 @@ class Drawing:
         width = self.scale(width)
         shader_3D_circle.bind()
         ubos_3D_circle.options.MVPMatrix = self.get_view_matrix()
-        ubos_3D_circle.options.screensize = (self.area.width, self.area.height, 0.0, 0.0)
+        ubos_3D_circle.options.screensize = (*self.get_screensize(), 0.0, 0.0)
         ubos_3D_circle.options.center    = f.o
         ubos_3D_circle.options.color     = color
         ubos_3D_circle.options.plane_x   = f.x
@@ -677,7 +690,7 @@ class CC_2D_POINTS(CC_DRAW):
     def begin(cls):
         shader_2D_point.bind()
         ubos_2D_point.options.mvpmatrix = Drawing._instance.get_pixel_matrix()
-        ubos_2D_point.options.screensize = (Drawing._instance.area.width, Drawing._instance.area.height, 0, 0)
+        ubos_2D_point.options.screensize = (*Drawing._instance.get_screensize(), 0, 0)
         ubos_2D_point.options.color = cls._default_color
         cls.update()
 
@@ -704,7 +717,7 @@ class CC_2D_LINES(CC_DRAW):
         shader_2D_lineseg.bind()
         mvpmatrix = Drawing._instance.get_pixel_matrix()
         ubos_2D_lineseg.options.MVPMatrix = mvpmatrix
-        ubos_2D_lineseg.options.screensize = (Drawing._instance.area.width, Drawing._instance.area.height, 0, 0)
+        ubos_2D_lineseg.options.screensize = (*Drawing._instance.get_screensize(), 0, 0)
         ubos_2D_lineseg.options.color0 = cls._default_color
         cls.stipple(offset=0)
         cls._c = 0

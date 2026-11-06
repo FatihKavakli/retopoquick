@@ -1256,5 +1256,13 @@ def unregister():
             print(f'RetopoFlow: could not save options while unregistering: {e}')
         from .rfmesh.source_query import uninstall_all as _uninstall_source_cache
         _uninstall_source_cache()        # remove depsgraph/undo/load handlers of the source cache
+    try:
+        # viewport draw handlers and overlay timers of a session that is still running (the add-on
+        # is being disabled or Blender quits): nothing may keep drawing with unloaded code
+        from ..addon_common.common import draw_registry
+        for token, err in draw_registry.remove_all().items():
+            print(f'RetopoFlow: removing draw handler {token} while unregistering failed: {err}')
+    except Exception as e:
+        print(f'RetopoFlow: could not remove draw handlers while unregistering: {e}')
     bpy.types.VIEW3D_MT_editor_menus.remove(VIEW3D_PT_RetopoFlow.draw_popover)
     for cls in reversed(RF_classes): bpy.utils.unregister_class(cls)

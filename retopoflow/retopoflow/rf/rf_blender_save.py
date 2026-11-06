@@ -277,6 +277,21 @@ class RetopoFlow_Blender_Save:
         os.remove(filepath)
 
     def save_emergency(self):
+        if getattr(self, '_cc_drawing', False):
+            # Saving reads the window's front buffer for the file thumbnail; doing that from
+            # inside a draw callback crashes Blender (GPU_frontbuffer_read_color). An exception
+            # raised while drawing is therefore saved right after the redraw instead.
+            from ...addon_common.common import draw_registry
+            token = None
+            def deferred():
+                draw_registry.forget_timer(token)
+                self._save_emergency_now()
+                return None
+            token = draw_registry.add_timer(None, deferred, 0.0)
+            return
+        self._save_emergency_now()
+
+    def _save_emergency_now(self):
         try:
             filepath = options.get_auto_save_filepath(suffix='EMERGENCY', emergency=True)
             bpy.ops.wm.save_as_mainfile(

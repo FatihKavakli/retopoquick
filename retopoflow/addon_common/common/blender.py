@@ -48,10 +48,17 @@ def get_view3d_region(context=None):
     return next((r for r in area.regions if r.type == 'WINDOW'),  None) if area else None
 
 def get_view3d_space(context=None):
+    # always the space of the area get_view3d_area() picks: context.space_data can belong to a
+    # different 3D View (e.g. when called with an area override), and settings would then be
+    # changed in one 3D View and restored in another
     if not context: context = bpy.context
-    if context.space_data and context.space_data.type == 'VIEW_3D': return context.space_data
     area = get_view3d_area(context=context)
-    return next((s for s in area.spaces  if s.type == 'VIEW_3D'), None) if area else None
+    if not area: return None
+    sd = context.space_data
+    if sd and sd.type == 'VIEW_3D' and any(s == sd for s in area.spaces): return sd
+    active = area.spaces.active
+    if active and active.type == 'VIEW_3D': return active
+    return next((s for s in area.spaces  if s.type == 'VIEW_3D'), None)
 
 
 class StoreRestore:

@@ -47,6 +47,8 @@ from ..addon_common.common.ui_document import UI_Document
 from ..addon_common.common.utils import normalize_triplequote
 from ..addon_common.hive.hive import Hive
 
+from .overlay_theme import ROLE_DEFAULTS, normalize_color
+
 ###########################################
 # RetopoFlow Configurations
 
@@ -296,6 +298,7 @@ class Options:
         'shading cavity':               False,
         'shading outline':              False,
         'color theme':                  'Green',
+        'overlay color overrides':      {},     # overlay role -> color (see config/overlay_theme.py)
         'symmetry view':                'Edge',
         'symmetry effect':              0.5,
         'symmetry mirror input':        False,       # True: input is mirrored to correct side of symmetry.  False: input is clamped
@@ -713,8 +716,29 @@ class Themes:
     @property
     def theme(self):
         return self.themes[options['color theme']]
+
+    def override(self, key):
+        '''User override for an overlay role (option 'overlay color overrides'), or None.'''
+        value = (options['overlay color overrides'] or {}).get(key)
+        if value is None: return None
+        try:
+            return Color(normalize_color(value))
+        except ValueError:
+            return None                 # invalid values are ignored (reported by OverlayTheme)
+
     def __getitem__(self, key):
-        return self.theme.get(key, self.common.get(key, self.error))
+        ov = self.override(key)
+        if ov is not None: return ov
+        if key in self.theme: return self.theme[key]
+        if key in self.common: return self.common[key]
+        if key in ROLE_DEFAULTS: return Color(ROLE_DEFAULTS[key])
+        return self.error
+
+    def overlay_theme_values(self):
+        '''{role: rgba} of the current color theme (before user overrides).'''
+        values = {k: tuple(c) for k, c in self.common.items() if k in ROLE_DEFAULTS}
+        values.update({k: tuple(c) for k, c in self.theme.items() if k in ROLE_DEFAULTS})
+        return values
 
 
 class Visualization_Settings:
@@ -725,6 +749,7 @@ class Visualization_Settings:
     def update_settings(self):
         watch = [
             'color theme',
+            'overlay color overrides',
             'normal offset multiplier',
             'constrain offset',
             'target vert size',
@@ -739,8 +764,10 @@ class Visualization_Settings:
             'target alpha mirror',
         ]
         watch = [w.strip() for w in watch]  # strip watched properties to remove trailing spaces
-        if all(getattr(self._last, key, None) == options[key] for key in watch): return
-        for key in watch: self._last[key] = options[key]
+        # (RF3 used getattr() on this dict, so the cache never hit and colors were rebuilt on
+        # every call)
+        if self._last and all(key in self._last and self._last[key] == options[key] for key in watch): return
+        for key in watch: self._last[key] = copy.deepcopy(options[key])
 
         color_mesh = themes['mesh']
         color_select = themes['select']

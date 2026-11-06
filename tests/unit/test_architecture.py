@@ -71,6 +71,12 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/selection.py (selection semantics) depends on bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.selection']), [])
 
+    def test_overlay_modules_dependencies(self):
+        """Overlay roles (config) and overlay logic are pure; the draw registry imports nothing."""
+        self.assertEqual(sorted(self.g['config.overlay_theme']), [])
+        self.assertEqual(sorted(self.g['retopoflow.overlay']), ['config.overlay_theme'])
+        self.assertEqual(sorted(self.g['addon_common.common.draw_registry']), [])
+
     def test_mesh_ops_has_no_addon_dependencies(self):
         """rfmesh/mesh_ops.py (shared topology operations) depends on bpy/bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.mesh_ops']), [])

@@ -303,10 +303,10 @@ class BufferedRender_Batch:
         self.set_shader_option('view_settings0', view_settings0)
         self.set_shader_option('view_settings1', view_settings1)
         self.set_shader_option('view_settings2', view_settings2)
-        self.set_shader_option('view_position', region_2d_to_origin_3d(rgn, r3d, (area.width/2, area.height/2)))
+        self.set_shader_option('view_position', region_2d_to_origin_3d(rgn, r3d, (rgn.width/2, rgn.height/2)))
 
         self.set_shader_option('clip',        (spc.clip_start, spc.clip_end, 0.0, 0.0))
-        self.set_shader_option('screen_size', (area.width, area.height, 0.0, 0.0))
+        self.set_shader_option('screen_size', (rgn.width, rgn.height, 0.0, 0.0))     # region, not area (header excluded)
 
         self.set_options(self.options_prefix, opts)
         self._draw(1, 1, 1)

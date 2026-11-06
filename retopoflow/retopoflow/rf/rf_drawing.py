@@ -41,7 +41,9 @@ from ...addon_common.common.hasher import Hasher
 from ...addon_common.common.maths import Point, Point2D, Vec2D, XForm, clamp
 from ...addon_common.common.maths import matrix_normal, Direction
 from ...addon_common.terminal.term_printer import sprint
-from ...config.options import options, visualization
+from ...config.options import options, visualization, themes
+from ...addon_common.common import draw_registry
+from ..overlay import OverlayTheme, TransientOverlays, DrawMemo
 
 
 class RetopoFlow_Drawing:
@@ -56,11 +58,60 @@ class RetopoFlow_Drawing:
             self.rftarget_draw.replace_opts(target_opts)
             # self.document.body.dirty(cause='--> options changed', children=True)
             for d in self.rfsources_draw: d.replace_opts(source_opts)
+            self.update_overlay_theme()
         options.add_callback(callback)
         self._draw_count = 0
+        self.overlays = TransientOverlays()
+        self._draw_memo = DrawMemo(max_entries=256)
+        self._overlay_timer = None
+        self.update_overlay_theme()
+
+    ##################################
+    # overlays: theme, short-lived feedback
+
+    def update_overlay_theme(self):
+        self.overlay_theme = OverlayTheme(themes.overlay_theme_values(), options['overlay color overrides'])
+        for problem in self.overlay_theme.problems:
+            print(f'RetopoFlow: overlay color override ignored: {problem}')
+
+    def show_overlay(self, kind, data, duration):
+        '''Show transient feedback for `duration` s; one redraw is scheduled to remove it.'''
+        if not hasattr(self, 'overlays'): return
+        self.overlays.push(kind, data, duration)
+        self.tag_view_redraw()
+        self._schedule_overlay_redraw()
+
+    def tag_view_redraw(self):
+        area = getattr(self.actions, 'area', None)
+        try:
+            if area: area.tag_redraw()
+        except ReferenceError:
+            pass
+
+    def _schedule_overlay_redraw(self):
+        if self._overlay_timer is not None: return          # one timer at a time
+        delay = self.overlays.next_expiry()
+        if delay is None: return
+        token = None
+        def tick():
+            self.tag_view_redraw()                          # removes what just expired
+            nxt = self.overlays.next_expiry()
+            if nxt is None:
+                self._overlay_timer = None
+                draw_registry.forget_timer(token)
+                return None
+            return nxt + 0.01
+        token = draw_registry.add_timer(self, tick, delay + 0.01)
+        self._overlay_timer = token
+
+    def overlay_redraw_pending(self):
+        return self._overlay_timer is not None
 
     @DrawCallbacks.on_predraw()
     def predraw(self):
+        # UI scale (Preferences or OS DPI) can change while RetopoFlow runs; RF3 only picked it up
+        # on the next input event, so the first redraw after a change used the old scale
+        Globals.drawing.update_dpi()
         if not self.loading_done: return
         self.update(timer=False)
         self._draw_count += 1
@@ -172,22 +223,25 @@ class RetopoFlow_Drawing:
                 gpustate.culling('NONE')
                 drawing = Globals.drawing
                 a = pow(options['symmetry effect'], 2.0) # fudge this value, because effect is different with plane than edge/face
-                r = (1.0, 0.2, 0.2, a)
-                g = (0.2, 1.0, 0.2, a)
-                b = (0.2, 0.2, 1.0, a)
-                w2l = self.rftarget_draw.rfmesh.xform.w2l_point
-                l2w = self.rftarget_draw.rfmesh.xform.l2w_point
-                # for rfs in self.rfsources:
-                #     corners = [self.Point_to_Point2D(l2w(p)) for p in rfs.get_local_bbox(w2l).corners]
-                #     drawing.draw2D_lines(corners, (1,1,1,1))
-                corners = [ c for s in self.rfsources for c in s.get_local_bbox(w2l).corners ]
-                mx, Mx = min(c.x for c in corners), max(c.x for c in corners)
-                my, My = min(c.y for c in corners), max(c.y for c in corners)
-                mz, Mz = min(c.z for c in corners), max(c.z for c in corners)
-                cx, cy, cz = mx + (Mx - mx) / 2, my + (My - my) / 2, mz + (Mz - mz) / 2
-                mx, Mx = cx + (mx - cx) * 1.2, cx + (Mx - cx) * 1.2
-                my, My = cy + (my - cy) * 1.2, cy + (My - cy) * 1.2
-                mz, Mz = cz + (mz - cz) * 1.2, cz + (Mz - cz) * 1.2
+                r = self.overlay_theme.color('symmetry x', a)
+                g = self.overlay_theme.color('symmetry y', a)
+                b = self.overlay_theme.color('symmetry z', a)
+                xform = self.rftarget_draw.rfmesh.xform
+                w2l = xform.w2l_point
+                l2w = xform.l2w_point
+                def plane_extent():
+                    # bounding box of all sources in target space, grown by 20%; RF3 recomputed
+                    # it every frame (all source bboxes); sources do not change during a session
+                    corners = [ c for s in self.rfsources for c in s.get_local_bbox(w2l).corners ]
+                    mx, Mx = min(c.x for c in corners), max(c.x for c in corners)
+                    my, My = min(c.y for c in corners), max(c.y for c in corners)
+                    mz, Mz = min(c.z for c in corners), max(c.z for c in corners)
+                    cx, cy, cz = mx + (Mx - mx) / 2, my + (My - my) / 2, mz + (Mz - mz) / 2
+                    return (cx + (mx - cx) * 1.2, cx + (Mx - cx) * 1.2,
+                            cy + (my - cy) * 1.2, cy + (My - cy) * 1.2,
+                            cz + (mz - cz) * 1.2, cz + (Mz - cz) * 1.2)
+                key = ('symmetry planes', id(self.rfsources), tuple(round(v, 6) for row in xform.mx_p for v in row))
+                mx, Mx, my, My, mz, Mz = self._draw_memo.get(key, plane_extent)
                 if self.rftarget.mirror_mod.x:
                     quad = [ l2w(Point((0, my, mz))), l2w(Point((0, my, Mz))), l2w(Point((0, My, Mz))), l2w(Point((0, My, mz))) ]
                     drawing.draw3D_triangles([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]], [r, r, r, r, r, r])
@@ -262,23 +316,36 @@ class RetopoFlow_Drawing:
         # if self.fsm.state == 'pie menu': return
         self.rftool._draw_post3d()
 
-    SNAP_MARKER_COLORS = {
-        'FEATURE_VERTEX':   (1.00, 0.55, 0.10, 1.0),     # corners: orange
-        'SOURCE_VERTEX':    (1.00, 0.55, 0.10, 1.0),
-        'FEATURE_EDGE':     (0.15, 0.85, 1.00, 1.0),     # on an edge: cyan
-        'FEATURE_MIDPOINT': (1.00, 0.95, 0.20, 1.0),     # midpoint: yellow
-    }
+    SNAP_MARKER_DURATION = 0.75
+    ERROR_MESSAGE_DURATION = 3.0
 
     @DrawCallbacks.on_draw('post2d')
     def draw_snap_marker(self):
-        '''Where the last feature/vertex snap put the point (shown briefly).'''
-        snap = getattr(self, '_last_snap', None)
-        if not snap or time.time() - snap[1] > 0.75: return
-        res = snap[0]
+        '''Where the last feature/vertex snap put the point (shown briefly, colored by kind).'''
+        if not hasattr(self, 'overlays'): return
+        res = self.overlays.get('snap')
+        if res is None: return
         p = self.Point_to_Point2D(Point(res.location))
         if p is None: return
-        color = self.SNAP_MARKER_COLORS.get(res.kind, (1, 1, 1, 1))
-        self.drawing.draw2D_point(p, color, radius=6, border=2, borderColor=(0, 0, 0, 0.8))
+        theme = self.overlay_theme
+        self.drawing.draw2D_point(p, theme.snap_color(res.kind), radius=6, border=2, borderColor=theme['snap border'])
+
+    @DrawCallbacks.on_draw('post2d')
+    def draw_error_message(self):
+        '''Viewport feedback after an action failed and was undone (see rf_undo).'''
+        if not hasattr(self, 'overlays'): return
+        msg = self.overlays.get('error')
+        if not msg: return
+        w, h = self.drawing.get_screensize()
+        theme = self.overlay_theme
+        fs = 12
+        tw = self.drawing.get_text_width(msg, fontsize=fs)
+        th = self.drawing.get_line_height(msg, fontsize=fs)
+        pad = self.drawing.scale(6)
+        x, y = (w - tw) / 2, self.drawing.scale(60) + th
+        self.drawing.draw2D_line(Point2D((x - pad, y - th / 2)), Point2D((x + tw + pad, y - th / 2)),
+                                 theme['error background'], width=self.drawing.unscale(th + 2 * pad))
+        self.drawing.text_draw2D(msg, Point2D((x, y)), color=theme['error text'], fontsize=fs)
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate({'main', 'quick switch'})

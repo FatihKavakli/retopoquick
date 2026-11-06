@@ -25,6 +25,8 @@ from bpy.types import SpaceView3D
 from mathutils import Matrix
 
 from ..common import gpustate
+from ..common import draw_registry
+from ..common.draw_registry import GPUStateGuard
 from ..common.globals import Globals
 from ..common.gpustate import ScissorStack
 from ..common.blender import bversion, tag_redraw_all, get_view3d_area, get_view3d_region, get_view3d_space
@@ -99,16 +101,45 @@ class CookieCutter_UI:
     def ignore_ui_events(self, v):
         self._ignore_ui_events = bool(v)
 
+    def _cc_draw_in_own_region(self):
+        '''
+        Draw handlers are installed for every 3D View; only the one this session runs in shows
+        its overlays (other 3D Views, e.g. a second window, are left untouched).
+        '''
+        own = getattr(getattr(self, 'actions', None), 'region', None)
+        cur = bpy.context.region
+        if own is None or cur is None: return True
+        try:
+            return cur.as_pointer() == own.as_pointer()
+        except ReferenceError:
+            return True
+
     def _cc_ui_start(self):
+        stats = self._cc_draw_stats = {'pre3d': 0, 'post3d': 0, 'post2d': 0, 'other region': 0, 'errors': 0}
+        def phase(name, fn):
+            def draw():
+                if not self._cc_draw_in_own_region():
+                    stats['other region'] += 1
+                    return
+                stats[name] += 1
+                self._cc_drawing = True
+                try:
+                    with GPUStateGuard():       # leave Blender's GPU state as it was
+                        fn()
+                finally:
+                    self._cc_drawing = False
+            return draw
         def preview():
             try: self.drawcallbacks.pre3d()
             except Exception as e:
+                stats['errors'] += 1
                 self._handle_exception(e, 'draw pre3d')
                 ScissorStack.end(force=True)
         def postview():
             # print('***** postview')
             try: self.drawcallbacks.post3d()
             except Exception as e:
+                stats['errors'] += 1
                 self._handle_exception(e, 'draw post3d')
                 ScissorStack.end(force=True)
         def postpixel():
@@ -116,18 +147,21 @@ class CookieCutter_UI:
             gpustate.blend('ALPHA')
             try: self.drawcallbacks.post2d()
             except Exception as e:
+                stats['errors'] += 1
                 self._handle_exception(e, 'draw post2d')
                 ScissorStack.end(force=True)
             try: self.document.draw(self.context)
             except Exception as e:
+                stats['errors'] += 1
                 self._handle_exception(e, 'draw window UI')
                 ScissorStack.end(force=True)
                 self._done = True               # consider this a fatal failure
 
         space = bpy.types.SpaceView3D
-        self._handle_preview   = space.draw_handler_add(preview,   tuple(), 'WINDOW', 'PRE_VIEW')
-        self._handle_postview  = space.draw_handler_add(postview,  tuple(), 'WINDOW', 'POST_VIEW')
-        self._handle_postpixel = space.draw_handler_add(postpixel, tuple(), 'WINDOW', 'POST_PIXEL')
+        add = draw_registry.add_draw_handler
+        self._handle_preview   = add(self, space, phase('pre3d',  preview),   tuple(), 'WINDOW', 'PRE_VIEW')
+        self._handle_postview  = add(self, space, phase('post3d', postview),  tuple(), 'WINDOW', 'POST_VIEW')
+        self._handle_postpixel = add(self, space, phase('post2d', postpixel), tuple(), 'WINDOW', 'POST_PIXEL')
         tag_redraw_all('CC ui_start', only_tag=False)
 
     def _cc_ui_update(self):
@@ -142,16 +176,18 @@ class CookieCutter_UI:
         # remaining handlers registered
         try: self._cc_blenderui_end()
         except Exception as e: print(f'CookieCutter: restoring Blender settings failed: {e}')
-        space = bpy.types.SpaceView3D
         for attr in ('_handle_preview', '_handle_postview', '_handle_postpixel'):
-            handle = getattr(self, attr, None)
-            if handle is None: continue
-            try: space.draw_handler_remove(handle, 'WINDOW')
-            except Exception as e: print(f'CookieCutter: removing {attr} failed: {e}')
+            token = getattr(self, attr, None)
+            if token is None: continue
+            err = draw_registry.remove(token)
+            if err: print(f'CookieCutter: removing {attr} failed: {err}')
             setattr(self, attr, None)
         for fn in (self.region_restore, lambda: self.context.workspace.status_text_set(None)):
             try: fn()
             except Exception as e: print(f'CookieCutter: ui end step failed: {e}')
+        # anything else this session installed (overlay timers, ...): nothing outlives it
+        for token, err in draw_registry.remove_owner(self).items():
+            print(f'CookieCutter: removing handler {token} failed: {err}')
         self.unbind_session()
         tag_redraw_all('CC ui_end', only_tag=False)
 
@@ -187,8 +223,8 @@ class CookieCutter_UI:
             areas = SpaceView3D_areas if n == 'SpaceView3D' else general_areas
             for a in areas:
                 try:
-                    cb = s.draw_handler_add(self._cc_region_draw_cover, (a,), a, 'POST_PIXEL')
-                    self._postpixel_callbacks += [(s, a, cb)]
+                    token = draw_registry.add_draw_handler(self, s, self._cc_region_draw_cover, (a,), a, 'POST_PIXEL')
+                    self._postpixel_callbacks += [token]
                 except:
                     pass
 
@@ -197,7 +233,10 @@ class CookieCutter_UI:
     def region_restore(self):
         # remove callback handlers
         if hasattr(self, '_postpixel_callbacks'):
-            for (s,a,cb) in self._postpixel_callbacks: s.draw_handler_remove(cb, a)
+            # each removal isolated: one failure must not keep the other covers installed
+            for token in self._postpixel_callbacks:
+                err = draw_registry.remove(token)
+                if err: print(f'CookieCutter: removing region cover failed: {err}')
             del self._postpixel_callbacks
         if hasattr(self, '_region_darkened'):
             del self._region_darkened

@@ -307,7 +307,40 @@ class RetopoFlow_Target:
             self.iter_point2D_symmetries if symmetry else self.iter_point2D_nosymmetry,
         )
 
+    def _draw_memo_key(self, name, point, max_dist, vis_accel, selected_only, extra):
+        xy = self.get_point2D(point or self.actions.mouse)
+        if xy is None: return None
+        mm = self.rftarget.mirror_mod
+        return (name, round(xy.x, 3), round(xy.y, 3), max_dist, id(vis_accel) if vis_accel else None,
+                selected_only, extra, id(self.rftarget), hash(self.rftarget.get_version()),
+                hash(self.get_view_version()), tuple(mm.xyz) if mm else (), self.drawing.get_dpi_mult())
+
+    def _nearest2D_cached(self, name, compute, point, max_dist, vis_accel, selected_only, extra=None):
+        '''
+        Tools call the nearest-element queries from their draw callbacks (every frame, also when
+        nothing moved). Inside a draw callback the result is reused while mouse, view, mesh,
+        selection and symmetry are unchanged; outside drawing it is always recomputed.
+        '''
+        memo = getattr(self, '_draw_memo', None)
+        if memo is None or not getattr(self, '_cc_drawing', False):
+            return compute()
+        key = self._draw_memo_key(name, point, max_dist, vis_accel, selected_only, extra)
+        if key is None: return compute()
+        return memo.get(key, compute, is_valid=lambda r: r[0] is None or r[0].is_valid)
+
     def accel_nearest2D_vert(self, point=None, max_dist=None, vis_accel=None, selected_only=None):
+        return self._nearest2D_cached('vert', lambda: self._accel_nearest2D_vert(point, max_dist, vis_accel, selected_only),
+                                      point, max_dist, vis_accel, selected_only)
+
+    def accel_nearest2D_edge(self, point=None, max_dist=None, vis_accel=None, selected_only=None, edges_only=None):
+        return self._nearest2D_cached('edge', lambda: self._accel_nearest2D_edge(point, max_dist, vis_accel, selected_only, edges_only),
+                                      point, max_dist, vis_accel, selected_only, edges_only and id(edges_only))
+
+    def accel_nearest2D_face(self, point=None, max_dist=None, vis_accel=None, selected_only=None, faces_only=None):
+        return self._nearest2D_cached('face', lambda: self._accel_nearest2D_face(point, max_dist, vis_accel, selected_only, faces_only),
+                                      point, max_dist, vis_accel, selected_only, faces_only and id(faces_only))
+
+    def _accel_nearest2D_vert(self, point=None, max_dist=None, vis_accel=None, selected_only=None):
         xy = self.get_point2D(point or self.actions.mouse)
         if not vis_accel:
             vis_accel = self.get_accel_visible(selected_only=selected_only)
@@ -329,7 +362,7 @@ class RetopoFlow_Target:
 
         return self.rftarget.nearest2D_bmvert_Point2D(xy, self.iter_point2D_symmetries, verts=verts, max_dist=max_dist)
 
-    def accel_nearest2D_edge(self, point=None, max_dist=None, vis_accel=None, selected_only=None, edges_only=None):
+    def _accel_nearest2D_edge(self, point=None, max_dist=None, vis_accel=None, selected_only=None, edges_only=None):
         xy = self.get_point2D(point or self.actions.mouse)
         if not vis_accel:
             vis_accel = self.get_accel_visible(selected_only=selected_only)
@@ -351,7 +384,7 @@ class RetopoFlow_Target:
 
         return self.rftarget.nearest2D_bmedge_Point2D(xy, self.iter_point2D_symmetries, edges=edges, max_dist=max_dist)
 
-    def accel_nearest2D_face(self, point=None, max_dist=None, vis_accel=None, selected_only=None, faces_only=None):
+    def _accel_nearest2D_face(self, point=None, max_dist=None, vis_accel=None, selected_only=None, faces_only=None):
         xy = self.get_point2D(point or self.actions.mouse)
         if not vis_accel:
             vis_accel = self.get_accel_visible(selected_only=selected_only)
@@ -747,6 +780,8 @@ class RetopoFlow_Target:
             return None
         res = self.snapper.snap_screen(xy, st)
         self._last_snap = (res, time.time()) if res else None
+        if res and hasattr(self, 'show_overlay'):
+            self.show_overlay('snap', res, self.SNAP_MARKER_DURATION)
         if res is None:
             return None
         _, norm, _, _ = self.nearest_sources_Point(Point(res.location))

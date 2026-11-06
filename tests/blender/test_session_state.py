@@ -85,10 +85,10 @@ def set_user_settings(obj):
     obj.hide_render = True
 
 
-def scramble(obj):
-    """Change everything, as RetopoFlow, its tools or the user would during a session."""
+def scramble(obj, space=None):
+    """Change everything, as RetopoFlow, its tools or the user would during a session (in `space`)."""
     ts = bpy.context.scene.tool_settings
-    _, sp = view3d()
+    sp = space or view3d()[1]
     ts.mesh_select_mode = (True, False, False)
     ts.use_snap = False
     ts.snap_elements_individual = {'FACE_NEAREST'}       # clears the user's base elements

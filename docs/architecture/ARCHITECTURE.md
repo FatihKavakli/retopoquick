@@ -38,7 +38,10 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 | Selection semantics (select all / deselect / invert / linked / hide, edge loops, rings, boundary loops, islands, weighted shortest paths, box / lasso / circle region selection, validation) | `retopoflow/rfmesh/selection.py` | **New in M08.** Hidden-aware and follows Blender's conventions. Selection states are rebuilt (clear, then set) because BMesh flushes on assignment and ignores hidden elements. Depends on bmesh/mathutils only. `RFMesh` select_all / deselect_all / invert / linked, the session's loop, ring and path picking, and `hide_*` use it. |
 | Selection input (click, path, loop / ring under the mouse, smart paint, box) | `retopoflow/rf/rf_fsm.py` (session-wide, handled before the tool), per-tool `rftool_*` | Per-tool click and box handling is still duplicated (known debt). Hotkey conflicts are checked statically (`tests/unit/test_keymaps.py`). |
 | Transforms (move, rotate, scale, rip) | `retopoflow/rf/rf_fsm.py` | |
-| Viewport drawing | `retopoflow/rf/rf_drawing.py` (session), `rfmesh/rfmesh_render.py` (meshes), tool `draw_*` methods, `rfwidgets/*` | |
+| Viewport drawing | `retopoflow/rf/rf_drawing.py` (session), `rfmesh/rfmesh_render.py` (meshes), tool `draw_*` methods, `rfwidgets/*` | **M09:** draws only in the session's own region, with the region size; GPU state is restored after every phase; DPI is refreshed each redraw; snap marker and error message are transient overlays with a timed redraw; the symmetry-plane extent and draw-time nearest-element queries are cached. |
+| Overlay color roles | `config/overlay_theme.py` | **New in M09.** One named role per overlay kind with RF3's colors as defaults; the color theme and the `overlay color overrides` option replace them (validated). `config.options.Themes` resolves every RF color through it. Pure Python. |
+| Overlay logic (screen scale, transient overlays, draw memo) | `retopoflow/overlay.py` | **New in M09.** Pure Python; imports only `config.overlay_theme`. |
+| Draw handler and redraw timer lifetime | `addon_common/common/draw_registry.py` | **New in M09.** Every viewport draw handler and overlay timer is registered under its session; removal is per session (isolated) and global on unregister. `GPUStateGuard` restores the GPU state after drawing. |
 | Undo/redo | `retopoflow/rf/rf_undo.py` + `addon_common/common/undostack.py` | Private stack of `RFTarget` snapshots. Blender undo only at session entry and exit. |
 | Tool registry and switching | `retopoflow/rftool.py` (registry), `retopoflow/rf/rf_tools.py` (switching) | Only `rf_tools.py` imports concrete tools. |
 | Tool implementations | `retopoflow/rftool_<name>/` | Tools do not import each other, the operator, or registration. |
@@ -56,10 +59,11 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 2. `addon_common` imports nothing from `config` or `retopoflow`.
 3. `config` imports nothing from `retopoflow`.
 4. The mesh data layer (`rfmesh/*` except `rfmesh_render.py`) imports no RF context, tools, widgets, operator, registration, UI or GPU module.
-5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py`, `rfmesh/source_query.py` and `rfmesh/selection.py` import no add-on module at all; `rfmesh/snapping.py` imports only `source_query`.
+5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py`, `rfmesh/source_query.py`, `rfmesh/selection.py`, `config/overlay_theme.py` and `addon_common/common/draw_registry.py` import no add-on module at all; `rfmesh/snapping.py` imports only `source_query`; `retopoflow/overlay.py` imports only `config.overlay_theme`.
 6. Tools do not import the operator (`retopoflow.retopoflow`) or registration.
 7. Within the RF context (`retopoflow/rf/`), only `rf_tools.py` imports concrete tools.
 8. Tools do not import other tools.
+9. CookieCutter adds and removes draw handlers only through `draw_registry` (checked statically).
 
 These rules check imports at module level. Imports inside functions are deferred and cannot form import-time cycles.
 

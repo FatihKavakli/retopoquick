@@ -28,7 +28,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
 CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
-          'selection']
+          'selection', 'viewport']
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -109,6 +109,15 @@ def setup_scene():
         bpy.ops.wm.tool_set_by_id(name='builtin.knife')
 
 
+def view3d_summary(win):
+    out = []
+    for a in win.screen.areas:
+        if a.type != 'VIEW_3D': continue
+        sp = a.spaces[0]
+        out.append((a.width, round(sp.clip_start, 3), round(sp.clip_end, 1), sp.overlay.show_overlays, sp.shading.type))
+    return out
+
+
 def view3d_context():
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
@@ -146,9 +155,10 @@ def cc_module():
     return sys.modules['retopoflow.addon_common.cookiecutter.cookiecutter'].CookieCutter
 
 
-def scramble_during_session():
+def scramble_during_session(rf):
+    """The user changes settings in the 3D View RetopoFlow runs in (RF restores them on exit)."""
     from tests.blender.test_session_state import scramble
-    scramble(bpy.data.objects['gui_target'])
+    scramble(bpy.data.objects['gui_target'], space=rf.actions.space)
 
 
 def driver():
@@ -170,6 +180,16 @@ def driver():
             RF.setup_grease = boom
 
         win, area, region = view3d_context()
+        if kind == 'viewport':
+            # run this session in a smaller 3D view: split the area (closed again after the cycle)
+            with bpy.context.temp_override(window=win, area=area, region=region):
+                bpy.ops.screen.area_split(direction='VERTICAL', factor=0.35)
+            yield 0.3
+            views = sorted((a for a in win.screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width)
+            area = views[0]
+            region = next(r for r in area.regions if r.type == 'WINDOW')
+            rec['steps'].append(f'split 3D view: running in {area.width}x{area.height} (other {views[-1].width}x{views[-1].height})')
+            rec['steps'].append(f'3D views before: {view3d_summary(win)}')
         with bpy.context.temp_override(window=win, area=area, region=region):
             r = bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
         rec['steps'].append(f'invoke -> {sorted(r)}')
@@ -190,7 +210,7 @@ def driver():
             rf = RF.instance
             if rf and rf.loading_done:
                 rec['steps'].append('loaded')
-                scramble_during_session()
+                scramble_during_session(rf)
                 rec['steps'].append('changed settings during session')
                 for tool in rf.rftools:
                     rf.select_rftool(tool)
@@ -216,13 +236,17 @@ def driver():
                     sel_state = {}
                     yield from check_selection(rf, rec, sel_state)
                     rec['selection_ok'] = sel_state.get('ok', False)
+                if kind == 'viewport':
+                    vp_state = {}
+                    yield from check_viewport(rf, rec, vp_state)
+                    rec['viewport_ok'] = vp_state.get('ok', False)
                 if kind == 'blender_undo':
                     # leave a committed face so Blender's undo has something to revert
                     rf.undo_push('gui test: committed face')
                     make_face(rf.rftarget, x=4.0)
                     rf.rftarget.dirty()
                 yield 0.2
-                if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection'}: rf.done()
+                if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection', 'viewport'}: rf.done()
                 elif kind == 'cancel': rf.done(cancel=True)
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
@@ -237,6 +261,20 @@ def driver():
         if kind == 'blender_undo':
             rec['blender_undo_ok'] = check_blender_undo(rec)
             yield 0.3
+        if kind == 'viewport':
+            DR = sys.modules['retopoflow.addon_common.common.draw_registry']
+            rec['draw_registry_after_exit'] = DR.describe()
+            # after exit: nothing of RF draws or waits on a timer any more
+            redraw_window(win)
+            rec['viewport_ok'] = rec.get('viewport_ok', False) and DR.live() == 0
+            rec['steps'].append(f'after exit: registry live={DR.live()} {DR.describe()}')
+            rec['steps'].append(f'3D views after exit: {view3d_summary(win)}')
+            # join the split back: close the smaller 3D view
+            views = sorted((a for a in win.screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width)
+            if len(views) > 1:
+                with bpy.context.temp_override(window=win, area=views[0]):
+                    bpy.ops.screen.area_close()
+                yield 0.3
         after = full_state()
         rec['state_diff'] = diff(ORACLE, after)
         rec['error_log_present'] = 'RetopoFlow_log.txt' in bpy.data.texts
@@ -246,7 +284,7 @@ def driver():
                      and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
                      and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
                      and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
-                     and rec.get('selection_ok', True))
+                     and rec.get('selection_ok', True) and rec.get('viewport_ok', True))
     finish()
 
 
@@ -507,6 +545,180 @@ def check_selection(rf, rec, out):
         rf.undo_pop()
     ok &= chk(9, counts(rf.rftarget) == n0)
     rec['steps'].append(f'undo back to start: {counts(rf.rftarget)} (expected {n0})')
+    out['ok'] = bool(ok)
+
+
+def gpu_probe():
+    """Record the GPU state Blender hands to draw handlers that run after RF's, per region."""
+    import gpu
+    seen = {}
+    def probe(phase):
+        def fn():
+            rgn = bpy.context.region
+            if rgn is None: return
+            st = gpu.state
+            seen[(rgn.as_pointer(), phase)] = (st.depth_test_get(), st.depth_mask_get(), st.blend_get(), round(st.line_width_get(), 3))
+        return fn
+    space = bpy.types.SpaceView3D
+    handles = [space.draw_handler_add(probe('view'), (), 'WINDOW', 'POST_VIEW'),
+               space.draw_handler_add(probe('pixel'), (), 'WINDOW', 'POST_PIXEL')]
+    def remove():
+        for h in handles:
+            space.draw_handler_remove(h, 'WINDOW')
+    return seen, remove
+
+
+def redraw_window(win):
+    area = next((a for a in win.screen.areas if a.type == 'VIEW_3D'), None)
+    if area is None: return
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.wm.redraw_timer(type='DRAW_WIN', iterations=1)
+
+
+def check_viewport(rf, rec, out):
+    """
+    Viewport drawing in a live session (generator): own region only (second window), region
+    size, GPU state left as Blender expects, UI scale, shading modes, tool switching, transient
+    overlays expire with their redraw timer, cached draw-time queries, error feedback.
+    """
+    from mathutils import Vector
+    DR = sys.modules['retopoflow.addon_common.common.draw_registry']
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    ok = True
+    def chk(label, cond, detail=''):
+        nonlocal ok
+        ok &= bool(cond)
+        rec['steps'].append(f'{"ok  " if cond else "FAIL"} {label}{": " + str(detail) if detail else ""}')
+    stats = rf._cc_draw_stats
+    win = rf.actions.window
+    rgn = rf.actions.region
+    def redraw(n=1):
+        for _ in range(n):
+            redraw_window(win)
+
+    # 1. drawing happens, in RF's region, with its real size (smaller split area in this cycle)
+    s0 = dict(stats)
+    redraw(2)
+    chk('overlays drawn', stats['post2d'] > s0['post2d'] and stats['post3d'] > s0['post3d'] and stats['errors'] == 0,
+        {k: stats[k] - s0[k] for k in stats})
+    other_area_w = max((a.width for a in win.screen.areas if a.type == 'VIEW_3D' and a != rf.actions.area), default=0)
+    chk('RF region size used for 2D overlays', tuple(rf.drawing.get_screensize()) == (rgn.width, rgn.height),
+        (tuple(rf.drawing.get_screensize()), (rgn.width, rgn.height), f'area {rf.actions.area.width}x{rf.actions.area.height}, other 3D view width {other_area_w}'))
+    tgt = bpy.data.objects['gui_target']
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    v = tgt.matrix_world @ tgt.data.vertices[60].co
+    p_rf = rf.Point_to_Point2D(maths.Point(v))
+    p_bl = location_3d_to_region_2d(rgn, rf.actions.r3d, v)
+    chk('projection matches region', p_rf is not None and p_bl is not None and (Vector(p_rf) - p_bl).length < 1e-3
+        and 0 <= p_rf.x <= rgn.width and 0 <= p_rf.y <= rgn.height, (p_rf, p_bl))
+
+    # 2. a second 3D view (new window, different size): RF draws nothing there
+    n_windows = len(bpy.context.window_manager.windows)
+    area = rf.actions.area
+    with bpy.context.temp_override(window=win, area=area, region=rgn):
+        bpy.ops.wm.window_new()
+    yield 0.3
+    new_wins = [w for w in bpy.context.window_manager.windows if w != win][-1:]
+    if len(bpy.context.window_manager.windows) > n_windows and new_wins:
+        w2 = new_wins[0]
+        seen, remove_probe = gpu_probe()
+        s1 = dict(stats)
+        redraw_window(w2); redraw_window(w2); redraw(2)
+        yield 0.1
+        a2 = next(a for a in w2.screen.areas if a.type == 'VIEW_3D')
+        r2 = next(r for r in a2.regions if r.type == 'WINDOW')
+        chk('second 3D view not drawn by RF', stats['other region'] > s1['other region'],
+            f'skipped {stats["other region"] - s1["other region"]} draws; second view {r2.width}x{r2.height}, RF {rgn.width}x{rgn.height}')
+        # 3. GPU state after RF's handlers == state in a region RF does not draw in
+        own = {ph: seen.get((rgn.as_pointer(), ph)) for ph in ('view', 'pixel')}
+        ref = {ph: seen.get((r2.as_pointer(), ph)) for ph in ('view', 'pixel')}
+        chk('GPU state restored after RF drawing', all(own.values()) and own == ref, {'rf region': own, 'other region': ref})
+        remove_probe()
+        with bpy.context.temp_override(window=w2):
+            bpy.ops.wm.window_close()
+        yield 0.3
+        chk('second window closed', len(bpy.context.window_manager.windows) == n_windows)
+    else:
+        chk('second window opened', False, 'wm.window_new did not open a window')
+
+    # 4. UI scale: overlays follow Preferences > Resolution Scale on the next redraw
+    prefs = bpy.context.preferences
+    scale0, dpi0 = prefs.view.ui_scale, rf.drawing.get_dpi_mult()
+    prefs.view.ui_scale = scale0 * 2
+    yield 0.2
+    redraw(1)
+    dpi2 = rf.drawing.get_dpi_mult()
+    target_dpi = rf.rftarget_draw.opts.get('dpi mult')
+    s2 = dict(stats)
+    redraw(1)
+    prefs.view.ui_scale = scale0
+    yield 0.2
+    redraw(1)
+    chk('UI scale x2 picked up at next redraw', abs(dpi2 - 2 * dpi0) < 0.05 * dpi0 and stats['errors'] == s2['errors'],
+        f'dpi {dpi0:.2f} -> {dpi2:.2f} -> {rf.drawing.get_dpi_mult():.2f}; target opts dpi {target_dpi}')
+    chk('UI scale restored', abs(rf.drawing.get_dpi_mult() - dpi0) < 1e-6)
+
+    # 5. shading modes and X-ray
+    shading = rf.actions.space.shading
+    saved = (shading.type, shading.show_xray, shading.show_xray_wireframe)
+    for st in ('WIREFRAME', 'SOLID', 'MATERIAL'):
+        shading.type = st
+        for xray in (False, True):
+            if st == 'WIREFRAME': shading.show_xray_wireframe = xray
+            else: shading.show_xray = xray
+            s3 = dict(stats)
+            redraw(1)
+            yield 0.05
+            chk(f'drawn in {st} xray={xray}', stats['post3d'] > s3['post3d'] and stats['errors'] == s3['errors'])
+    shading.type, shading.show_xray, shading.show_xray_wireframe = saved
+
+    # 6. tool switching while drawing; draw-time nearest queries are cached
+    rf.actions.mouse = rf.Point_to_Point2D(maths.Point(v))
+    h0, m0 = rf._draw_memo.hits, rf._draw_memo.misses
+    s4 = dict(stats)
+    for tool in rf.rftools:
+        rf.select_rftool(tool)
+        redraw(3)
+        yield 0.02
+    # Knife's insert preview queries the nearest vert/edge/face from its draw callback every frame
+    knife = next(t for t in rf.rftools if type(t).__name__ == 'Knife')
+    rf.select_rftool(knife)
+    knife._fsm.force_set_state('insert')
+    h1, m1 = rf._draw_memo.hits, rf._draw_memo.misses
+    redraw(4)
+    yield 0.02
+    knife._fsm.force_set_state('main')
+    h2, m2 = rf._draw_memo.hits, rf._draw_memo.misses
+    rf.select_rftool(rf.rftools[0])
+    chk(f'all {len(rf.rftools)} tools drawn without errors', stats['errors'] == s4['errors'] and stats['post2d'] - s4['post2d'] >= 3 * len(rf.rftools),
+        f'post2d +{stats["post2d"] - s4["post2d"]}')
+    chk('draw-time queries reused (Knife insert preview, 4 redraws)', h2 - h1 >= 3 * (m2 - m1) > 0,
+        f'hits +{h2 - h1}, misses +{m2 - m1}; all tools: hits +{h2 - h0}, misses +{m2 - m0}')
+
+    # 7. transient overlays expire and remove their own redraw timer
+    snap = type('Snap', (), {'location': tuple(v), 'kind': 'FEATURE_EDGE'})()
+    rf.show_overlay('snap', snap, 0.6)
+    rf.show_overlay('error', 'gui test: failure feedback', 0.9)
+    redraw(1)
+    shown = set(rf.overlays.active())
+    timers = DR.live(rf, kind='timer')
+    t0 = time.time()
+    while (rf.overlays.active() or rf.overlay_redraw_pending()) and time.time() - t0 < 3:
+        yield 0.1
+    chk('transient overlays shown', shown == {'snap', 'error'} and timers == 1, (sorted(shown), timers))
+    chk('transient overlays expired, timer gone', not rf.overlays.active() and not rf.overlay_redraw_pending()
+        and DR.live(rf, kind='timer') == 0, f'{time.time() - t0:.2f} s')
+
+    # 8. a failing action shows error feedback in the viewport
+    rf.undo_mark_event()
+    rf.undo_push('gui test: failing viewport action')
+    rf._handle_exception(RuntimeError('injected failure for viewport feedback'), 'gui test')
+    msg = rf.overlays.get('error')
+    redraw(1)
+    chk('rolled-back action reported in viewport', msg and 'failing viewport action' in msg, msg)
+    rf.overlays.clear()
+    out['draw_live_before_exit'] = DR.live()
     out['ok'] = bool(ok)
 
 

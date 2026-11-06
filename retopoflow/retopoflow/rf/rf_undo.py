@@ -108,6 +108,8 @@ class RetopoFlow_Undo:
         self.undo_cancel()
         self._undo_event_depth = len(self._undostack._undo)
         self.last_rolled_back_action = key
+        if hasattr(self, 'show_overlay'):
+            self.show_overlay('error', f'"{key}" failed and was undone', self.ERROR_MESSAGE_DURATION)
 
     def undo_cancel(self):
         self._undostack.cancel(reset_tool=False, instrument_action='cancel (undo)')
