@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+# generated test output (fixtures .blend, run results)
+tests/_out/
+# files RetopoFlow writes into its own folder at runtime
+retopoflow/RetopoFlow_*.txt
+retopoflow/RetopoFlow_*.json
+retopoflow/RetopoFlow_debug.txt.bkp
