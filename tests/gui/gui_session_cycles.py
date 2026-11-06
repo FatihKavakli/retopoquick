@@ -29,7 +29,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
 CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
-          'selection', 'viewport', 'polypen', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
+          'selection', 'viewport', 'polypen', 'polystrips', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
           'addon_disable']
 GUARD_KINDS = {'guard_mode': 'mode changed', 'guard_workspace': 'workspace changed', 'guard_viewport': 'viewport closed'}
 # RF_GUI_ONLY=polypen,selection runs only those cycles (development); the full list is the acceptance run
@@ -247,6 +247,10 @@ def driver():
                     vp_state = {}
                     yield from check_viewport(rf, rec, vp_state)
                     rec['viewport_ok'] = vp_state.get('ok', False)
+                if kind == 'polystrips':
+                    ps_state = {}
+                    yield from check_polystrips(rf, rec, ps_state)
+                    rec['polystrips_ok'] = ps_state.get('ok', False)
                 if kind == 'polypen':
                     pp_state = {}
                     yield from check_polypen(rf, rec, pp_state)
@@ -268,7 +272,7 @@ def driver():
                     rf.rftarget.dirty()
                 yield 0.2
                 if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection', 'viewport'}: rf.done()
-                elif kind in {'cancel', 'tool_lifecycle', 'polypen'}: rf.done(cancel=True)
+                elif kind in {'cancel', 'tool_lifecycle', 'polypen', 'polystrips'}: rf.done(cancel=True)
                 elif kind == 'guard_mode':
                     # a source is put into Edit Mode behind RetopoFlow's back (e.g. from a script)
                     src = bpy.data.objects['gui_source']
@@ -356,6 +360,7 @@ def driver():
                      and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
                      and rec.get('selection_ok', True) and rec.get('viewport_ok', True)
                      and rec.get('lifecycle_ok', True) and rec.get('polypen_ok', True)
+                     and rec.get('polystrips_ok', True)
                      and rec['after_exit'] == {'timers': 0, 'draw registry': 0})
     for i, kind in enumerate(CYCLES):
         try:
@@ -1022,6 +1027,174 @@ def check_polypen(rf, rec, out):
         chk('knife pair of visible target vertices', False)
 
     while len(rf._undostack._undo) > depth: rf.undo_pop()
+    chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
+    for k, v in saved.items(): opts[k] = v
+    opts.clean(force=True)
+    out['ok'] = bool(ok)
+
+
+def check_polystrips(rf, rec, out):
+    """
+    PolyStrips' real stroke handler with synthetic strokes on the source: brush and fixed
+    sizing, a corner, segment count and width changes on the selected strip, attachment to a
+    boundary edge of the target; quality and mesh integrity after each step; all undone.
+    """
+    from mathutils import Vector
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoflow.config.options'].options
+    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    ST = sys.modules['retopoflow.retopoflow.rfmesh.strip_ops']
+    ok = True
+    def chk(label, cond, detail=''):
+        nonlocal ok
+        ok &= bool(cond)
+        rec['steps'].append(f'{"ok  " if cond else "FAIL"} {label}{": " + str(detail) if detail else ""}')
+    tool = next(t for t in rf.rftools if t.name == 'PolyStrips')
+    rf.select_rftool(tool)
+    yield 0.05
+    saved = {k: opts[k] for k in ('polystrips size method', 'polystrips fixed width', 'polystrips split angle')}
+    depth = len(rf._undostack._undo)
+    n_start = counts(rf.rftarget)
+    rgn = rf.actions.region
+    to_world, to_local, project, normal = tool._ps_space()
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)                 # once: the target does not change while searching
+    def free(xy, margin=30):
+        if rf.raycast_sources_Point2D(maths.Point2D(xy))[0] is None: return False
+        v, _ = rf.accel_nearest2D_vert(point=maths.Point2D(xy), max_dist=margin)
+        e, _ = rf.accel_nearest2D_edge(point=maths.Point2D(xy), max_dist=margin)
+        return v is None and e is None
+    def stroke(points2d):
+        rf._draw_count += 1
+        rf.get_accel_visible(force=True)
+        w = tool.rfwidgets['brushstroke']
+        w.stroke2D = [maths.Point2D(p) for p in points2d]
+        before = set(rf.rftarget.bme.faces)
+        tool.new_brushstroke()
+        rf.dirty()
+        return [f for f in rf.rftarget.bme.faces if f not in before]
+    def seg(a, b, n=40):
+        return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+    def valid():
+        return O.validate(rf.rftarget.bme) == [] and all(len(e.link_faces) <= 2 for e in rf.rftarget.bme.edges)
+    def quality(faces):
+        return ST.quality(faces, to_world=to_world, normal=normal)
+    # a free horizontal run on the source
+    # free grid (30 px), then the longest horizontal or vertical run of free cells
+    step = 30
+    xs, ys = list(range(40, rgn.width - 40, step)), list(range(40, rgn.height - 40, step))
+    grid = {(x, y): free((x, y)) for x in xs for y in ys}
+    run, best = None, 0
+    for y in ys:
+        k = 0
+        for x in xs:
+            k = k + 1 if grid[(x, y)] else 0
+            if k > best: best, run = k, ((x - (k - 1) * step, y), (x, y))
+    for x in xs:
+        k = 0
+        for y in ys:
+            k = k + 1 if grid[(x, y)] else 0
+            if k > best: best, run = k, ((x, y - (k - 1) * step), (x, y))
+    rec['steps'].append(f'     free run: {best} cells {run}')
+    if run is None or best < 6:
+        chk('free area on the source for strokes', False, best)
+        out['ok'] = False
+        return
+    (x0, y0), (x1, y1) = run
+    L = min(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5, 240)
+    ux, uy = ((x1 - x0), (y1 - y0)); norm = (ux * ux + uy * uy) ** 0.5; ux, uy = ux / norm, uy / norm
+    A = (x0, y0); B = (x0 + ux * L, y0 + uy * L)
+    tool.rfwidgets['brushstroke'].radius = 12
+
+    # brush sizing, straight stroke
+    opts['polystrips size method'] = 'BRUSH'
+    faces = stroke(seg(A, B))
+    q = quality(faces) if faces else None
+    pix = tool._ps_pixel_size(maths.Point2D(A), to_world(faces[0].verts[0].co)) if faces else None
+    expect_w = 2 * 12 * rf.drawing.get_dpi_mult() * (pix or 0)
+    chk('straight strip (brush size)', faces and valid() and q['flipped'] == 0 and q['width_cv'] < 0.05 and q['spacing_cv'] < 0.1
+        and abs(q['width_mean'] - expect_w) < 0.15 * expect_w and q['min_angle'] > 60,
+        {k: round(v, 3) for k, v in (q or {}).items()} if q else 'no faces')
+
+    # segment count and width after creation (strip selected after the stroke)
+    tool.update_target(force=True)
+    n_faces = len(faces) if faces else 0
+    tool.change_count(delta=2)
+    sel = [f for f in rf.rftarget.bme.faces if f.select]
+    q2 = quality(sel) if sel else None
+    chk('segment count +2 on the selected strip', q2 and q2['count'] == n_faces + 2 and q2['spacing_cv'] < 0.1 and valid(),
+        (n_faces, q2 and q2['count']))
+    tool.update_target(force=True)
+    w0 = q2['width_mean'] if q2 else 0
+    tool.change_width(1.5)
+    sel = [f for f in rf.rftarget.bme.faces if f.select]
+    q3 = quality(sel) if sel else None
+    chk('width x1.5 on the selected strip', q3 and abs(q3['width_mean'] - 1.5 * w0) < 0.05 * w0 and q3['width_cv'] < 0.05 and valid(),
+        (round(w0, 4), q3 and round(q3['width_mean'], 4)))
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # fixed world-space size (in the user's units: RF scales the scene while it runs)
+    opts['polystrips size method'] = 'FIXED'
+    opts['polystrips fixed width'] = 0.1
+    rf.deselect_all()
+    faces = stroke(seg(A, B))
+    q = quality(faces) if faces else None
+    user_w = q['width_mean'] / rf.unit_scaling_factor if q else 0
+    chk('fixed world width 0.1', faces and abs(user_w - 0.1) < 0.005 and q['width_cv'] < 0.05 and valid(), round(user_w, 4))
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # a corner: L-shaped stroke with split angle 60
+    opts['polystrips size method'] = 'BRUSH'
+    rf.deselect_all()
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)                 # the target was replaced by undo
+    corner_pts, C, turn = None, None, None
+    for f_ in (0.5, 0.65, 0.35, 0.8, 0.2):
+        C = (A[0] + ux * L * f_, A[1] + uy * L * f_)
+        for leg in (90, 70, 50):
+            turn = next(((C[0] - uy * s_ * leg, C[1] + ux * s_ * leg) for s_ in (1, -1)
+                         if all(free((C[0] - uy * s_ * d, C[1] + ux * s_ * d), 15) for d in range(15, leg + 1, 15))), None)
+            if turn: break
+        if turn:
+            corner_pts = seg(A if f_ >= 0.5 else B, C, 30)[:-1] + seg(C, turn, 30)
+            break
+    rec['steps'].append(f'     corner stroke: {C} -> {turn}')
+    faces = stroke(corner_pts) if corner_pts else None
+    q = quality(faces) if faces else None
+    chk('strip around a corner', faces and valid() and q['flipped'] == 0 and q['min_angle'] > 30, {k: round(v, 3) for k, v in (q or {}).items()} if q else 'no faces')
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # attachment to a visible boundary edge of the target (stroke starts on it, goes outward)
+    rf.deselect_all()
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    cands = []
+    plane_c = rf.Point_to_Point2D(maths.Point(to_world(sum((v.co for v in rf.rftarget.bme.verts), Vector()) / len(rf.rftarget.bme.verts))))
+    for e in (rf.accel_vis_edges or []):
+        e = e.bmelem
+        if len(e.link_faces) != 1: continue
+        m = rf.Point_to_Point2D(maths.Point(to_world((e.verts[0].co + e.verts[1].co) / 2)))
+        if m is None or plane_c is None: continue
+        d = Vector((m.x - plane_c.x, m.y - plane_c.y))
+        if d.length < 1: continue
+        d.normalize()
+        end = (m.x + d.x * 120, m.y + d.y * 120)
+        if rf.raycast_sources_Point2D(maths.Point2D((m.x, m.y)))[0] is None: continue
+        if all(rf.raycast_sources_Point2D(maths.Point2D(p))[0] is not None for p in seg((m.x, m.y), end, 6)):
+            cands.append((e, (m.x, m.y), end))
+    if cands:
+        e, a, b = cands[0]
+        n0 = counts(rf.rftarget)
+        opts['polystrips size method'] = 'SNAPPED'
+        faces = stroke(seg(a, b, 30))
+        edge_len = (to_world(e.verts[0].co) - to_world(e.verts[1].co)).length if e.is_valid else 0
+        q = quality(faces) if faces else None
+        chk('strip attached to a boundary edge (snapped width)', faces and e.is_valid and len(e.link_faces) == 2 and valid()
+            and abs(q['width_mean'] - edge_len) < 0.2 * edge_len, (n0, counts(rf.rftarget), round(edge_len, 4), q and round(q['width_mean'], 4)))
+    else:
+        chk('visible target boundary edge over the source', False)
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
     chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
     for k, v in saved.items(): opts[k] = v
     opts.clean(force=True)

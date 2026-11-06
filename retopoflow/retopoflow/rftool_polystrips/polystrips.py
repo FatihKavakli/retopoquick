@@ -232,6 +232,14 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
             self.change_count(delta=-1)
             return
 
+        if self.actions.pressed('increase width'):
+            self.change_width(1.1)
+            return
+
+        if self.actions.pressed('decrease width'):
+            self.change_width(1 / 1.1)
+            return
+
         if self.actions.pressed({'select path add'}):
             return self.rfcontext.select_path(
                 {'face'},

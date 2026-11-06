@@ -27,6 +27,8 @@ from . import ui_settings  # needs to be first
 from .ui_draw import ui_draw
 
 from . import gpustate
+import math
+
 from .globals import Globals
 from .maths import Vec2D, Color, mid, Box2D, Size1D, Size2D, Point2D, RelPoint2D, Index2D, clamp, NumberUnit
 from .profiler import profiler, time_it
@@ -34,9 +36,22 @@ from .profiler import profiler, time_it
 
 class UI_Core_Draw:
 
+    def _layout_is_finite(self, ox=0, oy=0):
+        '''
+        RF3's layout occasionally leaves NaN/None positions on elements that were added while an
+        exception was being reported (alert dialogs). Drawing them raised and ended the whole
+        session; such an element is now skipped for the frame (the next layout pass fixes it).
+        '''
+        try:
+            vals = (self._l + ox, self._t + oy, self._w, self._h)
+        except TypeError:
+            return False
+        return all(isinstance(v, (int, float)) and math.isfinite(v) for v in vals)
+
     def _draw_real(self, offset, scissor_include_margin=True, scissor_include_padding=True):
         dpi_mult = Globals.drawing.get_dpi_mult()
         ox,oy = offset
+        if not self._layout_is_finite(ox, oy): return
 
         if ui_settings.DEBUG_COLOR_CLEAN:
             if ui_settings.DEBUG_COLOR == 0:
@@ -144,6 +159,7 @@ class UI_Core_Draw:
     def _cache_hierarchical(self, depth):
         if self._innerTextAsIs is not None: return   # do not cache this low level!
         if self._innerText is not None: return
+        if not self._layout_is_finite(): return
 
         # make sure children are all cached (if applicable)
         for child in self._children_all_sorted:

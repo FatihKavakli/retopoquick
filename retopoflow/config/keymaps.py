@@ -117,6 +117,8 @@ default_rf_keymaps = {
 
     'increase count': ['EQUAL','SHIFT+EQUAL','SHIFT+UP_ARROW', 'SHIFT+WHEELUPMOUSE', 'PLUS'],
     'decrease count': ['MINUS','SHIFT+DOWN_ARROW','SHIFT+WHEELDOWNMOUSE'],
+    'increase width': ['ALT+WHEELUPMOUSE', 'ALT+EQUAL'],
+    'decrease width': ['ALT+WHEELDOWNMOUSE', 'ALT+MINUS'],
 
     # contours
     'rotate plane': ['R'],              # rotate loops about contour plane normal

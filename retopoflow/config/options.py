@@ -391,6 +391,10 @@ class Options:
         'contours non-manifold check':  True,
 
         'polystrips radius':            40,
+        'polystrips size method':       'SNAPPED',  # BRUSH, SNAPPED (width of attached edges, else brush), FIXED
+        'polystrips fixed width':       0.1,        # world units (FIXED)
+        'polystrips split angle':       60.0,       # degrees: sharper bends become corners (RF3 used 60)
+        'polystrips alongside':         True,       # a stroke along boundary edges attaches the strip's side
         'polystrips below alpha':       0.6,
         'polystrips scale falloff':     0.93,
         'polystrips draw curve':        False,

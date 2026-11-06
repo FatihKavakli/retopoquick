@@ -315,6 +315,8 @@ keymap_details = [
         ('quick insert', 'Quick insert (Knife, Loops)'),
         ('increase count', 'Increase Count'),
         ('decrease count', 'Decrease Count'),
+        ('increase width', 'Increase Width'),
+        ('decrease width', 'Decrease Width'),
         ('action', 'Action'),
         ('action alt0', 'Action (alt0)'),
         ('action alt1', 'Action (alt1)'),

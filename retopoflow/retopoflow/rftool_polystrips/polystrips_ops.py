@@ -32,6 +32,9 @@ from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import iter_pairs
 
 from ..rfwidget import RFWidget
+from ..rfmesh import strip_ops, mesh_ops
+from ...addon_common.common.maths import Point, Point2D
+from ...config.options import options
 from .polystrips_utils import (
     RFTool_PolyStrips_Strip,
     hash_face_pair,
@@ -44,235 +47,144 @@ from .polystrips_utils import (
 
 
 class PolyStrips_Ops:
+    # ------------------------------------------------------------------ world-space strips (M12)
+
+    def _ps_space(self):
+        """Callables for strip_ops: target <-> world, surface projection and normal."""
+        rf = self.rfcontext
+        xform = rf.rftarget.xform
+        def to_world(co): return Vector(xform.l2w_point(Point(co)))
+        def to_local(p): return Vector(xform.w2l_point(Point(p)))
+        def project(p):
+            hit = rf.nearest_sources_Point(Point(p))[0]
+            return Vector(hit) if hit is not None else None
+        def normal(p):
+            n = rf.nearest_sources_Point(Point(p))[1]
+            return Vector(n) if n is not None else Vector((0, 0, 1))
+        return to_world, to_local, project, normal
+
+    def _ps_pixel_size(self, xy, depth_point):
+        """World size of one pixel at the depth of `depth_point` (brush sizing)."""
+        rf = self.rfcontext
+        r0, r1 = rf.Point2D_to_Ray(xy), rf.Point2D_to_Ray(Point2D((xy.x + 1, xy.y)))
+        if not r0 or not r1: return None
+        d = (Vector(depth_point) - Vector(r0.o)).length
+        return (Vector(r0.o) + Vector(r0.d) * d - Vector(r1.o) - Vector(r1.d) * d).length
+
+    def _ps_boundary_edge_at(self, xy, radius):
+        rf = self.rfcontext
+        bme, _ = rf.accel_nearest2D_edge(point=xy, max_dist=radius)
+        if bme is not None and len(bme.link_faces) == 1:
+            return mesh_ops.unwrap(bme)
+        return None
+
+    def _ps_face_edge_at(self, xy, direction_world, to_world):
+        rf = self.rfcontext
+        bmf, _ = rf.accel_nearest2D_face(point=xy, max_dist=0)
+        if bmf is None: return None
+        return strip_ops.face_exit_edge(mesh_ops.unwrap(bmf), direction_world, to_world)
+
     @RFWidget.on_action('PolyStrips stroke')
     @RFTool.dirty_when_done
     def new_brushstroke(self):
-        # called when artist finishes a stroke
-        radius = self.rfwidgets['brushstroke'].radius
-        Point_to_Point2D = self.rfcontext.Point_to_Point2D
-        Point2D_to_Ray = self.rfcontext.Point2D_to_Ray
-        nearest_sources_Point = self.rfcontext.nearest_sources_Point
-        raycast = lambda p: self.rfcontext.raycast_sources_Point2D(p, correct_mirror=False)
-        vis_verts = self.rfcontext.visible_verts()
-        vis_edges = self.rfcontext.visible_edges(verts=vis_verts)
-        vis_faces = self.rfcontext.visible_faces(verts=vis_verts)
-        vis_edges2D,vis_faces2D = [],[]
-        new_geom = []
-
-        def add_edge(bme): vis_edges2D.append((bme, [Point_to_Point2D(bmv.co) for bmv in bme.verts]))
-        def add_face(bmf): vis_faces2D.append((bmf, [Point_to_Point2D(bmv.co) for bmv in bmf.verts]))
-
-        def intersect_face(pt):
-            # todo: rewrite! inefficient!
-            nonlocal vis_faces2D
-            for f,vs in vis_faces2D:
-                v0 = vs[0]
-                for v1,v2 in iter_pairs(vs[1:], False):
-                    if intersect_point_tri_2d(pt, v0, v1, v2): return f
-            return None
-
-        def snap_point(p2D_init, dist):
-            p = raycast(p2D_init)[0]
-            if p: return p
-            # did not hit source, so find nearest point on source to where the point would have been
-            r = Point2D_to_Ray(p2D_init)
-            p = r.eval(dist)
-            return nearest_sources_Point(p)[0]
-
-        def create_edge(center, tangent, mult, perpendicular):
-            nonlocal new_geom
-            rad = radius
-            hd,mmult = None,mult
-            while not hd:
-                p = center + tangent * mmult
-                hp,hn,hi,hd = raycast(p)
-                mmult -= 0.1
-            p0 = snap_point(center + tangent * mult + perpendicular * rad, hd)
-            p1 = snap_point(center + tangent * mult - perpendicular * rad, hd)
-            bmv0 = self.rfcontext.new_vert_point(p0)
-            bmv1 = self.rfcontext.new_vert_point(p1)
-            if not bmv0 or not bmv1: return None
-            bme = self.rfcontext.new_edge([bmv0,bmv1])
-            add_edge(bme)
-            new_geom += [bme]
-            return bme
-
-        def create_face_in_l(bme0, bme1):
-            '''
-            creates a face strip between edges that share a vertex (L-shaped)
-            '''
-            # find shared vert
-            nonlocal new_geom
-            bmv1 = bme0.shared_vert(bme1)
-            bmv0,bmv2 = bme0.other_vert(bmv1),bme1.other_vert(bmv1)
-            c0,c1,c2 = bmv0.co,bmv1.co,bmv2.co
-            c3 = nearest_sources_Point(c1 + (c0-c1) + (c2-c1))[0]
-            bmv3 = self.rfcontext.new_vert_point(c3)
-            bmf = self.rfcontext.new_face([bmv0,bmv1,bmv2,bmv3])
-            # TODO: what if bmf is None??
-            bme2,bme3 = bmv2.shared_edge(bmv3),bmv3.shared_edge(bmv0)
-            add_face(bmf)
-            add_edge(bme2)
-            add_edge(bme3)
-            new_geom += [bme2,bme3,bmf]
-            return bmf
-
-        def create_face(bme01, bme23):
-            #  0  3      0--3
-            #  |  |  ->  |  |
-            #  1  2      1--2
-            nonlocal new_geom
-            if not bme01 or not bme23: return None
-            if bme01.share_vert(bme23): return create_face_in_l(bme01, bme23)
-            bmv0,bmv1 = bme01.verts
-            bmv2,bmv3 = bme23.verts
-            if bme01.vector().dot(bme23.vector()) > 0: bmv2,bmv3 = bmv3,bmv2
-            bmf = self.rfcontext.new_face([bmv0,bmv1,bmv2,bmv3])
-            # TODO: what if bmf is None?
-            bme12 = bmv1.shared_edge(bmv2)
-            bme30 = bmv3.shared_edge(bmv0)
-            add_edge(bme12)
-            add_edge(bme30)
-            add_face(bmf)
-            new_geom += [bme12, bme30, bmf]
-            return bmf
-
-
-        for bme in vis_edges: add_edge(bme)
-        for bmf in vis_faces: add_face(bmf)
-
-        self.rfcontext.undo_push('stroke')
-
-        stroke = list(self.rfwidgets['brushstroke'].stroke2D)
-        # filter stroke down where each pt is at least 1px away to eliminate local wiggling
-        stroke = process_stroke_filter(stroke)
-        stroke = process_stroke_source(stroke, self.rfcontext.raycast_sources_Point2D, self.rfcontext.is_point_on_mirrored_side)
-
-        # Check if stroke is cyclic
-        cyclic = False
-        if len(stroke) > 2:
-            cyclic = (stroke[0] - stroke[-1]).length < radius
-            cyclic &= any((s - stroke[0]).length > 2.0 * radius for s in stroke)
-
-        dprint("PolyStrip is cyclic?", cyclic)
-
-        from_edge = None
-        first_edge = None
-        last_edge = None
-        is_cyclic = False
-
-        while len(stroke) > 2:
-            # Get next stroke segment
-            from_edge, cstroke, to_edge, cont, stroke, cyclic = process_stroke_get_next(stroke, from_edge, vis_edges2D)
-            is_cyclic |= cyclic  # Track if this is a cyclic stroke
-
-            # filter cstroke to contain unique points
-            while True:
-                ncstroke = [cstroke[0]]
-                for cp,np in iter_pairs(cstroke,False):
-                    if (cp-np).length > 0: ncstroke += [np]
-                if len(cstroke) == len(ncstroke): break
-                cstroke = ncstroke
-
-            # discard stroke segment if it lies in a face
-            if intersect_face(cstroke[1]):
-                dprint('stroke is on face (1)')
-                from_edge = to_edge
-                continue
-            if intersect_face(cstroke[-2]):
-                dprint('stroke is on face (-2)')
-                from_edge = to_edge
-                continue
-
-            # estimate length of stroke (used with radius to determine num of quads)
-            stroke_len = sum((p0-p1).length for (p0,p1) in iter_pairs(cstroke,False))
-
-            # marks start and end at center of quad, and alternate with
-            # edge and face, each approx radius distance apart
-            # +---+---+---+---+---+
-            # |   |   |   |   |   |
-            # +---+---+---+---+---+
-            #   ^ ^ ^ ^ ^ ^ ^ ^ ^  <-----marks (nmarks: 9, nquads: 5)
-            #     ^ ^ ^ ^ ^ ^ ^ ^  <- if from_edge not None
-            #   ^ ^ ^ ^ ^ ^ ^ ^    <- if to_edge not None
-            #     ^ ^ ^ ^ ^ ^ ^    <- if from_edge and to_edge are not None
-            # mark counts:
-            #     min marks = 3   [ | ]    (2 quads)
-            #     marks = 5      [ | | ]   (3 quads)
-            #     marks = 7     [ | | | ]  (4 quads)
-            #     marks must be odd
-            # if from_edge is not None, then stroke starts at edge
-            # if to_edge is not None, then stroke ends at edge
-            markoff0 = 0 if from_edge is None else 1
-            markoff1 = 0 if to_edge   is None else 1
-            nmarks = int(math.ceil(stroke_len / radius))        # approx num of marks
-            nmarks = nmarks + (1 - ((nmarks+markoff0+markoff1) % 2))  # make sure odd count
-            nmarks = max(nmarks, 3-markoff0-markoff1)           # min marks = 3
-            nmarks = max(nmarks, 2)                             # fix div by 0 :(
-            # marks are found at dists along stroke
-            at_dists = [stroke_len*i/(nmarks-1) for i in range(nmarks)]
-            # compute marks
-            marks = process_stroke_get_marks(cstroke, at_dists)
-
-            # compute number of quads
-            nquads = int(((nmarks-markoff0-markoff1) + 1) / 2)
-            if is_cyclic:
-                nquads -= 1
-
-            dprint('nmarks = %d, markoff0 = %d, markoff1 = %d, nquads = %d' % (nmarks, markoff0, markoff1, nquads))
-
-            # Store first edge for cyclic case
-            if first_edge is None:
-                first_edge = from_edge
-                if from_edge is None:
-                    pt,tn,pe = mark_info(marks, 0)
-                    first_edge = create_edge(pt, -tn, radius, pe)
-                    from_edge = first_edge
-
-            # Create edges and faces
-            if from_edge is None:
-                pt,tn,pe = mark_info(marks, 0)
-                from_edge = create_edge(pt, -tn, radius, pe)
+        """
+        A stroke on the source becomes a quad strip built in world space (strip_ops): width by
+        the size method (brush / snapped to the attached edges / fixed world distance), corners
+        where the stroke bends more than the split angle, attachment to boundary edges or faces
+        at its ends, or alongside a chain of boundary edges.
+        """
+        rf = self.rfcontext
+        widget = self.rfwidgets['brushstroke']
+        radius = widget.radius
+        stroke2D = process_stroke_filter(list(widget.stroke2D))
+        hits = [(xy, rf.raycast_sources_Point2D(xy, correct_mirror=False)[0]) for xy in stroke2D]
+        hits = [(xy, p) for xy, p in hits if p is not None and not rf.is_point_on_mirrored_side(p)]
+        if len(hits) < 2: return
+        to_world, to_local, project, normal = self._ps_space()
+        pts = [Vector(p) for _, p in hits]
+        xy0, xy1 = hits[0][0], hits[-1][0]
+        rf.undo_push('stroke')
+        pix = self._ps_pixel_size(xy0, pts[0]) or 0.0
+        brush_width = 2 * radius * self.drawing.get_dpi_mult() * pix if pix else 0.0
+        method = options['polystrips size method']
+        width = options['polystrips fixed width'] * rf.unit_scaling_factor if method == 'FIXED' else brush_width
+        bm = rf.rftarget.bme
+        try:
+            chain = None
+            if options['polystrips alongside']:
+                chain_edges = self._ps_alongside_edges([xy for xy, _ in hits], radius)
+                chain = strip_ops.edge_chain(chain_edges) if chain_edges else None
+            if chain:
+                if method == 'SNAPPED': width = brush_width
+                mid = pts[len(pts) // 2]
+                res = strip_ops.alongside(bm, chain, width=width, side_hint=mid, project=project,
+                                          normal=normal, to_world=to_world, to_local=to_local)
+                faces = res['faces']
             else:
-                new_geom += list(from_edge.link_faces)
+                start = self._ps_boundary_edge_at(xy0, radius) or \
+                        self._ps_face_edge_at(xy0, pts[min(3, len(pts) - 1)] - pts[0], to_world)
+                end = self._ps_boundary_edge_at(xy1, radius) or \
+                      self._ps_face_edge_at(xy1, pts[max(-4, -len(pts))] - pts[-1], to_world)
+                if end is start: end = None
+                res = strip_ops.build(bm, pts, width=width, project=project, normal=normal,
+                                      to_world=to_world, to_local=to_local,
+                                      split_angle=options['polystrips split angle'],
+                                      start_edge=start, end_edge=end, size_method=method)
+                faces = res['faces']
+        except mesh_ops.MeshOpError as e:
+            dprint(f'PolyStrips: stroke failed: {e}')
+            rf.undo_cancel()
+            if hasattr(rf, 'show_overlay'):
+                rf.show_overlay('error', f'PolyStrips: {e}', rf.ERROR_MESSAGE_DURATION)
+            return
+        rf.select([rf.rftarget._wrap_bmface(f) for f in faces], supparts=False)
 
-            if to_edge is None and not (is_cyclic and not cont):
-                pt,tn,pe = mark_info(marks, nmarks-1)
-                to_edge = create_edge(pt, tn, radius, pe)
-                if to_edge and not is_cyclic:
-                    new_geom += list(to_edge.link_faces)
-            elif to_edge:
-                new_geom += list(to_edge.link_faces)
+    def _ps_alongside_edges(self, stroke2D, radius):
+        rf = self.rfcontext
+        edges, near = [], 0
+        for xy in stroke2D:
+            bme, _ = rf.accel_nearest2D_edge(point=xy, max_dist=radius * 1.5)
+            if bme is not None and len(bme.link_faces) == 1:
+                near += 1
+                e = mesh_ops.unwrap(bme)
+                if e not in edges: edges.append(e)
+        if len(edges) < 2 or near < 0.6 * len(stroke2D): return None
+        return edges
 
-            for iquad in range(1, nquads):
-                pt,tn,pe = mark_info(marks, iquad*2+markoff0-1)
-                bme = create_edge(pt, tn, 0.0, pe)
-                bmf = create_face(from_edge, bme)
-                from_edge = bme
+    def _ps_rebuild_selected(self, *, count=None, delta=None, width_factor=None, label):
+        """Segment count / width of the selected strips, rebuilt in world space (strip_ops)."""
+        rf = self.rfcontext
+        if not self.strips: return
+        to_world, to_local, project, normal = self._ps_space()
+        rf.undo_push(label, repeatable=True)
+        changed, refused = 0, 0
+        bm = rf.rftarget.bme
+        for strip in list(self.strips):
+            faces = [mesh_ops.unwrap(f) for f in strip.bmf_strip]
+            if not all(f.is_valid for f in faces): continue
+            kw = {}
+            if count is not None or delta is not None:
+                kw['count'] = max(1, count if count is not None else len(faces) + delta)
+            if width_factor is not None:
+                left, right = strip_ops.strip_rails(faces)
+                ws = [(to_world(a.co) - to_world(b.co)).length for a, b in zip(left, right)]
+                kw['width'] = sum(ws) / len(ws) * width_factor
+            try:
+                out = strip_ops.rebuild(bm, faces, project=project, normal=normal,
+                                        to_world=to_world, to_local=to_local, **kw)
+                changed += 1
+                rf.select([rf.rftarget._wrap_bmface(f) for f in out['faces']], supparts=False, only=False)
+            except strip_ops.StripError as e:
+                refused += 1
+                dprint(f'PolyStrips: {e}')
+        if refused and hasattr(rf, 'show_overlay'):
+            rf.show_overlay('error', 'Segment count: only strips whose sides are not attached can change', rf.ERROR_MESSAGE_DURATION)
+        if not changed:
+            rf.undo_cancel()
+        rf.dirty()
 
-            # Create final face
-            if is_cyclic and not cont:
-                # Connect last edge to first edge
-                bmf = create_face(from_edge, first_edge)
-                if bmf:
-                    new_geom.append(bmf)
-                    # Add connecting edges to new_geom
-                    new_geom += [e for e in bmf.edges if e not in new_geom]
-                    
-                    verts_to_merge = list({v for ef in new_geom if ef.is_valid for v in ef.verts})
-                    self.rfcontext.remove_by_distance(
-                        verts_to_merge,
-                        0.0001
-                    )
-
-                    # Update geometry list to remove merged elements
-                    new_geom = [g for g in new_geom if g.is_valid]
-            elif not is_cyclic:
-                bmf = create_face(from_edge, to_edge)
-
-            from_edge = to_edge if cont else None
-
-        self.rfcontext.select(new_geom, supparts=False)
+    def change_width(self, factor):
+        self._ps_rebuild_selected(width_factor=factor, label='change strip width')
 
     def clear_count_data(self):
         self.count_data = {
@@ -285,179 +197,13 @@ class PolyStrips_Ops:
         }
 
     def setup_change_count(self):
+        # (RF3 prepared per-strip curve refits here; strips are now rebuilt by strip_ops.rebuild)
         self.clear_count_data()
-
-        def process(bmfs, bmes):
-            # find edge strips
-            strip0,strip1 = [bmes[0].verts[0]], [bmes[0].verts[1]]
-            edges0,edges1 = [],[]
-            for bmf,bme0 in zip(bmfs,bmes):
-                bme1,bme2 = bmf.neighbor_edges(bme0)
-                if strip0[-1] in bme2.verts: bme1,bme2 = bme2,bme1
-                strip0.append(bme1.other_vert(strip0[-1]))
-                strip1.append(bme2.other_vert(strip1[-1]))
-                edges0.append(bme1)
-                edges1.append(bme2)
-            if len(strip0) < 3: return
-
-            # Check if this is an island strip.
-            # aka if all verts/edges from the selected strip are
-            # exclusively linked to verts/edges of the selected strip.
-            all_verts = set(strip0 + strip1)
-            all_edges = set(edges0 + edges1 + bmes)
-            is_island = True
-            for v in all_verts:
-                for e in v.link_edges:
-                    if e not in all_edges:
-                        is_island = False
-                        break
-                if not is_island: break
-
-            pts0,pts1 = [v.co for v in strip0],[v.co for v in strip1]
-            lengths0,lengths1 = [e.length for e in edges0],[e.length for e in edges1]
-            #length0,length1 = sum(lengths0),sum(lengths1)
-
-            max_error = min(min(lengths0),min(lengths1)) / 100.0   # arbitrary!
-            spline0 = CubicBezierSpline.create_from_points([pts0], max_error, min_count_split=3)
-            spline1 = CubicBezierSpline.create_from_points([pts1], max_error, min_count_split=3)
-            spline0.tessellate_uniform(lambda a,b: (a-b).length, 50)
-            spline1.tessellate_uniform(lambda a,b: (a-b).length, 50)
-            len0,len1 = len(spline0), len(spline1)
-            self.count_data['splines'] += [spline0, spline1]
-            self.count_data['points'] += pts0 + pts1
-
-            ccount = len(bmfs)
-
-            nfaces = []
-            nedges = []
-            nverts = [bmv for bme in bmes[1:-1] for bmv in bme.verts]
-
-            def fn(count=None, delta=None):
-                nonlocal nverts
-                if count is not None: ncount = count
-                else: ncount = ccount + delta
-
-                # Prevent island strips from being reduced to 1!
-                if is_island and ncount < 2:
-                    self.count_data['delta adjust'] = max(self.count_data['delta adjust'], 2 - ncount)
-                    ncount = 2
-                elif not is_island and ncount < 1:
-                    self.count_data['delta adjust'] = max(self.count_data['delta adjust'], 1 - ncount)
-                    ncount = 1
-                ncount = max(1, ncount)
-
-                # approximate ts along each strip
-                def approx_ts(spline_len, lengths):
-                    nonlocal ncount,ccount
-                    accum_ts_old = [0]
-                    for l in lengths: accum_ts_old.append(accum_ts_old[-1] + l)
-                    total_ts_old = sum(lengths)
-                    ts_old = [Vector((i, t / total_ts_old, 0)) for i,t in enumerate(accum_ts_old)]
-                    spline_ts_old = CubicBezierSpline.create_from_points([ts_old], 0.01)
-                    spline_ts_old_len = len(spline_ts_old)
-                    ts = [spline_len * spline_ts_old.eval(spline_ts_old_len * i / ncount).y for i in range(ncount+1)]
-                    return ts
-                ts0 = approx_ts(len0, lengths0)
-                ts1 = approx_ts(len1, lengths1)
-
-                if not nverts:
-                    #self.rfcontext.delete_faces(nfaces)
-                    self.rfcontext.delete_edges(nedges)
-                else:
-                    self.rfcontext.delete_verts(nverts)
-                nverts.clear()
-                nedges.clear()
-                nfaces.clear()
-                # self.rfcontext.delete_edges(edges0 + edges1 + bmes[1:-1])
-
-                def new_vert(p):
-                    v = self.rfcontext.new_vert_point(p)
-                    nverts.append(v)
-                    return v
-                verts0 = strip0[:1] + [new_vert(spline0.eval(t)) for t in ts0[1:-1]] + strip0[-1:]
-                verts1 = strip1[:1] + [new_vert(spline1.eval(t)) for t in ts1[1:-1]] + strip1[-1:]
-
-                for (v00,v01),(v10,v11) in zip(iter_pairs(verts0,False), iter_pairs(verts1,False)):
-                    nf = self.rfcontext.new_face([v00,v01,v11,v10])
-                    assert nf
-                    self.count_data['nfaces'].append(nf)
-                    nfaces.append(nf)
-                for (v00, v01) in iter_pairs(verts0, False):
-                    nedges.append(v00.shared_edge(v01))
-                for (v10, v11) in iter_pairs(verts1, False):
-                    nedges.append(v10.shared_edge(v11))
-
-            self.count_data['update fns'].append(fn)
-
-
-
-        # find selected faces that are not part of strips
-        #  [ | | | | | | | ]
-        #      |O|     |O|    <- with either of these selected, split into two
-        #  [ | | | ]
-
-        rffaces = self.rfcontext.get_selected_faces()
-        bmquads = [bmf for bmf in rffaces if len(bmf.verts) == 4]
-        bmquads = [bmq for bmq in bmquads if not any(bmq in strip for strip in self.strips)]
-        for bmf in bmquads:
-            bmes = list(bmf.edges)
-            boundaries = [len(bme.link_faces) == 2 for bme in bmf.edges]
-            if (boundaries[0] or boundaries[2]) and not boundaries[1] and not boundaries[3]:
-                process([bmf], [bmes[0],bmes[2]])
-                continue
-            if (boundaries[1] or boundaries[3]) and not boundaries[0] and not boundaries[2]:
-                process([bmf], [bmes[1],bmes[3]])
-                continue
-
-        # find boundary portions of each strip
-        # TODO: what if there are multiple boundary portions??
-        #  [ | |O| | ]
-        #      |O|      <-
-        #      |O|      <- only working on this part of strip
-        #      |O|      <-
-        #      |O| | ]
-        #  [ | |O| | ]
-
-        for strip in self.strips:
-            bmfs,bmes = [],[]
-            bme0 = strip.bme0
-            for bmf in strip:
-                bme2 = bmf.opposite_edge(bme0)
-                bme1,bme3 = bmf.neighbor_edges(bme0)
-                if len(bme1.link_faces) == 1 and len(bme3.link_faces) == 1:
-                    bmes.append(bme0)
-                    bmfs.append(bmf)
-                else:
-                    # if we've already seen a portion of the strip that can be modified, break!
-                    if bmfs:
-                        bmes.append(bme0)
-                        break
-                bme0 = bme2
-            else:
-                bmes.append(bme0)
-            if not bmfs: continue
-            process(bmfs, bmes)
 
     @RFTool.dirty_when_done
     def change_count(self, *, count=None, delta=None):
         '''
-        find parallel strips of boundary edges, fit curve to verts of strips, then
-        recompute faces based on curves.
-
-        note: this op will only change counts along boundaries.  otherwise, use loop cut
+        Segment count of the selected strips (RF4 rule: only strips whose sides are free). The
+        strips are rebuilt in world space along their center curve with even spacing.
         '''
-        self.rfcontext.undo_push('change segment count', repeatable=True)
-        self.count_data['nfaces'].clear()
-        self.count_data['delta adjust'] = 0
-        if delta is not None:
-            self.count_data['delta'] += delta
-            delta = self.count_data['delta']
-        for fn in self.count_data['update fns']:
-            fn(count=count, delta=delta)
-        if self.count_data['nfaces']:
-            self.rfcontext.select(self.count_data['nfaces'], supparts=False, only=False)
-        if delta is not None:
-            self.count_data['delta'] += self.count_data['delta adjust']
-
-
-
+        self._ps_rebuild_selected(count=count, delta=delta, label='change segment count')

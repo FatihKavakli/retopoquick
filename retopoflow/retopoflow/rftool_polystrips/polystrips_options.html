@@ -13,5 +13,34 @@
             </label>
             <input id="polystrips-scale-falloff" type="text" value="BoundFloat('''options['polystrips scale falloff']''', min_value=0.25, max_value=4.0)" title="Controls how quickly control point scaling falls off">
         </div>
+        <div class="collection">
+            <h1>Size Method</h1>
+            <div class="contents">
+                <label class="half-size">
+                    <input type="radio" name="polystrips-size-method" value="SNAPPED" checked="BoundString('''options['polystrips size method']''')" title="Width of the edges the strip attaches to; brush size when it attaches to nothing">
+                    Snapped
+                </label>
+                <label class="half-size">
+                    <input type="radio" name="polystrips-size-method" value="BRUSH" checked="BoundString('''options['polystrips size method']''')" title="Width of the brush">
+                    Brush
+                </label>
+                <label class="half-size">
+                    <input type="radio" name="polystrips-size-method" value="FIXED" checked="BoundString('''options['polystrips size method']''')" title="A fixed width in world units">
+                    Fixed
+                </label>
+            </div>
+        </div>
+        <div class="labeled-input-text">
+            <label for="polystrips-fixed-width">Fixed Width</label>
+            <input id="polystrips-fixed-width" type="text" value="BoundFloat('''options['polystrips fixed width']''', min_value=0.0001)" title="Strip width in world units (Fixed size method)">
+        </div>
+        <div class="labeled-input-text">
+            <label for="polystrips-split-angle">Split Angle</label>
+            <input id="polystrips-split-angle" type="text" value="BoundFloat('''options['polystrips split angle']''', min_value=1, max_value=180)" title="How sharp the stroke must bend (degrees) to become a corner of the strip; 180 never splits">
+        </div>
+        <label>
+            <input type="checkbox" checked="BoundBool('''options['polystrips alongside']''')" title="A stroke drawn along boundary edges attaches the side of the new strip to them">
+            Attach Alongside Boundaries
+        </label>
     </div>
 </details>
