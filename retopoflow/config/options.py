@@ -416,7 +416,11 @@ class Options:
         'polypen automerge':            True,
         'polypen merge dist':           10,         # pixels away to merge
         'polypen insert dist':          15,         # pixels away for inserting new vertex in existing geo
-        'polypen insert mode':          'Tri/Quad',
+        'polypen insert mode':          'Tri/Quad',     # Tri/Quad, Quad-Only, Tri-Only, Edge-Only, Vertex-Only
+        'polypen knife loop cuts':      False,  # knife between edges of one face loop inserts a partial loop
+        'polypen knife junctions':      False,  # knife between adjacent sides of a quad makes a quad junction
+        'polypen knife constrain':      False,  # a vertex inserted on an edge slides along it (RF3: free)
+        'polypen tweak loops':          False,  # dragging an edge slides its edge loop (RF4 Tweak Loops)
 
         'brush min alpha':              0.10,
         'brush max alpha':              0.70,

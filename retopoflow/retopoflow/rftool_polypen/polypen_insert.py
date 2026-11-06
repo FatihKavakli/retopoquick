@@ -21,12 +21,15 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 
 import random
 
+from mathutils import Vector
+
 from mathutils.geometry import intersect_line_line_2d as intersect2d_segment_segment
 
 from ..rftool import RFTool
 from ..rfwidgets.rfwidget_default import RFWidget_Default_Factory
 from ..rfwidgets.rfwidget_hidden  import RFWidget_Hidden_Factory
 from ..rfmesh.rfmesh_wrapper import RFVert, RFEdge, RFFace
+from ..rfmesh import polypen_ops, mesh_ops
 
 from ...addon_common.common import gpustate
 from ...addon_common.common.drawing import (
@@ -172,73 +175,15 @@ class PolyPen_Insert():
             self.nearest_geom = self.nearest_vert or self.nearest_edge or self.nearest_face
             self.insert_edge,_ = self.rfcontext.accel_nearest2D_edge(max_dist=options['polypen insert dist'])
 
-        if self.insert_edge and self.insert_edge.select:      # overriding: if hovering over a selected edge, knife it!
-            self.next_state = 'knife selected edge'
+        action = polypen_ops.decide(
+            options['polypen insert mode'], self.rfcontext.rftarget.bme,
+            hover_vert=self.nearest_vert, hover_edge=self.nearest_edge, hover_face=self.nearest_face,
+            insert_edge=self.insert_edge,
+        )
+        self.next_state = self.ACTION_STATES[action]
+        if action == 'vertex' and options['polypen insert mode'] == 'Vertex-Only':
+            self.next_state = 'new vertex only'
 
-        elif options['polypen insert mode'] == 'Tri/Quad':
-            if self.num_sel_verts == 1 and self.num_sel_edges == 0 and self.num_sel_faces == 0:
-                self.next_state = 'vert-edge'
-            elif self.num_sel_edges and self.num_sel_faces == 0:
-                quad_snap = (
-                    (not self.nearest_vert and self.nearest_edge) and
-                    (len(self.nearest_edge.link_faces) <= 1) and
-                    (not any(v in self.sel_verts for v in self.nearest_edge.verts)) and
-                    (not any(e in f.edges for v in self.nearest_edge.verts for f in v.link_faces for e in self.sel_edges))
-                )
-                if quad_snap:
-                    self.next_state = 'edge-quad-snap'
-                else:
-                    self.next_state = 'edge-face'
-            elif self.num_sel_verts == 3 and self.num_sel_edges == 3 and self.num_sel_faces == 1:
-                self.next_state = 'tri-quad'
-            else:
-                self.next_state = 'new vertex'
-
-        elif options['polypen insert mode'] == 'Quad-Only':
-            # a Desmos construction of how this works: https://www.desmos.com/geometry/bmmx206thi
-            if self.num_sel_verts == 1 and self.num_sel_edges == 0 and self.num_sel_faces == 0:
-                self.next_state = 'vert-edge'
-            elif self.num_sel_edges:
-                quad_snap = (
-                    (not self.nearest_vert and self.nearest_edge) and
-                    (len(self.nearest_edge.link_faces) <= 1) and
-                    (not any(v in self.sel_verts for v in self.nearest_edge.verts)) and
-                    (not any(e in f.edges for v in self.nearest_edge.verts for f in v.link_faces for e in self.sel_edges))
-                )
-                self.next_state = 'edge-quad-snap' if quad_snap else 'edge-quad'
-            else:
-                self.next_state = 'new vertex'
-
-        elif options['polypen insert mode'] == 'Tri-Only':
-            if self.num_sel_verts == 1 and self.num_sel_edges == 0 and self.num_sel_faces == 0:
-                self.next_state = 'vert-edge'
-            elif self.num_sel_edges and self.num_sel_faces == 0:
-                quad = (
-                    (not self.nearest_vert and self.nearest_edge) and
-                    (len(self.nearest_edge.link_faces) <= 1) and
-                    (not any(v in self.sel_verts for v in self.nearest_edge.verts)) and
-                    (not any(e in f.edges for v in self.nearest_edge.verts for f in v.link_faces for e in self.sel_edges))
-                )
-                if quad:
-                    self.next_state = 'edge-quad-snap'
-                else:
-                    self.next_state = 'edge-face'
-            elif self.num_sel_verts == 3 and self.num_sel_edges == 3 and self.num_sel_faces == 1:
-                self.next_state = 'edge-face'
-            else:
-                self.next_state = 'new vertex'
-
-        elif options['polypen insert mode'] == 'Edge-Only':
-            if self.num_sel_verts == 0:
-                self.next_state = 'new vertex'
-            else:
-                if self.insert_edge:
-                    self.next_state = 'vert-edge'
-                else:
-                    self.next_state = 'vert-edge-vert'
-
-        else:
-            assert False, f'Unhandled PolyPen insert mode: {options["polypen insert mode"]}'
 
         tag_redraw_all('PolyPen next state')
 
@@ -260,6 +205,22 @@ class PolyPen_Insert():
                 else:
                     self.draw_coords.append([bmv1.co, hit_pos])
                     self.draw_coords.append([bmv2.co, hit_pos])
+                return
+
+            case 'new vertex only':
+                self.draw_coords.append([hit_pos])
+                return
+
+            case 'edge-extrude':
+                chain = polypen_ops.edge_chain(self.sel_edges)
+                if not chain: return
+                l2w = self.rfcontext.rftarget.xform.l2w_point
+                pts = [Vector(l2w(v.co)) for v in chain]
+                center = sum(pts, Vector((0, 0, 0))) / len(pts)
+                delta = Vector(hit_pos) - center
+                moved = [p + delta for p in pts]
+                for (a0, a1), (b0, b1) in zip(zip(pts, pts[1:]), zip(moved, moved[1:])):
+                    self.draw_coords.append([a0, a1, b1, b0])
                 return
 
             case 'new vertex':
@@ -402,6 +363,165 @@ class PolyPen_Insert():
         #             return
 
 
+    ACTION_STATES = {
+        'vertex':              'new vertex',
+        'split selected edge': 'knife selected edge',
+        'connect':             'vert-edge',
+        'edge':                'vert-edge-vert',
+        'edge triangle':       'edge-face',
+        'triangle to quad':    'tri-quad',
+        'edge quad':           'edge-quad',
+        'fill edges':          'edge-quad-snap',
+        'extrude edges':       'edge-extrude',
+    }
+
+    # ---------------------------------------------------------------- helpers (target space)
+
+    def _pp_local(self, world):
+        return self.rfcontext.rftarget.xform.w2l_point(world)
+
+    def _pp_mouse_co(self):
+        """Surface point under the mouse (snapped when snapping is on), in target space."""
+        xy = self.actions.mouse
+        snapped = self.rfcontext.snap2D(xy)
+        xyz = snapped[0] if snapped else self.rfcontext.raycast_sources_Point2D(xy)[0]
+        return self._pp_local(xyz) if xyz else None
+
+    def _pp_view_dir(self):
+        """View direction at the mouse, in target space (defines the knife plane)."""
+        ray = self.rfcontext.Point2D_to_Ray(self.actions.mouse)
+        if not ray: return None
+        o = Point(ray.o)
+        return self._pp_local(o + Vec(ray.d)) - self._pp_local(o)
+
+    def _pp_wrap(self, bmv):
+        return self.rfcontext.rftarget._wrap_bmvert(mesh_ops.unwrap(bmv))
+
+    def _insert_connect(self):
+        """
+        Selected vertex -> what is under the mouse: an edge, a split of a shared face, a knife
+        cut through the faces between them, a loose cut into a face (completed when a later cut
+        reaches another side), a partial edge loop (Knife Loop Cuts) or a quad junction (Knife
+        Junctions).
+        """
+        bmv0,_ = self.rfcontext.nearest2D_vert(verts=self.sel_verts)
+        if not bmv0:
+            self.rfcontext.undo_cancel()
+            return 'main'
+        bm = self.rfcontext.rftarget.bme
+        s = mesh_ops.unwrap(bmv0)
+        co = self._pp_mouse_co()
+        view_dir = self._pp_view_dir()
+        target = {}
+        constrain = None
+        if self.nearest_vert and mesh_ops.unwrap(self.nearest_vert) is not s:
+            target = {'vert': self.nearest_vert}
+        elif self.nearest_vert:
+            self.prep_move(bmverts=[bmv0], action_confirm=(lambda: self.actions.released('insert')))
+            return 'move'
+        elif self.nearest_edge and co is not None:
+            e1 = mesh_ops.unwrap(self.nearest_edge)
+            special = self._try_knife_special(bm, s, e1, co)
+            if special is not None:
+                return special
+            target = {'edge': e1, 'co': co}
+            constrain = e1.verts[0].co.copy(), e1.verts[1].co.copy()
+        elif self.nearest_face and co is not None and (s in mesh_ops.unwrap(self.nearest_face).verts or not s.link_faces):
+            target = {'face': mesh_ops.unwrap(self.nearest_face), 'co': co}
+        elif co is not None:
+            target = {'co': co}
+        else:
+            self.rfcontext.undo_cancel()
+            return 'main'
+        try:
+            v1 = polypen_ops.connect(bm, s, view_dir=view_dir, **target)
+        except mesh_ops.MeshOpError as e:
+            dprint(f'PolyPen: connect failed: {e}')
+            self.rfcontext.undo_cancel()
+            return 'main'
+        bme = mesh_ops.edge_between(s, v1) if s.is_valid else None
+        if bme is not None and not bme.link_faces:
+            self.rfcontext.select(bme)
+        else:
+            self.rfcontext.select(v1)
+        rv1 = self._pp_wrap(v1)
+        self.prep_move(bmverts=[rv1], action_confirm=(lambda: self.actions.released('insert')))
+        if constrain and options['polypen knife constrain']:
+            self.move_constrain = constrain
+        return 'move'
+
+    def _try_knife_special(self, bm, s, e1, co1):
+        """
+        The selected vertex s was inserted on an edge (two collinear edges, inside faces).
+        Knife Loop Cuts: e1 in the same face loop -> partial edge loop.
+        Knife Junctions: e1 an adjacent side of the same quad -> quad junction.
+        Checked on the topology first, so nothing changes when neither applies.
+        """
+        loops, junctions = options['polypen knife loop cuts'], options['polypen knife junctions']
+        if not (loops or junctions): return None
+        if len(s.link_edges) != 2 or not s.link_faces or e1 in s.link_edges: return None
+        n1, n2 = (e.other_vert(s) for e in s.link_edges)
+        if mesh_ops.edge_between(n1, n2): return None
+        faces = [f for f in s.link_faces if n1 in f.verts and n2 in f.verts and len(f.verts) == 5]
+        if not faces: return None
+        def opposite(f):
+            es = [e for e in f.edges if not ({n1, n2, s} & set(e.verts))]
+            return es[0] if len(es) == 1 else None
+        kind = None
+        if loops:
+            ring = set()
+            for f in faces:
+                o = opposite(f)
+                if o is not None: ring |= set(polypen_ops.selection.edge_ring(o)[0])
+            if e1 in ring: kind = 'loop'
+        if kind is None and junctions and len(faces) >= 1:
+            f = next((f for f in faces if e1 in f.edges and ({n1, n2} & set(e1.verts))), None)
+            if f is not None: kind = 'junction'
+        if kind is None: return None
+        s_co = s.co.copy()
+        try:
+            mesh_ops.dissolve_verts(bm, [s])
+            e0 = mesh_ops.edge_between(n1, n2)
+            if kind == 'loop':
+                new = polypen_ops.loop_cut(bm, e0, e1, s_co, co1)
+                self.rfcontext.select([self._pp_wrap(v) for v in new])
+                end = new[-1]
+            else:
+                quad = next(f for f in e0.link_faces if e1 in f.edges)
+                _, (a, b, c) = polypen_ops.quad_junction(bm, quad, e0, e1, s_co, co1)
+                self.rfcontext.select(self._pp_wrap(b))
+                end = b
+        except mesh_ops.MeshOpError as e:
+            dprint(f'PolyPen: {kind} failed: {e}')
+            self.rfcontext.undo_cancel()
+            return 'main'
+        self.prep_move(bmverts=[self._pp_wrap(end)], action_confirm=(lambda: self.actions.released('insert')))
+        return 'move'
+
+    def _insert_extrude(self):
+        """Quad mode, a chain of boundary edges selected: extrude it towards the mouse."""
+        chain = polypen_ops.edge_chain(self.sel_edges)
+        hit = self.actions.hit_pos
+        if not chain or hit is None:
+            self.rfcontext.undo_cancel()
+            return 'main'
+        xform = self.rfcontext.rftarget.xform
+        center = sum((Vector(xform.l2w_point(v.co)) for v in chain), Vector((0, 0, 0))) / len(chain)
+        delta = Vector(hit) - center
+        def offset(co):
+            p = Vector(xform.l2w_point(co)) + delta
+            q = self.rfcontext.nearest_sources_Point(Point(p))[0]       # back onto the surface
+            return Vector(xform.w2l_point(Point(q if q else p)))
+        try:
+            side, new = polypen_ops.extrude_edges(self.rfcontext.rftarget.bme, self.sel_edges, offset)
+        except mesh_ops.MeshOpError as e:
+            dprint(f'PolyPen: extrude failed: {e}')
+            self.rfcontext.undo_cancel()
+            return 'main'
+        self.rfcontext.select([self.rfcontext.rftarget._wrap_bmedge(e) for e in side], subparts=True)
+        self.prep_move(bmverts=[self._pp_wrap(v) for v in new], action_confirm=(lambda: self.actions.released('insert')))
+        return 'move'
+
     def _get_edge_quad_verts(self):
         '''
         this function is used in quad-only mode to find positions of quad verts based on selected edge and mouse position
@@ -490,6 +610,22 @@ class PolyPen_Insert():
             )
             return 'move'
 
+        if self.next_state == 'new vertex only':
+            # Vertex mode: a vertex that is not connected to anything (no edge is split)
+            bmv = self.rfcontext.new2D_vert_mouse()
+            if not bmv:
+                self.rfcontext.undo_cancel()
+                return 'main'
+            self.rfcontext.select(bmv)
+            self.prep_move(bmverts=[bmv], action_confirm=(lambda: self.actions.released('insert')))
+            return 'move'
+
+        if self.next_state == 'edge-extrude':
+            return self._insert_extrude()
+
+        if self.next_state == 'vert-edge':
+            return self._insert_connect()
+
         if self.next_state in {'vert-edge', 'vert-edge-vert'}:
             bmv0,_ = self.rfcontext.nearest2D_vert(verts=self.sel_verts)
             if not bmv0:
@@ -550,6 +686,14 @@ class PolyPen_Insert():
             elif self.next_state == 'vert-edge-vert':
                 if self.nearest_vert:
                     bmv1 = self.nearest_vert
+                elif self.insert_edge and bmv0 not in self.insert_edge.verts:
+                    # Edge mode: the hovered edge is split and joined by an edge, no face is made
+                    bmv1 = self.rfcontext.new2D_vert_mouse()
+                    if not bmv1:
+                        self.rfcontext.undo_cancel()
+                        return 'main'
+                    _, bmv2 = self.insert_edge.split()
+                    bmv1.merge(bmv2)
                 else:
                     bmv1 = self.rfcontext.new2D_vert_mouse()
                     if not bmv1:
@@ -636,13 +780,16 @@ class PolyPen_Insert():
             e1 = self.nearest_edge
             if not e0 or not e1: return
             bmv0,bmv1 = e0.verts
-            bmv2,bmv3 = e1.verts
-            p0,p1 = self.rfcontext.Point_to_Point2D(bmv0.co),self.rfcontext.Point_to_Point2D(bmv1.co)
-            p2,p3 = self.rfcontext.Point_to_Point2D(bmv2.co),self.rfcontext.Point_to_Point2D(bmv3.co)
-            if intersect2d_segment_segment(p1, p2, p3, p0): bmv2,bmv3 = bmv3,bmv2
-            # if e0.vector2D(self.rfcontext.Point_to_Point2D).dot(e1.vector2D(self.rfcontext.Point_to_Point2D)) > 0:
-            #     bmv2,bmv3 = bmv3,bmv2
-            self.rfcontext.new_face([bmv0, bmv1, bmv2, bmv3])
+            try:
+                face = polypen_ops.fill_edges(self.rfcontext.rftarget.bme, e0, e1)
+            except mesh_ops.MeshOpError as e:
+                dprint(f'PolyPen: fill failed: {e}')
+                self.rfcontext.undo_cancel()
+                return 'main'
+            bmv2 = next(v for v in face.verts if v not in (mesh_ops.unwrap(bmv0), mesh_ops.unwrap(bmv1)) and mesh_ops.edge_between(v, mesh_ops.unwrap(bmv1)))
+            bmv3 = next(v for v in face.verts if v not in (mesh_ops.unwrap(bmv0), mesh_ops.unwrap(bmv1), bmv2))
+            wrap = self.rfcontext.rftarget._wrap_bmvert
+            bmv2, bmv3 = wrap(bmv2), wrap(bmv3)
             # select all non-manifold edges that share vertex with e1
             bmes = [e for e in bmv2.link_edges + bmv3.link_edges if not e.is_manifold and not e.share_face(e1)]
             if not bmes:

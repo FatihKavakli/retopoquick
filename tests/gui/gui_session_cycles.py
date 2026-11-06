@@ -29,7 +29,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
 CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
-          'selection', 'viewport', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
+          'selection', 'viewport', 'polypen', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
           'addon_disable']
 GUARD_KINDS = {'guard_mode': 'mode changed', 'guard_workspace': 'workspace changed', 'guard_viewport': 'viewport closed'}
 # RF_GUI_ONLY=polypen,selection runs only those cycles (development); the full list is the acceptance run
@@ -247,6 +247,10 @@ def driver():
                     vp_state = {}
                     yield from check_viewport(rf, rec, vp_state)
                     rec['viewport_ok'] = vp_state.get('ok', False)
+                if kind == 'polypen':
+                    pp_state = {}
+                    yield from check_polypen(rf, rec, pp_state)
+                    rec['polypen_ok'] = pp_state.get('ok', False)
                 if kind in {'tool_lifecycle', 'addon_disable'} or kind in GUARD_KINDS:
                     lc_state = {}
                     if kind == 'tool_lifecycle':
@@ -264,7 +268,7 @@ def driver():
                     rf.rftarget.dirty()
                 yield 0.2
                 if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection', 'viewport'}: rf.done()
-                elif kind in {'cancel', 'tool_lifecycle'}: rf.done(cancel=True)
+                elif kind in {'cancel', 'tool_lifecycle', 'polypen'}: rf.done(cancel=True)
                 elif kind == 'guard_mode':
                     # a source is put into Edit Mode behind RetopoFlow's back (e.g. from a script)
                     src = bpy.data.objects['gui_source']
@@ -351,7 +355,7 @@ def driver():
                      and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
                      and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
                      and rec.get('selection_ok', True) and rec.get('viewport_ok', True)
-                     and rec.get('lifecycle_ok', True)
+                     and rec.get('lifecycle_ok', True) and rec.get('polypen_ok', True)
                      and rec['after_exit'] == {'timers': 0, 'draw registry': 0})
     for i, kind in enumerate(CYCLES):
         try:
@@ -854,6 +858,174 @@ def raise_in_state(tool, state):
         tool._fsm.update()
     finally:
         tool._fsm._fsm_states[key] = orig
+
+
+def check_polypen(rf, rec, out):
+    """
+    PolyPen's real insert path (decision + operation) driven with mouse positions on the source:
+    each insert mode, the Tri/Quad sequence, extrusion of an edge chain, a knife across target
+    faces; mesh valid after every click, everything undone at the end.
+    """
+    from mathutils import Vector
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoflow.config.options'].options
+    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    S = sys.modules['retopoflow.retopoflow.rfmesh.selection']
+    RFTool = sys.modules['retopoflow.retopoflow.rftool'].RFTool
+    ok = True
+    def chk(label, cond, detail=''):
+        nonlocal ok
+        ok &= bool(cond)
+        rec['steps'].append(f'{"ok  " if cond else "FAIL"} {label}{": " + str(detail) if detail else ""}')
+    tool = next(t for t in rf.rftools if t.name == 'PolyPen')
+    rf.select_rftool(tool)
+    yield 0.05
+    saved = {k: opts[k] for k in ('polypen insert mode', 'polypen knife constrain', 'polypen automerge')}
+    opts['polypen automerge'] = False
+    depth = len(rf._undostack._undo)
+    n_start = counts(rf.rftarget)
+    rgn = rf.actions.region
+    def free(xy, margin=40):
+        hit = rf.raycast_sources_Point2D(maths.Point2D(xy))[0]
+        if hit is None: return False
+        rf._draw_count += 1
+        rf.get_accel_visible(force=True)
+        v, _ = rf.accel_nearest2D_vert(point=maths.Point2D(xy), max_dist=margin)
+        e, _ = rf.accel_nearest2D_edge(point=maths.Point2D(xy), max_dist=margin)
+        return v is None and e is None
+    # a free 70 px square on the source, away from the target plane
+    square = None
+    for y in range(80, rgn.height - 150, 30):
+        for x in range(80, rgn.width - 150, 30):
+            pts = [(x, y), (x + 70, y), (x + 70, y + 70), (x, y + 70)]
+            if all(free(p) for p in pts):
+                square = pts; break
+        if square: break
+    if square is None:
+        chk('free area on the source for insertion', False)
+        out['ok'] = False
+        return
+    def click(xy, mode):
+        opts['polypen insert mode'] = mode
+        xy = maths.Point2D(xy)
+        rf.actions.mouse = xy
+        rf.actions.hit_pos = rf.raycast_sources_Point2D(xy)[0]
+        rf._draw_count += 1                          # a new frame, as between real clicks
+        rf.get_accel_visible(force=True)
+        tool._fsm.force_set_state('previs insert')
+        tool._new_frame()
+        tool.gather_selection(); tool.gather_visible()
+        import inspect
+        tool.next_state = None
+        inspect.unwrap(type(tool).set_next_state)(tool)      # (skip the once-per-frame filter)
+        state = tool.next_state
+        rf.undo_push('insert')
+        tool._insert()
+        tool._fsm.force_set_state('main')
+        rf.dirty()
+        return state
+    def valid():
+        return O.validate(rf.rftarget.bme) == [] and S.validate(rf.rftarget.bme) == []
+
+    # Vertex mode: unconnected vertex
+    rf.deselect_all()
+    n0 = counts(rf.rftarget)
+    st = click(square[0], 'Vertex-Only')
+    chk('Vertex mode: unconnected vertex', st == 'new vertex only' and counts(rf.rftarget) == (n0[0] + 1, n0[1], n0[2]) and valid(),
+        (st, n0, counts(rf.rftarget)))
+    rf.undo_pop()
+
+    # Tri/Quad: vertex -> edge -> triangle -> quad
+    rf.deselect_all()
+    seq, n_seq = [], [counts(rf.rftarget)]
+    for xy in square:
+        seq.append(click(xy, 'Tri/Quad'))
+        n_seq.append(counts(rf.rftarget))
+    a = n_seq[0]
+    expect = [(a[0] + 1, a[1], a[2]), (a[0] + 2, a[1] + 1, a[2]), (a[0] + 3, a[1] + 3, a[2] + 1), (a[0] + 4, a[1] + 4, a[2] + 1)]
+    rf.rftarget.bme.faces.ensure_lookup_table()
+    newest = rf.rftarget.bme.faces[-1]
+    chk('Tri/Quad: vertex, edge, triangle, quad', seq == ['new vertex', 'vert-edge', 'edge-face', 'tri-quad']
+        and n_seq[1:] == expect and len(newest.verts) == 4,
+        (seq, n_seq[1:], f'last face has {len(newest.verts)} verts', O.validate(rf.rftarget.bme), S.validate(rf.rftarget.bme)))
+    for _ in range(4): rf.undo_pop()
+
+    # Edge mode: vertex and edges, never a face
+    rf.deselect_all()
+    n0 = counts(rf.rftarget)
+    st = [click(square[i], 'Edge-Only') for i in (0, 1, 2)]
+    chk('Edge mode: edges only', st == ['new vertex', 'vert-edge-vert', 'vert-edge-vert']
+        and counts(rf.rftarget) == (n0[0] + 3, n0[1] + 2, n0[2]) and valid(), (st, counts(rf.rftarget)))
+    for _ in range(3): rf.undo_pop()
+
+    # Quad mode: a strip of two quads, then extrude its outer edge chain
+    rf.deselect_all()
+    click(square[0], 'Tri/Quad'); click(square[1], 'Tri/Quad')
+    edge0 = [e for e in rf.rftarget.bme.edges if e.select]
+    sx, sy = square[0]
+    mid = [(sx + 35, sy), (sx + 35, sy + 70)]
+    n0 = counts(rf.rftarget)
+    st1 = click((sx + 140 if free((sx + 140, sy)) else sx, sy + 70), 'Quad-Only')
+    sel = [e for e in rf.rftarget.bme.edges if e.select]
+    rec['steps'].append(f'     quad from an edge: {st1}, {n0} -> {counts(rf.rftarget)}, {len(sel)} edges selected')
+    chain = [e for e in rf.rftarget.bme.edges if e.select]
+    from_chain = len(chain)
+    # select a 2-edge boundary chain: the quad's side edges opposite the original edge
+    quad = next((f for f in rf.rftarget.bme.faces if len(f.verts) == 4 and any(e in f.edges for e in edge0)), None)
+    if quad is not None:
+        far = [e for e in quad.edges if e not in edge0 and not (set(e.verts) & set(edge0[0].verts))]
+        side = [e for e in quad.edges if e not in edge0 and e not in far]
+        rf.deselect_all()
+        rf.select([rf.rftarget._wrap_bmedge(e) for e in far + side[:1]], only=True)
+        n1 = counts(rf.rftarget)
+        cands = [(sx - d, sy + 35) for d in (60, 90)] + [(sx + 35, sy + 70 + d) for d in (60, 90)] +                 [(sx + 35, sy - d) for d in (60, 90)] + [(sx + 70 + d, sy + 35) for d in (60, 90)]
+        free_pt = next((p for p in cands if free(p, 30)), None)
+        if free_pt is not None:
+            st2 = click(free_pt, 'Quad-Only')
+            chk('Quad mode: extrude a chain of two boundary edges', st2 == 'edge-extrude'
+                and counts(rf.rftarget)[2] == n1[2] + 2 and valid(), (st2, n1, counts(rf.rftarget)))
+        else:
+            rec['steps'].append('     extrude: no free point around the strip (not tested)')
+    chk('Quad mode: one click makes a quad', st1 == 'edge-quad' and counts(rf.rftarget)[2] >= n0[2] + 1 and valid())
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # knife across target faces: a visible target vertex to another one several faces away
+    rf.deselect_all()
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    def on_surface(v):
+        xy = rf.Point_to_Point2D(rf.rftarget._wrap_bmvert(v).co)
+        return xy is not None and rf.raycast_sources_Point2D(xy)[0] is not None
+    vis_all = [v.bmelem for v in (rf.accel_vis_verts or []) if v.bmelem.link_faces]
+    vis = [v for v in vis_all if on_surface(v)]     # PolyPen inserts only where the mouse hits a source
+    rec['steps'].append(f'     visible target verts: {len(vis_all)}, over the source surface: {len(vis)}')
+    pair = None
+    best = None
+    for a in vis:
+        for b in vis:
+            if b is a or any(f in a.link_faces for f in b.link_faces): continue
+            d = (b.co - a.co).length
+            if best is None or d > best[0]: best = (d, a, b)       # farthest pair: most faces crossed
+    if best: pair = best[1:]
+    if pair:
+        a, b = pair
+        rf.select(rf.rftarget._wrap_bmvert(a))
+        n0 = counts(rf.rftarget)
+        xy = rf.Point_to_Point2D(maths.Point(bpy.data.objects['gui_target'].matrix_world @ b.co)) if False else rf.Point_to_Point2D(rf.rftarget._wrap_bmvert(b).co)
+        st = click(xy, 'Tri/Quad')
+        n1 = counts(rf.rftarget)
+        path = S.shortest_path(a, b)
+        chk('knife from a target vertex across several faces', st == 'vert-edge' and n1[2] >= n0[2] + 2 and valid() and len(path) >= 2,
+            (st, n0, n1, f'path {len(path)}'))
+        rf.undo_pop()
+    else:
+        chk('knife pair of visible target vertices', False)
+
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+    chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
+    for k, v in saved.items(): opts[k] = v
+    opts.clean(force=True)
+    out['ok'] = bool(ok)
 
 
 def check_tool_lifecycle(rf, rec, out):

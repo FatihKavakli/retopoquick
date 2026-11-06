@@ -71,6 +71,11 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/selection.py (selection semantics) depends on bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.selection']), [])
 
+    def test_polypen_ops_dependencies(self):
+        """rfmesh/polypen_ops.py builds on mesh_ops and selection only."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.polypen_ops']),
+                         ['retopoflow.rfmesh.mesh_ops', 'retopoflow.rfmesh.selection'])
+
     def test_tool_lifecycle_has_no_addon_dependencies(self):
         """retopoflow/tool_lifecycle.py (tool lifecycle pattern) is pure Python."""
         self.assertEqual(sorted(self.g['retopoflow.tool_lifecycle']), [])

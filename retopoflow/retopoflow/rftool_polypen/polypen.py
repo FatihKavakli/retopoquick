@@ -48,6 +48,7 @@ from ...addon_common.common.debug import dprint
 
 
 from .polypen_insert import PolyPen_Insert
+from ..rfmesh import polypen_ops, selection as selection_ops
 
 
 from ...config.options import options, themes
@@ -145,8 +146,23 @@ class PolyPen(RFTool, PolyPen_Insert):
                 'Quad-Only',
                 'Tri-Only',
                 'Edge-Only',
+                'Vertex-Only',
             ], callback, highlighted=options['polypen insert mode'])
             return
+
+        if options['polypen tweak loops'] and self.actions.pressed('action', unpress=False):
+            # Tweak Loops: dragging an edge selects its edge loop and slides it
+            bme,_ = self.rfcontext.accel_nearest2D_edge(max_dist=options['select dist'])
+            bmv,_ = self.rfcontext.accel_nearest2D_vert(max_dist=options['select dist'])
+            if bme and not bmv:
+                self.actions.unpress()
+                loop, _ = selection_ops.edge_loop(bme)
+                if loop:
+                    self.rfcontext.undo_push('tweak loop')
+                    self.rfcontext.select([self.rfcontext.rftarget._wrap_bmedge(e) for e in loop])
+                    self.loop_slide = self._prep_loop_slide(loop)
+                    if self.loop_slide: return 'loop slide'
+                    self.rfcontext.undo_cancel()
 
         if self.nearest_geom and self.nearest_geom.select and self.actions.pressed('action'):
             self.rfcontext.undo_push('grab')
@@ -205,6 +221,49 @@ class PolyPen(RFTool, PolyPen_Insert):
             self.rfcontext.undo_push('move after select')
             return 'move'
 
+    def _prep_loop_slide(self, loop):
+        rails = polypen_ops.loop_rails(loop)
+        if not rails: return None
+        P2D, l2w = self.rfcontext.Point_to_Point2D, self.rfcontext.rftarget.xform.l2w_point
+        # screen direction of side b: average over the loop
+        acc = Vec2D((0, 0)); n = 0
+        for v, (a, b) in rails.items():
+            if b is None: continue
+            p, q = P2D(l2w(v.co)), P2D(l2w(b.co))
+            if p and q: acc += (q - p); n += 1
+        if n == 0 or acc.length == 0: return None
+        return {
+            'rails': rails,
+            'origin': {v: v.co.copy() for v in rails},
+            'dir': acc / n,
+            'mousedown': self.actions.mouse,
+        }
+
+    @FSM.on_state('loop slide', 'enter')
+    def loop_slide_enter(self):
+        self._loop_timer = self.start_timer(120.0)
+        self.rfcontext.set_accel_defer(True)
+
+    @FSM.on_state('loop slide')
+    def loop_slide_main(self):
+        if self.actions.released('action', ignoremods=True) or self.actions.pressed('confirm'):
+            return 'main'
+        if self.actions.pressed('cancel'):
+            self.rfcontext.undo_cancel()
+            return 'main'
+        ls = self.loop_slide
+        d = ls['dir']
+        t = (self.actions.mouse - ls['mousedown']).dot(d) / d.length_squared
+        polypen_ops.slide_loop(ls['rails'], ls['origin'], max(-1.0, min(1.0, t)))
+        self.rfcontext.dirty()
+        tag_redraw_all('polypen loop slide')
+
+    @FSM.on_state('loop slide', 'exit')
+    def loop_slide_exit(self):
+        self._loop_timer.done()
+        self.rfcontext.set_accel_defer(False)
+        self.loop_slide = None
+
     def prep_move(self, *, bmverts=None, action_confirm=None, action_cancel=None, defer_recomputing=True):
         Point_to_Point2D = self.rfcontext.Point_to_Point2D
         self.bmverts = [bmv for bmv in bmverts if bmv and bmv.is_valid] if bmverts is not None else self.rfcontext.get_selected_verts()
@@ -220,6 +279,7 @@ class PolyPen(RFTool, PolyPen_Insert):
         self.mousedown = self.actions.mouse
         self.last_delta = None
         self.defer_recomputing = defer_recomputing
+        self.move_constrain = None          # (co0, co1): keep the moved vertex on this segment
 
     @FSM.on_state('move', 'enter')
     def move_enter(self):
@@ -263,6 +323,13 @@ class PolyPen(RFTool, PolyPen_Insert):
                 if bmv1:
                     xy_updated = self.rfcontext.Point_to_Point2D(bmv1.co)
             set2D_vert(bmv, xy_updated)
+            if self.move_constrain:
+                # Knife Constrain: the vertex slides along the edge it was inserted on
+                a, b = self.move_constrain
+                rv = bmv.bmelem if hasattr(bmv, 'bmelem') else bmv
+                ab = b - a
+                t = 0.0 if ab.length_squared == 0 else max(0.02, min(0.98, (rv.co - a).dot(ab) / ab.length_squared))
+                rv.co = a + ab * t
 
         self.rfcontext.update_verts_faces(self.bmverts)
         self.rfcontext.dirty()
