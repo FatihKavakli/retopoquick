@@ -142,6 +142,22 @@ def run(repeat=3):
         t.bme.verts[0].co.z += 0.001
         t.dirty(); t.clean()
     t_commit, _ = _timeit(commit, repeat=repeat)
+
+    # shared mesh operations (M05): single-step op vs. transactional (snapshot) op
+    mesh_ops = rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    from mathutils import Vector
+    def create_face_op():
+        vs = [mesh_ops.create_vert(t.bme, Vector(co)) for co in ((5, 5, 0), (6, 5, 0), (6, 6, 0))]
+        mesh_ops.create_face(t.bme, vs)
+    def merge_op():
+        vs = [mesh_ops.create_vert(t.bme, Vector((9, 9, z))) for z in (0, 0.001)]
+        mesh_ops.merge_verts(t.bme, vs)
+    t_face, _ = _timeit(create_face_op, repeat=repeat)
+    t_merge, _ = _timeit(merge_op, repeat=repeat)
+    perf['mesh_ops_20k'] = {
+        'create_face_s': t_face,
+        'merge_verts_transactional_s': t_merge,
+    }
     perf['target_20k'] = {
         'faces': len(obj.data.polygons),
         'rftarget_new_s': t_new,

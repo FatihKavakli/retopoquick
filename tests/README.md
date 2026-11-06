@@ -107,6 +107,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/m02_baseline.json` | Unmodified RF 3.4.11 (commit `7e4e86b`) |
 | `baseline/m03_baseline.json` | After the M03 architecture changes |
 | `baseline/m04_baseline.json` | After M04 (Edit Mode session state); includes the 6 G cycles |
+| `baseline/m05_baseline.json` | After M05 (shared mesh operations); 7 G cycles, including Blender undo/redo |
 
 Compare new work against the latest baseline.
 

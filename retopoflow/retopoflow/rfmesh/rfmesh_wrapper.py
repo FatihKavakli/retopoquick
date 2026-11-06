@@ -532,18 +532,20 @@ class RFEdge(BMElemWrapper):
     #############################################
 
     def split(self, vert=None, fac=0.5):
-        bme = BMElemWrapper._unwrap(self)
-        bmv = BMElemWrapper._unwrap(vert) or bme.verts[0]
-        bme_new, bmv_new = edge_split(bme, bmv, fac)
+        from .mesh_ops import split_edge
+        bme_new, bmv_new = split_edge(self.rftarget.bme, self, vert=vert, fac=fac)
         return RFEdge(bme_new), RFVert(bmv_new)
 
     def collapse(self):
+        from .mesh_ops import transaction, MeshOpError
         bme = BMElemWrapper._unwrap(self)
+        if not bme.is_valid: raise MeshOpError('collapse: the edge is no longer valid')
         bmv0, bmv1 = bme.verts
-        del_faces = [f for f in bme.link_faces if len(f.verts) == 3]
-        for bmf in del_faces:
-            self.rftarget.bme.faces.remove(bmf)
-        bmesh.ops.collapse(self.rftarget.bme, edges=[bme], uvs=True)
+        with transaction(self.rftarget.bme, 'collapse edge'):      # two steps: atomic
+            del_faces = [f for f in bme.link_faces if len(f.verts) == 3]
+            for bmf in del_faces:
+                self.rftarget.bme.faces.remove(bmf)
+            bmesh.ops.collapse(self.rftarget.bme, edges=[bme], uvs=True)
         return RFVert(bmv0 if bmv0.is_valid else bmv1)
 
     # # not working
@@ -754,12 +756,9 @@ class RFFace(BMElemWrapper):
     #############################################
 
     def split(self, vert_a, vert_b, coords=[]):
-        bmf = BMElemWrapper._unwrap(self)
-        bmva = BMElemWrapper._unwrap(vert_a)
-        bmvb = BMElemWrapper._unwrap(vert_b)
+        from .mesh_ops import split_face
         coords = [BMElemWrapper.w2l_point(c) for c in coords]
-        bmf_new, bml_new = face_split(bmf, bmva, bmvb, coords=coords)
-        return RFFace(bmf_new)
+        return RFFace(split_face(self.rftarget.bme, self, vert_a, vert_b, coords=coords))
 
     def shatter(self):
         working = [ self ]

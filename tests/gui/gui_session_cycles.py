@@ -27,7 +27,7 @@ import bpy  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
-CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel']
+CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo']
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -200,8 +200,14 @@ def driver():
                 rf.rftarget.dirty()
                 rf.undo_cancel()
                 rec['steps'].append(f'operation cancelled: verts {verts_before} -> {len(rf.rftarget.bme.verts)}')
+                rec['mesh_ops_ok'] = check_mesh_ops_and_undo(rf, rec)
+                if kind == 'blender_undo':
+                    # leave a committed face so Blender's undo has something to revert
+                    rf.undo_push('gui test: committed face')
+                    make_face(rf.rftarget, x=4.0)
+                    rf.rftarget.dirty()
                 yield 0.2
-                if kind == 'commit': rf.done()
+                if kind in {'commit', 'blender_undo'}: rf.done()
                 elif kind == 'cancel': rf.done(cancel=True)
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
@@ -209,14 +215,80 @@ def driver():
                     yield 0.1
                 rec['steps'].append(f'exited ({kind}): running={CC.is_running} instance={RF.instance is not None}')
         yield 0.3
+        if kind == 'blender_undo':
+            rec['blender_undo_ok'] = check_blender_undo(rec)
+            yield 0.3
         after = full_state()
         rec['state_diff'] = diff(ORACLE, after)
         rec['error_log_present'] = 'RetopoFlow_log.txt' in bpy.data.texts
         rec['draw_handlers'] = {'added': handler_counts['add'] - adds_before,
                                 'removed': handler_counts['remove'] - removes_before}
         rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
-                     and rec['draw_handlers']['added'] == rec['draw_handlers']['removed'])
+                     and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
+                     and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True))
     finish()
+
+
+def counts(t):
+    return (len(t.bme.verts), len(t.bme.edges), len(t.bme.faces))
+
+
+def make_face(t, x=3.0):
+    from mathutils import Vector
+    n = Vector((0, 0, 1))
+    vs = [t.new_vert(Vector(co), n) for co in ((x, 3.0, 1.6), (x + 1, 3.0, 1.6), (x + 1, 4.0, 1.6))]
+    return t.new_face(vs)
+
+
+def check_mesh_ops_and_undo(rf, rec):
+    """Shared mesh operations inside a real session: RF undo/redo and rollback of a failed action."""
+    ops = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    ok = True
+    n0 = counts(rf.rftarget)
+    rf.undo_push('gui test: new face')
+    make_face(rf.rftarget)
+    rf.rftarget.dirty()
+    n1 = counts(rf.rftarget)
+    rf.undo_pop()                                   # rftarget is replaced by the snapshot
+    after_undo = counts(rf.rftarget)
+    rf.redo_pop()
+    after_redo = counts(rf.rftarget)
+    rf.undo_pop()                                   # leave the mesh as it was
+    ok &= (n1 == (n0[0] + 3, n0[1] + 3, n0[2] + 1) and after_undo == n0 and after_redo == n1
+           and counts(rf.rftarget) == n0)
+    rec['steps'].append(f'face via mesh_ops {n0}->{n1}; undo -> {after_undo}; redo -> {after_redo}')
+    # an action that fails half way is rolled back through RF's undo stack
+    rf.undo_mark_event()
+    rf.undo_push('gui test: failing action')
+    make_face(rf.rftarget, x=6.0)
+    rf.rftarget.dirty()
+    rf._handle_exception(RuntimeError('injected failure in a tool action'), 'gui test')
+    rolled = counts(rf.rftarget)
+    ok &= rolled == n0 and getattr(rf, 'last_rolled_back_action', None) == 'gui test: failing action'
+    rec['steps'].append(f'failed action rolled back: {rolled} (expected {n0})')
+    problems = ops.validate(rf.rftarget.bme)
+    ok &= not problems
+    rec['steps'].append(f'mesh validation after operations: {problems or "ok"}')
+    return bool(ok)
+
+
+def check_blender_undo(rec):
+    """After a committed session, Blender's own undo/redo reverts and re-applies the session."""
+    win, area, region = view3d_context()
+    obj = bpy.data.objects['gui_target']
+    def nverts():
+        obj.update_from_editmode()
+        return len(obj.data.vertices)
+    committed = nverts()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo()
+        undone = nverts()
+        bpy.ops.ed.redo()
+        redone = nverts()
+        bpy.ops.ed.undo()                           # back to the original for the state comparison
+        final = nverts()
+    rec['steps'].append(f'Blender undo/redo of the session: committed={committed} undo={undone} redo={redone} final={final}')
+    return committed == undone + 3 and redone == committed and final == undone
 
 
 def finish():

@@ -25,6 +25,8 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 | Responsibility | Owner (single place to change) | Notes |
 |---|---|---|
 | Reading object data into a BMesh / writing a BMesh to an object | `retopoflow/rfmesh/mesh_io.py` | **New in M03.** Never modifies the user's data on read. Writes in place on commit. Depends on bpy/bmesh only. |
+| Topology operations (create vert/edge/face, merge, split edge/face, dissolve, delete, boundaries, normals, validation) | `retopoflow/rfmesh/mesh_ops.py` | **New in M05.** Inputs are validated before anything changes. A raised `MeshOpError` (a `ValueError`) means the mesh is unchanged. Multi-step ops run in `transaction()`, which rolls back in place on failure. Returns only valid BMesh elements. Depends on bpy/bmesh/mathutils only. `RFTarget` and the `RFVert/RFEdge/RFFace` wrappers delegate to it. |
+| Rollback of a tool action that fails half way | `retopoflow/rf/rf_undo.py` (`undo_rollback_failed_action`) | **M05:** if an exception is reported in the same modal event as an `undo_push()`, that step is cancelled. This uses RF's existing undo stack; nothing new is stored. |
 | Mesh data model, geometry queries (raycast, nearest, plane crawl, loops/strips, selection state on the BMesh) | `retopoflow/rfmesh/rfmesh.py` (`RFMesh`, `RFSource`, `RFTarget`) | `RFTarget.clean()` commits through `mesh_io`. |
 | World-space element access (`RFVert/RFEdge/RFFace`) | `retopoflow/rfmesh/rfmesh_wrapper.py` | Class-level target binding (`BMElemWrapper.wrap`) is known debt (Section 5). |
 | Symmetry storage (Mirror modifier) | `addon_common/common/blender.py`, `ModifierWrapper_Mirror` | **M03:** the modifier is created only when an axis is first enabled (`get_or_defer`). |
@@ -51,7 +53,7 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 2. `addon_common` imports nothing from `config` or `retopoflow`.
 3. `config` imports nothing from `retopoflow`.
 4. The mesh data layer (`rfmesh/*` except `rfmesh_render.py`) imports no RF context, tools, widgets, operator, registration, UI or GPU module.
-5. `rfmesh/mesh_io.py` imports no add-on module at all.
+5. `rfmesh/mesh_io.py` and `rfmesh/mesh_ops.py` import no add-on module at all.
 6. Tools do not import the operator (`retopoflow.retopoflow`) or registration.
 7. Within the RF context (`retopoflow/rf/`), only `rf_tools.py` imports concrete tools.
 8. Tools do not import other tools.

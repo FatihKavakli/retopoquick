@@ -55,6 +55,7 @@ from ...addon_common.terminal import term_printer
 from ...config.options import options
 
 from .mesh_io import bmesh_from_object, write_bmesh_to_object
+from . import mesh_ops
 
 from .rfmesh_wrapper import (
     BMElemWrapper, RFVert, RFEdge, RFFace, RFEdgeSequence
@@ -1488,6 +1489,10 @@ class RFTarget(RFMesh):
         yz_symmetry_accel = rftarget_copy.yz_symmetry_accel if rftarget_copy else None
 
         super().__setup__(obj, bme=bme, deform=False)
+        # create the pin layer now: adding a BMesh custom-data layer invalidates every existing
+        # element reference, so creating it lazily (on the first `pinned` access, e.g. inside
+        # RFVert.co while a new vert is being placed) left callers holding removed elements
+        self.layer_pin
         # if Mirror modifier is attached, set up symmetry to match
         self.setup_mirror()
         self.setup_displace()
@@ -1701,7 +1706,7 @@ class RFTarget(RFMesh):
     def new_vert(self, co, norm):
         # assuming co and norm are in world space!
         # so, do not set co directly; need to xform to local first.
-        bmv = self.bme.verts.new((0,0,0))
+        bmv = mesh_ops.create_vert(self.bme, (0,0,0))
         rfv = self._wrap_bmvert(bmv)
         rfv.co = co
         rfv.normal = norm
@@ -1710,27 +1715,22 @@ class RFTarget(RFMesh):
     def new_edge(self, verts):
         if not all(verts):
             return None
-        verts = [self._unwrap(v) for v in verts]
-        bme = self.bme.edges.new(verts)
+        verts = list(verts)
+        if len(verts) != 2:
+            raise mesh_ops.MeshOpError(f'new_edge: expected 2 vertices, got {len(verts)}')
+        # an existing edge is returned (BMesh used to raise "edge exists" in the middle of an action)
+        bme = mesh_ops.create_edge(self.bme, verts[0], verts[1])
         return self._wrap_bmedge(bme)
 
     def new_face(self, verts):
-        # see if a face happens to exist already...
-        verts = [v for v in verts if v]
-        face_in_common = accumulate_last(
-            (
-                set(f for f in v.link_faces if f.is_valid)
-                for v in verts if v.is_valid
-            ), lambda s0,s1: s0 & s1
-        )
-        if face_in_common: return next(iter(face_in_common))
-        verts = [self._unwrap(v) for v in verts]
-        # make sure there are no duplicate verts (issue #957)
-        # however, this _could_ reduce vert count < 3
-        nverts = deduplicate_list(verts)
-        if len(nverts) < 3: return None
-        bmf = self.bme.faces.new(nverts)
-        self.update_face_normal(bmf)
+        # None (as before) when fewer than 3 distinct valid verts are given (issue #957);
+        # an existing face that already uses all verts is returned (no overlapping faces)
+        verts = [self._unwrap(v) for v in verts if v]
+        if len(set(verts)) < 3: return None
+        existed = bool(mesh_ops.faces_with_verts(verts))
+        bmf = mesh_ops.create_face(self.bme, verts, covering_face='return')
+        if not existed:
+            self.update_face_normal(bmf)
         return self._wrap_bmface(bmf)
 
     def merge_vertices(self, vert1, vert2, merge_point: str = 'CENTER'):
@@ -1758,24 +1758,15 @@ class RFTarget(RFMesh):
             pos = bmv2.co
             norm = bmv2.normal
 
-        # Use bmesh ops to merge the verts
-        pointmerge(
-            self.bme,
-            verts=[bmv1, bmv2],
-            merge_co=pos
-        )
-
-        # Update the normal
-        bmv1.normal = norm
-        self.bme.normal_update()
-        
-        # Return wrapped vert
-        return self._wrap_bmvert(bmv1)
+        survivor = mesh_ops.merge_verts(self.bme, [bmv1, bmv2], co=pos)
+        survivor.normal = norm
+        return self._wrap_bmvert(survivor)
 
     def holes_fill(self, edges, sides):
-        edges = list(map(self._unwrap, edges))
-        ret = holes_fill(self.bme, edges=edges, sides=sides)
-        print('RetopoFlow holes_fill', ret)
+        edges = mesh_ops.alive(edges)
+        with mesh_ops.transaction(self.bme, 'holes_fill'):
+            ret = holes_fill(self.bme, edges=edges, sides=sides)
+        return mesh_ops.alive(ret.get('faces', []))
 
 
     def merge_at_center(self, nearest):
@@ -1836,41 +1827,29 @@ class RFTarget(RFMesh):
             self.delete_verts(verts)
 
 
+    # deletion/dissolve go through mesh_ops: stale references are skipped, hidden elements
+    # are left alone (as before), and multi-step dissolves are atomic
+
     def delete_verts(self, verts):
-        for bmv in map(self._unwrap, verts):
-            if bmv.is_valid and not bmv.hide: self.bme.verts.remove(bmv)
+        mesh_ops.delete_verts(self.bme, verts)
 
     def delete_edges(self, edges, del_empty_verts=True):
-        edges = { self._unwrap(e) for e in edges if e.is_valid and not e.hide }
-        verts = { v for e in edges for v in e.verts }
-        for bme in edges: self.bme.edges.remove(bme)
-        if del_empty_verts:
-            for bmv in verts:
-                if len(bmv.link_edges) == 0: self.bme.verts.remove(bmv)
+        mesh_ops.delete_edges(self.bme, edges, delete_loose_verts=del_empty_verts)
 
     def delete_faces(self, faces, del_empty_edges=True, del_empty_verts=True):
-        faces = { self._unwrap(f) for f in faces if f.is_valid and not f.hide }
-        edges = { e for f in faces for e in f.edges }
-        verts = { v for f in faces for v in f.verts }
-        for bmf in faces: self.bme.faces.remove(bmf)
-        if del_empty_edges:
-            for bme in edges:
-                if len(bme.link_faces) == 0: self.bme.edges.remove(bme)
-        if del_empty_verts:
-            for bmv in verts:
-                if len(bmv.link_faces) == 0: self.bme.verts.remove(bmv)
+        mesh_ops.delete_faces(self.bme, faces, delete_loose_edges=del_empty_edges, delete_loose_verts=del_empty_verts)
 
     def dissolve_verts(self, verts, use_face_split=False, use_boundary_tear=False):
-        verts = [ self._unwrap(v) for v in verts if v.is_valid and not v.hide ]
-        dissolve_verts(self.bme, verts=verts, use_face_split=use_face_split, use_boundary_tear=use_boundary_tear)
+        verts = [ v for v in mesh_ops.alive(verts) if not v.hide ]
+        mesh_ops.dissolve_verts(self.bme, verts, use_face_split=use_face_split, use_boundary_tear=use_boundary_tear)
 
     def dissolve_edges(self, edges, use_verts=True, use_face_split=False):
-        edges = [ self._unwrap(e) for e in edges if e.is_valid and not e.hide ]
-        dissolve_edges(self.bme, edges=edges, use_verts=use_verts, use_face_split=use_face_split)
+        edges = [ e for e in mesh_ops.alive(edges) if not e.hide ]
+        mesh_ops.dissolve_edges(self.bme, edges, use_verts=use_verts, use_face_split=use_face_split)
 
     def dissolve_faces(self, faces, use_verts=True):
-        faces = [ self._unwrap(f) for f in faces if f.is_valid and not f.hide ]
-        dissolve_faces(self.bme, faces=faces, use_verts=use_verts)
+        faces = [ f for f in mesh_ops.alive(faces) if not f.hide ]
+        mesh_ops.dissolve_faces(self.bme, faces, use_verts=use_verts)
 
     def update_verts_faces(self, verts):
         faces = { f for v in verts if v.is_valid for f in self._unwrap(v).link_faces }
@@ -1882,12 +1861,9 @@ class RFTarget(RFMesh):
             bmf.normal_update()
 
     def update_face_normal(self, face):
+        # orient the face to agree with its vertices' normals (which come from the source surface)
         bmf = self._unwrap(face)
-        n = compute_normal(v.co for v in bmf.verts)
-        vnorm = sum((v.normal for v in bmf.verts), Vector())
-        if n.dot(vnorm) < 0:
-            bmf.normal_flip()
-        bmf.normal_update()
+        mesh_ops.orient_face(bmf, sum((v.normal for v in bmf.verts), Vector()))
 
     def clean_duplicate_bmedges(self, vert):
         if not vert.is_valid: return {}

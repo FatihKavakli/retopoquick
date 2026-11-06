@@ -25,6 +25,7 @@ from collections import namedtuple
 from ...config.options import options
 from ...addon_common.common.blender import tag_redraw_all
 from ...addon_common.common.undostack import UndoStack
+from ...addon_common.cookiecutter.cookiecutter_exceptions import CookieCutter_Exceptions
 
 
 class RetopoFlow_Undo:
@@ -82,6 +83,31 @@ class RetopoFlow_Undo:
 
     def undo_pop(self):
         self._undostack.pop(reset_tool=True, instrument_action='undo')
+
+    ##########################################################
+    # rollback of a failed action
+    #
+    # Tools change the target in many small steps after an undo_push(). If one of those
+    # steps raises, the target used to keep whatever had been done so far (partial geometry).
+    # undo_mark_event() is called at the start of every modal event; if an exception is
+    # reported and an undo step was pushed during this same event, that step is cancelled,
+    # which restores the target exactly as it was before the action (RetopoFlow's own undo
+    # stack; nothing new is stored).
+
+    def undo_mark_event(self):
+        if not hasattr(self, '_undostack'): return
+        self._undo_event_depth = len(self._undostack._undo)
+
+    @CookieCutter_Exceptions.Exception_Callback
+    def undo_rollback_failed_action(self, e):
+        depth = getattr(self, '_undo_event_depth', None)
+        if depth is None or not hasattr(self, '_undostack'): return
+        if len(self._undostack._undo) <= depth: return       # nothing pushed in this event
+        key = self._undostack.top_key()
+        print(f'RetopoFlow: action "{key}" failed ({type(e).__name__}: {e}); restoring the mesh as it was before it')
+        self.undo_cancel()
+        self._undo_event_depth = len(self._undostack._undo)
+        self.last_rolled_back_action = key
 
     def undo_cancel(self):
         self._undostack.cancel(reset_tool=False, instrument_action='cancel (undo)')
