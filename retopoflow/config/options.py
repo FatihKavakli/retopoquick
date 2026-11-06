@@ -389,6 +389,16 @@ class Options:
         'contours count':               16,
         'contours uniform':             True,   # should new cuts be made uniformly about circumference?
         'contours non-manifold check':  True,
+        'contours method':              'WALK',     # WALK / SDF / FAST (M14, see rfmesh/contour_ops.py)
+        'contours sdf grid size':       0.01,       # SDF grid size (user units): gaps narrower than this are bridged
+        'contours sdf subdivisions':    2,          # SDF grid subdivisions (cell = grid size / 2**n)
+        'contours fast sample width':   20,         # Fast: pixels between the stroke centre and its two sample dots
+        'contours fast ray depth':      1,          # Fast: surfaces a ray may pass through (outermost kept)
+        'contours fast rays':           128,        # Fast: rays cast around the volume centre
+        'contours refinement':          2,          # SDF / Fast refinement passes
+        'contours cuts':                0,          # in-between loops when extending a selected loop
+        'contours placement':           'UNIFORM',  # UNIFORM / CURVATURE (denser where it bends, corners kept)
+        'contours corner angle':        45,         # CURVATURE: turning angle (degrees) that makes a corner vertex
 
         'polystrips radius':            40,
         'polystrips size method':       'SNAPPED',  # BRUSH, SNAPPED (width of attached edges, else brush), FIXED

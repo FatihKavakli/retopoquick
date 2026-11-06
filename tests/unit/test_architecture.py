@@ -84,6 +84,10 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/topology_check.py (HOTFIX 13A shared validation) builds on mesh_ops only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.topology_check']), ['retopoflow.rfmesh.mesh_ops'])
 
+    def test_contour_ops_has_no_addon_dependencies(self):
+        """rfmesh/contour_ops.py (M14 Contours section methods) imports no add-on module."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.contour_ops']), [])
+
     def test_mirror_viz_has_no_addon_dependencies(self):
         """rfmesh/mirror_viz.py (HOTFIX 13A mirror display geometry) is pure numpy."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.mirror_viz']), [])

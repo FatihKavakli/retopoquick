@@ -162,7 +162,8 @@ def main():
         # scenario scripts (HOTFIX 13A): one G test per scenario
         for script, prefix, desc in (
                 ('gui_polystrips_hotfix.py', 'polystrips', 'PolyStrips stroke scenario (start position, duplicates, mirror, width)'),
-                ('gui_strokes_hotfix.py', 'strokes', 'Strokes neighbour connection scenario')):
+                ('gui_strokes_hotfix.py', 'strokes', 'Strokes neighbour connection scenario'),
+                ('gui_contours.py', 'contours', 'Contours (M14) method / extension / twist / count scenario')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()

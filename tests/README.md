@@ -60,6 +60,12 @@ blender --factory-startup --python tests/gui/gui_polystrips_hotfix.py -- --out t
 blender --factory-startup --python tests/gui/gui_strokes_hotfix.py -- --out tests/_out/gui_strokes_hotfix.json
 ```
 
+Contours (M14), real tool, every method:
+
+```bash
+blender --factory-startup --python tests/gui/gui_contours.py -- --out tests/_out/gui_contours.json
+```
+
 Mirror display profiling (informational, not pass/fail; prints ms per redraw for every mode):
 
 ```bash
@@ -136,6 +142,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/m12_baseline.json` | After M12 (PolyStrips); 18 G cycles, including PolyStrips strokes, sizing, count/width edits and boundary attachment in a live session. |
 | `baseline/m13_baseline.json` | After M13 (Strokes); 19 G cycles, including Strokes edge/Equals/T strips, closed circles and spacing at other drawing distances and view orientations. |
 | `baseline/hotfix13a_baseline.json` | After HOTFIX 13A; the 19 G cycles plus the G scripts below (picking probe, PolyStrips and Strokes scenarios), one G test per setup / scenario. |
+| `baseline/m14_baseline.json` | After M14 (Contours); adds the Contours G scenarios (`gui_contours.py`) and the B method comparison (`test_contour_ops.py`, metrics in `_out/contours_methods.json`). |
 
 Compare new work against the latest baseline.
 

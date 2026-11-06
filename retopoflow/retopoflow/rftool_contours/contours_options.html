@@ -21,6 +21,68 @@
             </label>
             <input id="contours-current-count" type="number" value="self._var_cut_count" title="Number of vertices in currently selected cut.">
         </div>
+        <div class="labeled-input-text">
+            <label for="contours-cuts">Cuts</label>
+            <input id="contours-cuts" type="number" value="BoundInt('''options['contours cuts']''', min_value=0, max_value=100)" title="In-between loops inserted when a new cut extends a selected loop (interpolated, projected onto the source).">
+        </div>
+        <div>
+            <button title="Twist the selected loops one vertex step backwards along their section" on_mouseclick="self.twist_selected(-1)">Twist -1</button>
+            <button title="Twist the selected loops one vertex step forwards along their section" on_mouseclick="self.twist_selected(1)">Twist +1</button>
+        </div>
+    </div>
+</details>
+<details>
+    <summary>Method</summary>
+    <div class="contents">
+        <label title="Walk: crosses the source faces one by one around the cut. Exact and finds hard corners; stops at holes, split edges and non-manifold edges.">
+            <input type="radio" value="WALK" name="contours-method" checked="BoundString('''options['contours method']''')">
+            Walk
+        </label>
+        <label title="SDF: follows a distance field around the source. Bridges gaps narrower than the grid size (split edges, disconnected parts), ignores normals; speed does not depend on the polycount.">
+            <input type="radio" value="SDF" name="contours-method" checked="BoundString('''options['contours method']''')">
+            SDF
+        </label>
+        <label title="Fast: raycasts from the volume centre (found with the stroke centre and two sample dots). Instant at any polycount; only sections visible from the centre are complete (concave shapes are missed).">
+            <input type="radio" value="FAST" name="contours-method" checked="BoundString('''options['contours method']''')">
+            Fast
+        </label>
+        <div class="labeled-input-text">
+            <label for="contours-sdf-grid">SDF grid size</label>
+            <input id="contours-sdf-grid" type="number" value="BoundFloat('''options['contours sdf grid size']''', min_value=0.0001, max_value=10)" title="SDF grid size (scene units): gaps narrower than this are bridged; larger values miss small concave details.">
+        </div>
+        <div class="labeled-input-text">
+            <label for="contours-sdf-subdiv">SDF subdivisions</label>
+            <input id="contours-sdf-subdiv" type="number" value="BoundInt('''options['contours sdf subdivisions']''', min_value=0, max_value=5)" title="SDF grid subdivisions: resolution of the distance field (cell = grid size / 2^n).">
+        </div>
+        <div class="labeled-input-text">
+            <label for="contours-fast-width">Fast sample width</label>
+            <input id="contours-fast-width" type="number" value="BoundInt('''options['contours fast sample width']''', min_value=0, max_value=500)" title="Fast: pixels between the stroke centre and its two sample dots, used to find the volume centre. Keep all three dots over the surface.">
+        </div>
+        <div class="labeled-input-text">
+            <label for="contours-fast-depth">Fast ray depth</label>
+            <input id="contours-fast-depth" type="number" value="BoundInt('''options['contours fast ray depth']''', min_value=1, max_value=16)" title="Fast: how many surfaces a ray may pass through (the outermost of them is kept).">
+        </div>
+        <div class="labeled-input-text">
+            <label for="contours-refine">Refinement</label>
+            <input id="contours-refine" type="number" value="BoundInt('''options['contours refinement']''', min_value=0, max_value=8)" title="SDF / Fast: passes that divide the worst fitting segments and snap them to the surface.">
+        </div>
+    </div>
+</details>
+<details>
+    <summary>Placement</summary>
+    <div class="contents">
+        <label title="Uniform: equal spacing around the new loop (RF3).">
+            <input type="radio" value="UNIFORM" name="contours-placement" checked="BoundString('''options['contours placement']''')">
+            Uniform
+        </label>
+        <label title="Curvature: denser where the section bends; its sharpest corners become vertices (new loops not connected to other loops).">
+            <input type="radio" value="CURVATURE" name="contours-placement" checked="BoundString('''options['contours placement']''')">
+            Curvature
+        </label>
+        <div class="labeled-input-text">
+            <label for="contours-corner">Corner angle</label>
+            <input id="contours-corner" type="number" value="BoundInt('''options['contours corner angle']''', min_value=1, max_value=179)" title="Curvature placement: a turn sharper than this (degrees) is a corner and gets a vertex.">
+        </div>
         <!--<label title="Number of vertices in currently selected cut." class="input-text">
             Cut Count
             <input type="text" value="BoundInt('''self.var_cut_count''', min_value=3, max_value=500)">

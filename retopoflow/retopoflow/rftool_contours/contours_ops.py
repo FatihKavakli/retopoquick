@@ -32,7 +32,9 @@ from ...addon_common.common.boundvar import BoundBool
 from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import max_index, iter_pairs
 from ...addon_common.common.maths import Point,Point2D,Vec2D,Vec,Plane
+from ...addon_common.common.debug import dprint
 from ...config.options import options
+from ..rfmesh import contour_ops
 
 from .contours_utils import (
     Contours_Loop,
@@ -43,14 +45,106 @@ from .contours_utils import (
 
 
 class Contours_Ops:
+    # ------------------------------------------------------------------ section methods (M14)
+
+    def _ct_surface(self):
+        '''World-space triangles + BVH of the snappable sources, cached while their transforms hold.'''
+        rf = self.rfcontext
+        srcs = [rfs for rfs in rf.rfsources if rf.get_rfsource_snap(rfs)]
+        key = tuple((rfs.obj.name, tuple(round(x, 7) for row in rfs.obj.matrix_world for x in row)) for rfs in srcs)
+        cached = getattr(self, '_ct_surface_cache', None)
+        if cached and cached[0] == key: return cached[1]
+        dg = bpy.context.evaluated_depsgraph_get()
+        parts = []
+        for rfs in srcs:
+            eobj = rfs.obj.evaluated_get(dg)
+            me = eobj.to_mesh()
+            try:
+                parts.append(contour_ops.mesh_arrays(me, rfs.obj.matrix_world))
+            finally:
+                eobj.to_mesh_clear()
+        surface = contour_ops.Surface.from_parts(parts) if parts else None
+        self._ct_surface_cache = (key, surface)
+        return surface
+
+    def _ct_view_rays(self, stroke2D):
+        '''Fast: view rays through the stroke centre and its two sample dots.'''
+        if not stroke2D: return []
+        xy0, xy1 = stroke2D
+        c = xy0 + (xy1 - xy0) / 2
+        d = (xy1 - xy0)
+        if d.length < 1e-6: return []
+        d = d / d.length * self.rfcontext.drawing.scale(options['contours fast sample width'])
+        rays = []
+        for xy in (c, c - d, c + d):
+            r = self.rfcontext.Point2D_to_Ray(xy)
+            if r: rays.append((Point(r.o), Vec(r.d)))
+        return rays
+
+    def _ct_crawl(self, ray, plane, *, stroke2D=None):
+        '''
+        The source section by `plane` near `ray` with the chosen method (Walk / SDF / Fast,
+        rfmesh/contour_ops.py), in RF3's crawl format [(face before, point, face after)]: the
+        first entry's face is None for an open section.
+        '''
+        rf = self.rfcontext
+        method = options['contours method']
+        surface = self._ct_surface()
+        if surface is None: return []
+        hit = rf.raycast_sources_Ray(ray)
+        start = hit[0] if hit and hit[0] is not None else plane.o
+        try:
+            pts, closed, info = contour_ops.section(
+                surface, method, plane.o, plane.n, start,
+                grid_size=options['contours sdf grid size'] * rf.unit_scaling_factor,
+                subdivisions=options['contours sdf subdivisions'],
+                outward=-Vec(ray.d),
+                view_rays=self._ct_view_rays(stroke2D),
+                fast_rays=options['contours fast rays'],
+                ray_depth=options['contours fast ray depth'],
+                refinement=options['contours refinement'],
+            )
+        except contour_ops.ContourError as e:
+            dprint(f'Contours ({method}): {e}')
+            if hasattr(rf, 'show_overlay'):
+                rf.show_overlay('error', f'Contours ({method}): {e}', rf.ERROR_MESSAGE_DURATION)
+            return []
+        self.ct_last_info = dict(info, method=method, closed=closed)
+        mark = True if closed else None
+        return [(mark if i == 0 else True, Point(p), True) for i, p in enumerate(pts)]
+
     @RFTool.dirty_when_done
-    def new_cut(self, ray, plane, count=None, walk_to_plane=True, check_hit=None, perform_nonmanifold_check=None):
+    def twist_selected(self, steps):
+        '''Twist the selected loops along their section by `steps` vertex steps (RF4: Shift Scroll / Alt T).'''
+        rf = self.rfcontext
+        loops = find_loops(rf.get_selected_edges())
+        if not loops: return
+        rf.undo_push('twist contours')
+        moved = 0
+        for loop in loops:
+            cl = Contours_Loop(loop, True)
+            xy = rf.Point_to_Point2D(cl.plane.o)
+            ray = rf.Point2D_to_Ray(xy) if xy else None
+            if not ray: continue
+            crawl = self._ct_crawl(ray, cl.plane)
+            if not crawl: continue
+            pts = [c for _, c, _ in crawl]
+            closed = crawl[0][0] is not None
+            new = contour_ops.twist(pts, closed, [v.co for v in loop], steps)
+            for v, p in zip(loop, new):
+                v.co = p
+                rf.snap_vert(v)
+            moved += 1
+        if not moved: rf.undo_cancel()
+
+    @RFTool.dirty_when_done
+    def new_cut(self, ray, plane, count=None, walk_to_plane=True, check_hit=None, perform_nonmanifold_check=None, stroke2D=None):
         self.pts = []
         self.cut_pts = []
         self.cuts = []
         self.connected = False
 
-        crawl = self.rfcontext.plane_intersection_crawl(ray, plane, walk_to_plane=walk_to_plane)
+        crawl = self._ct_crawl(ray, plane, stroke2D=stroke2D)
         if not crawl: return
 
         # get crawl data (over source)
@@ -274,6 +368,16 @@ class Contours_Ops:
                 dists = [0] + [0.999 * step_size for i in range(count-1)]
         dists[0] = cl_cut.offset
 
+        # M14 curvature-aware placement for a free loop (no neighbour to match): denser where the
+        # section bends, its sharpest corners exact vertices
+        positions = None
+        if options['contours placement'] == 'CURVATURE' and not (cl_pos or cl_neg):
+            try:
+                positions = contour_ops.resample(cl_cut.pts, connected, count, placement='CURVATURE',
+                                                 corner_angle=options['contours corner angle'])
+            except contour_ops.ContourError:
+                positions = None
+
         # where new verts, edges, and faces are stored
         verts,edges,faces = [],[],[]
 
@@ -284,26 +388,49 @@ class Contours_Ops:
             edges_between = edges_between_loops(sel_string_pos[0], sel_string_neg[0])
             self.rfcontext.delete_edges(edges_between)
 
-        i,dist = 0,dists[0]
-        for c0,c1 in cl_cut.iter_pts(repeat=True):
-            if c0 == c1: continue
-            d = (c1 - c0).length
-            while dist - d <= 0:
-                # create new vert between c0 and c1
-                p = c0 + (c1 - c0) * (dist / d)
+        if positions is not None and len(positions) == len(dists):
+            for p in positions:
+                p = Point(p)
                 self.pts += [p]
                 verts += [self.rfcontext.new_vert_point(p)]
-                i += 1
+        else:
+            i,dist = 0,dists[0]
+            for c0,c1 in cl_cut.iter_pts(repeat=True):
+                if c0 == c1: continue
+                d = (c1 - c0).length
+                while dist - d <= 0:
+                    # create new vert between c0 and c1
+                    p = c0 + (c1 - c0) * (dist / d)
+                    self.pts += [p]
+                    verts += [self.rfcontext.new_vert_point(p)]
+                    i += 1
+                    if i == len(dists): break
+                    dist += dists[i]
+                dist -= d
                 if i == len(dists): break
-                dist += dists[i]
-            dist -= d
-            if i == len(dists): break
         assert len(dists)==len(verts), '%d != %d' % (len(dists), len(verts))
         for v0,v1 in iter_pairs(verts, connected):
             edges += [self.rfcontext.new_edge((v0, v1))]
 
-        if cl_pos: self.rfcontext.bridge_vertloop(verts, cl_pos.verts, connected)
-        if cl_neg: self.rfcontext.bridge_vertloop(verts, cl_neg.verts, connected)
+        # M14 Cuts: in-between loops when the new cut extends one selected loop (interpolated
+        # between the two, projected onto the source)
+        cuts = options['contours cuts']
+        one = (cl_pos if not cl_neg else cl_neg) if bool(cl_pos) != bool(cl_neg) else None
+        if one is not None and cuts > 0 and None not in verts and len(one.verts) == len(verts):
+            project = lambda p: self.rfcontext.nearest_sources_Point(Point(p))[0]
+            rows = contour_ops.interpolate_loops([v.co for v in one.verts], [v.co for v in verts], cuts, project=project)
+            chain = [list(one.verts)]
+            for row in rows:
+                rv = [self.rfcontext.new_vert_point(Point(p)) for p in row]
+                for v0, v1 in iter_pairs(rv, connected):
+                    self.rfcontext.new_edge((v0, v1))
+                chain.append(rv)
+            chain.append(verts)
+            for a, b in zip(chain, chain[1:]):
+                self.rfcontext.bridge_vertloop(b, a, connected)
+        else:
+            if cl_pos: self.rfcontext.bridge_vertloop(verts, cl_pos.verts, connected)
+            if cl_neg: self.rfcontext.bridge_vertloop(verts, cl_neg.verts, connected)
 
         self.rfcontext.select(edges)
 

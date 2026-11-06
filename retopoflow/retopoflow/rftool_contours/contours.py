@@ -284,7 +284,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
         for cloop in self.move_cloops:
             xy = self.rfcontext.Point_to_Point2D(cloop.plane.o)
             ray = self.rfcontext.Point2D_to_Ray(xy)
-            crawl = self.rfcontext.plane_intersection_crawl(ray, cloop.plane, walk_to_plane=True)
+            crawl = self._ct_crawl(ray, cloop.plane)
             if not crawl:
                 dprint('could not crawl around sources for loop')
                 self.move_cuts += [None]
@@ -499,7 +499,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
             origin_new = self.rfcontext.Point2D_to_Point(origin2D_new, depth)
             plane_new = Plane(origin_new, cloop.plane.n)
             ray_new = self.rfcontext.Point2D_to_Ray(origin2D_new)
-            crawl = self.rfcontext.plane_intersection_crawl(ray_new, plane_new, walk_to_plane=True)
+            crawl = self._ct_crawl(ray_new, plane_new)
             if not crawl: continue
             crawl_pts = [c for _,c,_ in crawl]
             # self.crawl_viz += [crawl_pts]
@@ -608,7 +608,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
             normal = rmat @ cloop.plane.n
             plane = Plane(cloop.plane.o, normal)
             ray = self.rfcontext.Point2D_to_Ray(origin2D)
-            crawl = self.rfcontext.plane_intersection_crawl(ray, plane, walk_to_plane=True)
+            crawl = self._ct_crawl(ray, plane)
             if not crawl: continue
             crawl_pts = [c for _,c,_ in crawl]
             connected = crawl[0][0] is not None
@@ -654,7 +654,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
         xy01 = xy0 + (xy1-xy0) / 2
         plane = self.rfcontext.Point2D_to_Plane(xy0, xy1)
         ray = self.rfcontext.Point2D_to_Ray(xy01)
-        self.new_cut(ray, plane, walk_to_plane=False, check_hit=xy01)
+        self.new_cut(ray, plane, walk_to_plane=False, check_hit=xy01, stroke2D=(xy0, xy1))
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('rotate screen')
