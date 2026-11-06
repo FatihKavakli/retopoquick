@@ -241,6 +241,10 @@ class Options:
         'undo depth':           100,    # size of undo stack
 
         'select dist':              10,         # pixels away to select
+
+        # SOURCE OBJECTS
+        'source filter mode':       'ALL',      # ALL, OBJECT, COLLECTION, SELECTED, SELECTABLE
+        'source filter name':       '',         # object or collection name for OBJECT / COLLECTION
         'action dist':              20,         # pixels away to allow action
         'move dist':                10,         # pixels away until mousedrag grabs
         'remove doubles dist':      0.001,

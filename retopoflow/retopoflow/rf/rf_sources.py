@@ -34,6 +34,7 @@ from ...addon_common.common.timerhandler import CallGovernor
 
 from ..rfmesh.rfmesh import RFSource
 from ..rfmesh.rfmesh_render import RFMeshRender
+from ..rfmesh.source_query import SourceIndex
 
 
 class RetopoFlow_Sources:
@@ -46,6 +47,10 @@ class RetopoFlow_Sources:
         ''' find all valid source objects, which are mesh objects that are visible and not active '''
         print('  rfsources...')
         self.rfsources = [RFSource.new(src) for src in self.get_sources()]
+        # surface queries (raycast / nearest / occlusion) go through the shared query engine;
+        # RFSource BMeshes remain for drawing and for Contours' face crawling
+        print('  source query index...')
+        self.source_index = SourceIndex([rfs.obj for rfs in self.rfsources], context=bpy.context)
         print('  bboxes...')
         self.sources_bbox = BBox.merge(rfs.get_bbox() for rfs in self.rfsources)
         dprint('%d sources found' % len(self.rfsources))
@@ -58,6 +63,7 @@ class RetopoFlow_Sources:
         self._warned_bad_normals = False
 
     def done_sources(self):
+        if hasattr(self, 'source_index'): del self.source_index
         for rfs in self.rfsources:
             rfs.obj.to_mesh_clear()
         del self.sources_bbox
@@ -106,24 +112,17 @@ class RetopoFlow_Sources:
     def raycast_sources_Ray(self, ray:Ray, *, correct_mirror=None, ignore_backface=None):
         if correct_mirror is None: correct_mirror = options['symmetry mirror input']
         ignore_backface = self.ray_ignore_backface_sources() if ignore_backface is None else ignore_backface
-        bp,bn,bi,bd,bo = None,None,None,None,None
-        for rfsource in self.rfsources:
-            if not self.get_rfsource_snap(rfsource): continue
-            hp,hn,hi,hd = rfsource.raycast(ray, ignore_backface=ignore_backface)
-            if hp is None:     continue     # did we miss?
-            if isinf(hd):      continue     # is distance infinitely far away?
-            if isnan(hd):      continue     # is distance NaN?  (issue #1062)
-            if bp and bd < hd: continue     # have we seen a closer hit already?
-            bp,bn,bi,bd,bo = hp,hn,hi,hd,rfsource
+        hit = self.source_index.raycast(ray.o, ray.d, ray.max, ignore_backface=ignore_backface)
+        if hit is None or isinf(hit.distance) or isnan(hit.distance):   # issue #1062
+            return (None, None, None, None)
+        bp, bn = Point(hit.location), Normal(hit.normal)
         if correct_mirror and bp and bn: bp, bn = self.mirror_point_normal(bp, bn)
-        return (bp,bn,bi,bd)
+        return (bp, bn, hit.face_index, hit.distance)
 
     def raycast_sources_Ray_all(self, ray:Ray):
         return [
-            hit
-            for rfsource in self.rfsources
-            for hit in rfsource.raycast_all(ray)
-            if self.get_rfsource_snap(rfsource)
+            (Point(h.location), Normal(h.normal), h.face_index, h.distance)
+            for h in self.source_index.raycast_all(ray.o, ray.d, ray.max)
         ]
 
     def raycast_sources_Point2D(self, xy:Point2D, *, correct_mirror=None, ignore_backface=None):
@@ -131,7 +130,7 @@ class RetopoFlow_Sources:
         return self.raycast_sources_Ray(self.Point2D_to_Ray(xy, min_dist=self.drawing.space.clip_start), correct_mirror=correct_mirror, ignore_backface=ignore_backface)
 
     def raycast_sources_Point2D_all(self, xy:Point2D):
-        if xy is None: return None,None,None,None
+        if xy is None: return []      # callers iterate hits (a 4-tuple of None looked like 4 hits)
         return self.raycast_sources_Ray_all(self.Point2D_to_Ray(xy, min_dist=self.drawing.space.clip_start))
 
     def raycast_sources_mouse(self, *, correct_mirror=None, ignore_backface=None):
@@ -147,13 +146,10 @@ class RetopoFlow_Sources:
     # nearest surface point (snapping) functions
 
     def nearest_sources_Point(self, point:Point, max_dist=float('inf')): #sys.float_info.max):
-        bp,bn,bi,bd = None,None,None,None
-        for rfsource in self.rfsources:
-            if not self.get_rfsource_snap(rfsource): continue
-            hp,hn,hi,hd = rfsource.nearest(point, max_dist=max_dist)
-            if bp is None or (hp is not None and hd < bd):
-                bp,bn,bi,bd = hp,hn,hi,hd
-        return (bp,bn,bi,bd)
+        # world-space nearest point; exact also for non-uniformly scaled sources
+        hit = self.source_index.nearest(point, max_dist)
+        if hit is None: return (None, None, None, None)
+        return (Point(hit.location), Normal(hit.normal), hit.face_index, hit.distance)
 
 
     ###################################################
@@ -180,10 +176,7 @@ class RetopoFlow_Sources:
         return self.shading_backface_get()
 
     def _raycast_hit_any(self, ray, ignore_backface):
-        return any(
-            rfsource.raycast_hit(ray, ignore_backface=ignore_backface)
-            for rfsource in self.rfsources if self.get_rfsource_snap(rfsource)
-        )
+        return self.source_index.hit_any(ray.o, ray.d, ray.max, ignore_backface=ignore_backface)
 
     def gen_is_visible(self, *, bbox_factor_override=None, dist_offset_override=None, occlusion_test_override=None, backface_test_override=None):
         backface_test  = options['selection backface test']  if backface_test_override  is None else backface_test_override

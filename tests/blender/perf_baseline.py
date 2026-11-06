@@ -113,12 +113,24 @@ def run(repeat=3):
             d = maths.Direction((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
             rays.append(maths.Ray(maths.Point(d * 5.0), -d))
         t_rc, _ = _timeit(lambda: [s.raycast(r) for r in rays], repeat=reps)
+        # M06 source query engine: cold build, warm refresh (cache hit), queries
+        sq = rf_headless.module('retopoflow.rfmesh.source_query')
+        cache = sq.SourceCache(); cache.install()
+        t_cold, idx = _timeit(lambda: sq.SourceIndex([obj], cache=cache), repeat=1)
+        t_warm, _ = _timeit(lambda: idx.refresh(), repeat=reps)
+        t_q_rc, _ = _timeit(lambda: [idx.raycast(r.o, r.d) for r in rays], repeat=reps)
+        t_q_nn, _ = _timeit(lambda: [idx.nearest(r.o * 0.3) for r in rays], repeat=reps)
+        cache.uninstall()
         src[label] = {
             'faces': len(obj.data.polygons),
             'rfsource_new_s': t_rf,
             'rfsource_bvh_rebuild_s': t_bvh,
             'blender_bvh_fromobject_s': t_ref,
             'raycast_1000_s': t_rc,
+            'query_index_build_cold_s': t_cold,
+            'query_index_refresh_cached_s': t_warm,
+            'query_raycast_1000_s': t_q_rc,
+            'query_nearest_1000_s': t_q_nn,
             'rss_delta_mb_after_load': None if rss0 is None else round(rss1 - rss0, 1),
         }
         del s

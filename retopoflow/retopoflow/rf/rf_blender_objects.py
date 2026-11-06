@@ -45,6 +45,7 @@ from ...addon_common.common.blender import (
 )
 from ...addon_common.common.blender_preferences import get_preferences
 from ...addon_common.common.maths import BBox
+from ..rfmesh.source_query import SourceFilter, is_source_candidate
 from ...addon_common.common.debug import dprint
 
 class RetopoFlow_Blender_Objects:
@@ -58,13 +59,21 @@ class RetopoFlow_Blender_Objects:
         if ignore_unused_mark and mark == 'unused':
             mark = None
         if mark is not None: return mark == 'source'
-        # if o == get_active_object(): return False
-        if o == context.edit_object: return False
         if type(o) is not bpy.types.Object: return False
+        # shared source rules (source_query): visible in the view layer, not being edited,
+        # mesh with faces; RetopoFlow 3 draws sources as BMeshes, so meshes only
         if type(o.data) is not bpy.types.Mesh: return False
-        if not o.visible_get(): return False
+        if o == context.edit_object: return False
         if test_poly_count and not o.data.polygons: return False
-        return True
+        if not is_source_candidate(o, view_layer=context.view_layer, mesh_only=True,
+                                   exclude=[context.edit_object] if context.edit_object else []):
+            return False
+        return RetopoFlow_Blender_Objects.source_filter().accepts(o, context.view_layer)
+
+    @staticmethod
+    def source_filter():
+        '''User's source filter (Options > Sources): all / object / collection / selected / selectable.'''
+        return SourceFilter(options['source filter mode'], options['source filter name'])
 
     @staticmethod
     def is_valid_target(o, *, ignore_edit_mode=False, context=None):

@@ -59,6 +59,10 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/mesh_io.py depends on bpy/bmesh only, so it stays reusable by future native tools."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.mesh_io']), [])
 
+    def test_source_query_has_no_addon_dependencies(self):
+        """rfmesh/source_query.py (source geometry query engine) depends on bpy/mathutils only."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.source_query']), [])
+
     def test_mesh_ops_has_no_addon_dependencies(self):
         """rfmesh/mesh_ops.py (shared topology operations) depends on bpy/bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.mesh_ops']), [])

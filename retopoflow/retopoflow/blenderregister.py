@@ -1249,5 +1249,12 @@ def register():
 
 def unregister():
     if import_succeeded: ImagePreloader.quit()
+    if import_succeeded:
+        try:
+            options.clean(force=True)    # flush option changes still waiting for the write timer
+        except Exception as e:
+            print(f'RetopoFlow: could not save options while unregistering: {e}')
+        from .rfmesh.source_query import uninstall_all as _uninstall_source_cache
+        _uninstall_source_cache()        # remove depsgraph/undo/load handlers of the source cache
     bpy.types.VIEW3D_MT_editor_menus.remove(VIEW3D_PT_RetopoFlow.draw_popover)
     for cls in reversed(RF_classes): bpy.utils.unregister_class(cls)

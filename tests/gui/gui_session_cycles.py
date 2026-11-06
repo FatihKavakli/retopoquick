@@ -27,7 +27,7 @@ import bpy  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
-CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo']
+CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter']
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -50,6 +50,9 @@ def full_state():
     st['matrices'] = {o.name: [round(x, 5) for row in o.matrix_world for x in row] for o in bpy.data.objects}
     st['hidden'] = {o.name: (o.hide_viewport, o.hide_render) for o in bpy.data.objects}
     st['target_modifiers'] = [(m.name, m.type) for m in target.modifiers]
+    from tests.blender import bl_mesh
+    st['source_geometry'] = {n: bl_mesh.fingerprint(bpy.data.objects[n])['geometry']
+                             for n in ('gui_source', 'gui_source_child')}
     st['target_id_props'] = sorted(target.keys())
     st['prefs'] = (bpy.context.preferences.system.viewport_aa,
                    bpy.context.preferences.edit.use_enter_edit_mode)
@@ -156,6 +159,10 @@ def driver():
         results['cycles'].append(rec)
         adds_before, removes_before = handler_counts['add'], handler_counts['remove']
         injected = None
+        opts = sys.modules['retopoflow.config.options'].options
+        if kind == 'source_filter':
+            opts['source filter mode'] = 'OBJECT'
+            opts['source filter name'] = 'gui_source'
         if kind == 'load_error':
             injected = RF.setup_grease
             def boom(self): raise RuntimeError('injected failure during loading')
@@ -201,19 +208,24 @@ def driver():
                 rf.undo_cancel()
                 rec['steps'].append(f'operation cancelled: verts {verts_before} -> {len(rf.rftarget.bme.verts)}')
                 rec['mesh_ops_ok'] = check_mesh_ops_and_undo(rf, rec)
+                rec['source_queries_ok'] = check_source_queries(rf, rec, kind)
                 if kind == 'blender_undo':
                     # leave a committed face so Blender's undo has something to revert
                     rf.undo_push('gui test: committed face')
                     make_face(rf.rftarget, x=4.0)
                     rf.rftarget.dirty()
                 yield 0.2
-                if kind in {'commit', 'blender_undo'}: rf.done()
+                if kind in {'commit', 'blender_undo', 'source_filter'}: rf.done()
                 elif kind == 'cancel': rf.done(cancel=True)
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
                 while (CC.is_running or RF.instance) and time.time() - t0 < STEP_TIMEOUT:
                     yield 0.1
                 rec['steps'].append(f'exited ({kind}): running={CC.is_running} instance={RF.instance is not None}')
+        if kind == 'source_filter':
+            opts['source filter mode'] = 'ALL'          # options persist: put the default back
+            opts['source filter name'] = ''
+            opts.clean(force=True)
         yield 0.3
         if kind == 'blender_undo':
             rec['blender_undo_ok'] = check_blender_undo(rec)
@@ -225,7 +237,8 @@ def driver():
                                 'removed': handler_counts['remove'] - removes_before}
         rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
                      and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
-                     and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True))
+                     and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
+                     and rec.get('source_queries_ok', True))
     finish()
 
 
@@ -272,6 +285,36 @@ def check_mesh_ops_and_undo(rf, rec):
     return bool(ok)
 
 
+def check_source_queries(rf, rec, kind):
+    """RF's source queries in a live session vs. an independent world-space reference."""
+    from mathutils import Vector
+    from tests.blender import bl_mesh
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    names = sorted(o.name for o in rf.source_index.objects)
+    expected = ['gui_source'] if kind == 'source_filter' else ['gui_source', 'gui_source_child']
+    ok = names == expected
+    refs = [bl_mesh.bvh_world(bpy.data.objects[n]) for n in expected]     # current (normalized) transforms
+    src = bpy.data.objects['gui_source'].matrix_world.translation
+    worst = 0.0
+    for k in range(12):
+        o = src + Vector((0.3 * (k % 4) - 0.45, 0.3 * (k // 4) - 0.3, 50.0))
+        d = Vector((0, 0, -1))
+        got = rf.raycast_sources_Ray(maths.Ray(maths.Point(o), maths.Direction(d)), correct_mirror=False)[0]
+        want = min((h for h in (r.ray_cast(o, d) for r in refs) if h[0] is not None),
+                   key=lambda h: h[3], default=(None,))[0]
+        if (got is None) != (want is None):
+            ok = False; continue
+        if got is not None:
+            worst = max(worst, (Vector(got) - want).length)
+        q = src + Vector((k * 0.4 - 2.0, 1.5, 0.7))
+        n_got = rf.nearest_sources_Point(maths.Point(q))[0]
+        n_want = min((r.find_nearest(q) for r in refs), key=lambda h: h[3])[0]
+        worst = max(worst, (Vector(n_got) - n_want).length)
+    ok &= worst < 1e-4
+    rec['steps'].append(f'source queries: sources={names} worst deviation from reference={worst:.2e}')
+    return bool(ok)
+
+
 def check_blender_undo(rec):
     """After a committed session, Blender's own undo/redo reverts and re-applies the session."""
     win, area, region = view3d_context()
@@ -310,6 +353,11 @@ def tick():
         if GEN is None:
             import retopoflow
             retopoflow.register()
+            # never depend on options persisted by an earlier (possibly interrupted) run
+            opts = sys.modules['retopoflow.config.options'].options
+            opts['source filter mode'] = 'ALL'
+            opts['source filter name'] = ''
+            opts.clean(force=True)
             setup_scene()
             count_draw_handlers()
             ORACLE = full_state()

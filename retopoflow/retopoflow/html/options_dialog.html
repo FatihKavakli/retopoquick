@@ -486,6 +486,40 @@ def mirror_changed(self):
                 </div>
             </div>
         </details>
+        <details id='source-options'>
+            <summary title="Which visible objects RetopoFlow snaps to. A change applies the next time RetopoFlow starts.">Sources</summary>
+            <div class="contents">
+                <div class="collection">
+                    <h1>Snap To</h1>
+                    <div class="contents">
+                        <label class='third-size'>
+                            <input type="radio" name="source-filter" value="ALL" checked="BoundString('''options['source filter mode']''')" title="Every visible mesh object except the one being edited">
+                            All
+                        </label>
+                        <label class='third-size'>
+                            <input type="radio" name="source-filter" value="SELECTED" checked="BoundString('''options['source filter mode']''')" title="Only objects that are selected when RetopoFlow starts">
+                            Selected
+                        </label>
+                        <label class='third-size'>
+                            <input type="radio" name="source-filter" value="SELECTABLE" checked="BoundString('''options['source filter mode']''')" title="Only objects that are selectable (not disabled for selection in the Outliner)">
+                            Selectable
+                        </label>
+                        <label class='half-size'>
+                            <input type="radio" name="source-filter" value="OBJECT" checked="BoundString('''options['source filter mode']''')" title="Only the object named below">
+                            Object
+                        </label>
+                        <label class='half-size'>
+                            <input type="radio" name="source-filter" value="COLLECTION" checked="BoundString('''options['source filter mode']''')" title="Only objects in the collection named below (nested collections included)">
+                            Collection
+                        </label>
+                        <div class="labeled-input-text">
+                            <label for="source-filter-name">Name</label>
+                            <input id="source-filter-name" type="text" value="BoundString('''options['source filter name']''')" title="Object or collection name used by the Object and Collection filters">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
         <details id='target-cleaning-options'>
             <summary title="Clean up target geometry, such as snapping vertices to nearest point on source(s)">Target Cleaning</summary>
             <div class="contents">

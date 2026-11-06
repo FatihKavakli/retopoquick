@@ -1,0 +1,499 @@
+'''
+Copyright (C) 2023 CG Cookie
+http://cgcookie.com
+hello@cgcookie.com
+
+Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+'''
+
+'''
+Source geometry query engine: which objects are sources, and where their surface is.
+
+- Identification and filtering: `find_sources()` with `SourceFilter` (all / object /
+  collection / selected / selectable), visibility in the view layer, never the objects
+  being edited.
+- Geometry is the *evaluated* object (modifiers, shape keys, armatures; curves, surfaces
+  and text when they produce faces), read through the depsgraph. Source objects and their
+  data are never written to.
+- Queries take and return WORLD-space values. Ray casts run in object space (exact for any
+  affine transform). Nearest-point queries run in object space only for similarity
+  transforms; for non-uniform scale/shear they use a world-space BVH, because the nearest
+  point in object space is not the nearest point in world space there.
+- Caching: BVHs are cached per object (building one costs about 0.3 s per million
+  triangles and RetopoFlow queries every frame). An entry is invalidated by depsgraph
+  geometry updates of the object or its data (mesh edits, modifier changes, shape keys,
+  re-evaluation after unhide), by a changed object identity or data block, and wholesale on
+  undo/redo/file load. Transforms are never cached: the matrix is read at query time.
+  Visibility and filtering are re-evaluated on every `SourceIndex` refresh.
+
+Depends on bpy/mathutils only (headless-testable).
+'''
+
+import math
+from dataclasses import dataclass, field
+from typing import Optional
+
+import bpy
+from bpy.app.handlers import persistent
+from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
+
+SUPPORTED_TYPES = {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META', 'CURVES'}
+
+
+# ----------------------------------------------------------------------------- identification
+
+@dataclass
+class SourceFilter:
+    '''
+    mode:
+      'ALL'        every visible candidate
+      'OBJECT'     only the object named `name`
+      'COLLECTION' only objects in the collection named `name` (nested collections included)
+      'SELECTED'   only selected objects
+      'SELECTABLE' only objects that are selectable (not disabled for selection in the outliner)
+    '''
+    mode: str = 'ALL'
+    name: str = ''
+
+    def accepts(self, obj, view_layer):
+        if self.mode == 'ALL':
+            return True
+        if self.mode == 'OBJECT':
+            return obj.name == self.name
+        if self.mode == 'COLLECTION':
+            coll = bpy.data.collections.get(self.name)
+            return coll is not None and obj.name in coll.all_objects
+        if self.mode == 'SELECTED':
+            return obj.select_get(view_layer=view_layer)
+        if self.mode == 'SELECTABLE':
+            return not obj.hide_select
+        raise ValueError(f'unknown source filter mode {self.mode!r}')
+
+
+def _evaluated_has_faces(obj, depsgraph):
+    eobj = obj.evaluated_get(depsgraph)
+    try:
+        me = eobj.to_mesh()
+    except RuntimeError:
+        return False
+    try:
+        return me is not None and len(me.polygons) > 0
+    finally:
+        eobj.to_mesh_clear()
+
+
+def is_source_candidate(obj, *, view_layer, depsgraph=None, exclude=(), mesh_only=False):
+    '''
+    Rules: in the view layer and visible there, supported type, not excluded (the objects
+    being edited), and producing faces after evaluation. Non-mesh types and meshes whose
+    faces only come from modifiers are checked through the depsgraph.
+    '''
+    if obj is None or obj in exclude:
+        return False
+    if obj.type not in SUPPORTED_TYPES or (mesh_only and obj.type != 'MESH'):
+        return False
+    if view_layer.objects.get(obj.name) is not obj:
+        return False
+    if not obj.visible_get(view_layer=view_layer):
+        return False
+    if obj.mode == 'EDIT':
+        return False
+    if obj.type == 'MESH' and len(obj.data.polygons) > 0:
+        return True
+    if obj.type == 'MESH' and not obj.modifiers:
+        return False
+    depsgraph = depsgraph or bpy.context.evaluated_depsgraph_get()
+    return _evaluated_has_faces(obj, depsgraph)
+
+
+def find_sources(context=None, *, exclude=(), source_filter=None, mesh_only=False):
+    '''Source objects in the context's view layer, sorted by name.'''
+    context = context or bpy.context
+    view_layer = context.view_layer
+    source_filter = source_filter or SourceFilter()
+    depsgraph = None
+    out = []
+    for obj in view_layer.objects:
+        if not source_filter.accepts(obj, view_layer):
+            continue
+        if obj.type != 'MESH' or not obj.data.polygons:
+            depsgraph = depsgraph or context.evaluated_depsgraph_get()
+        if is_source_candidate(obj, view_layer=view_layer, depsgraph=depsgraph, exclude=exclude, mesh_only=mesh_only):
+            out.append(obj)
+    return sorted(out, key=lambda o: o.name)
+
+
+# ----------------------------------------------------------------------------- geometry
+
+def _is_similarity(m3, tol=1e-6):
+    '''True for rotation * uniform scale (nearest points in object space map to world space).'''
+    c = [m3.col[i] for i in range(3)]
+    l2 = [x.length_squared for x in c]
+    if max(l2) <= 0:
+        return False
+    if max(abs(l2[0] - l2[1]), abs(l2[0] - l2[2])) > tol * max(l2):
+        return False
+    return all(abs(c[i].dot(c[j])) <= tol * max(l2) for i, j in ((0, 1), (0, 2), (1, 2)))
+
+
+@dataclass
+class Hit:
+    location: Vector            # world space
+    normal: Vector              # world space, unit length, as stored on the face (not flipped toward the ray)
+    face_index: int             # polygon index of the evaluated mesh
+    distance: float             # world-space distance from the query point / ray origin
+    object: object = None       # source bpy.types.Object
+
+
+class SourceGeometry:
+    '''Evaluated geometry of one source object, in object space, with an object-space BVH.'''
+
+    def __init__(self, obj, depsgraph):
+        self.name = obj.name
+        self.session_uid = obj.session_uid
+        self.data_name = obj.data.name if obj.data else None
+        self.bvh = BVHTree.FromObject(obj, depsgraph)      # evaluated, object space, polygon indices
+        self._face_data = None                               # read lazily from the evaluated mesh
+        self._world_bvh = None                               # (matrix key, BVH) for non-similarity transforms
+
+    # --- evaluated mesh data (read only when face information is requested) -----------
+
+    def _face_data_for(self, obj, depsgraph):
+        if self._face_data is None:
+            eobj = obj.evaluated_get(depsgraph)
+            me = eobj.to_mesh()
+            try:
+                verts = [v.co.copy() for v in me.vertices]
+                polys = [tuple(p.vertices) for p in me.polygons]
+                normals = [p.normal.copy() for p in me.polygons]
+            finally:
+                eobj.to_mesh_clear()
+            self._face_data = (verts, polys, normals)
+        return self._face_data
+
+    def world_bvh(self, obj, depsgraph):
+        key = tuple(round(x, 9) for row in obj.matrix_world for x in row)
+        if self._world_bvh is None or self._world_bvh[0] != key:
+            verts, polys, _ = self._face_data_for(obj, depsgraph)
+            m = obj.matrix_world
+            self._world_bvh = (key, BVHTree.FromPolygons([m @ v for v in verts], polys))
+        return self._world_bvh[1]
+
+
+class SourceCache:
+    '''
+    Per-object geometry cache, invalidated through depsgraph updates.
+
+    `install()` registers the handlers (idempotent); `uninstall()` removes them. Without the
+    handlers (e.g. before install) entries are still validated by object identity and data
+    block, but edits of mesh data would go unnoticed, so callers must install first.
+    '''
+
+    def __init__(self):
+        self._entries = {}
+        self._dirty = set()
+        self.stats = {'builds': 0, 'hits': 0, 'invalidations': 0, 'clears': 0}
+
+    # --- handlers ---------------------------------------------------------------------
+
+    def install(self):
+        # every installed cache is notified (the handlers used to update only the global
+        # CACHE, so any other instance silently kept stale geometry)
+        _INSTALLED.add(self)
+        for lst, fn in _handler_pairs():
+            if fn not in lst:
+                lst.append(fn)
+
+    def uninstall(self):
+        _INSTALLED.discard(self)
+        if not _INSTALLED:
+            for lst, fn in _handler_pairs():
+                while fn in lst:
+                    lst.remove(fn)
+        self.clear()
+
+    def is_installed(self):
+        return self in _INSTALLED and all(fn in lst for lst, fn in _handler_pairs())
+
+    def note_depsgraph(self, depsgraph):
+        for u in depsgraph.updates:
+            if not u.is_updated_geometry:
+                continue
+            idb = u.id
+            if isinstance(idb, bpy.types.Object):
+                self._dirty.add(idb.name)
+            elif isinstance(idb, bpy.types.ID):
+                # data block (mesh, curve, ...) changed: every cached object using it is stale
+                for name, entry in self._entries.items():
+                    if entry.data_name == idb.name:
+                        self._dirty.add(name)
+
+    def clear(self):
+        self._entries.clear()
+        self._dirty.clear()
+        self.stats['clears'] += 1
+
+    # --- access -----------------------------------------------------------------------
+
+    def get(self, obj, depsgraph):
+        name = obj.name
+        entry = self._entries.get(name)
+        stale = (entry is None or name in self._dirty
+                 or entry.session_uid != obj.session_uid
+                 or entry.data_name != (obj.data.name if obj.data else None))
+        if stale:
+            if entry is not None:
+                self.stats['invalidations'] += 1
+            entry = SourceGeometry(obj, depsgraph)
+            self._entries[name] = entry
+            self._dirty.discard(name)
+            self.stats['builds'] += 1
+        else:
+            self.stats['hits'] += 1
+        return entry
+
+    def prune(self, keep_names):
+        '''Drop entries of objects that are no longer sources (deleted, hidden, filtered out).'''
+        for name in list(self._entries):
+            if name not in keep_names:
+                del self._entries[name]
+                self._dirty.discard(name)
+
+
+_INSTALLED = set()
+CACHE = SourceCache()
+
+
+def _handler_pairs():
+    h = bpy.app.handlers
+    return ((h.depsgraph_update_post, _on_depsgraph_update),
+            (h.undo_post, _on_reset), (h.redo_post, _on_reset), (h.load_post, _on_reset))
+
+
+@persistent
+def _on_depsgraph_update(scene, depsgraph):
+    for cache in list(_INSTALLED):
+        cache.note_depsgraph(depsgraph)
+
+
+@persistent
+def _on_reset(*_args):
+    # undo/redo/load replace data blocks: nothing cached can be trusted
+    for cache in list(_INSTALLED):
+        cache.clear()
+
+
+def uninstall_all():
+    '''Remove every handler (add-on unregister).'''
+    for cache in list(_INSTALLED):
+        cache.uninstall()
+    for lst, fn in _handler_pairs():
+        while fn in lst:
+            lst.remove(fn)
+
+
+# ----------------------------------------------------------------------------- queries
+
+class SourceIndex:
+    '''
+    World-space queries against a set of source objects.
+
+    Build with `SourceIndex.from_context(...)` (finds sources by the rules above) or with
+    an explicit object list. Call `refresh()` after the scene may have changed; queries
+    themselves always use the current transforms.
+    '''
+
+    def __init__(self, objects, *, context=None, cache=None):
+        self.context = context or bpy.context
+        self.cache = cache or CACHE
+        self.cache.install()
+        self._names = [o.name for o in objects]
+        self._finder = None            # set by from_context(): re-identifies sources on refresh
+        self._sources = []
+        self._xforms = {}              # name -> derived matrices, recomputed whenever matrix_world differs
+        self.refresh()
+
+    @classmethod
+    def from_context(cls, context=None, *, exclude=(), source_filter=None, mesh_only=False, cache=None):
+        context = context or bpy.context
+        exclude_names = {o.name for o in exclude}
+        def finder():
+            excl = [bpy.data.objects[n] for n in exclude_names if n in bpy.data.objects]
+            return find_sources(context, exclude=excl, source_filter=source_filter, mesh_only=mesh_only)
+        index = cls(finder(), context=context, cache=cache)
+        index._finder = finder
+        return index
+
+    def refresh(self):
+        '''
+        Re-identify sources (visibility, filter, deletion) and revalidate cached geometry.
+        An index built from an explicit object list keeps that list, minus objects that were
+        deleted or are no longer visible in the view layer.
+        '''
+        depsgraph = self.context.evaluated_depsgraph_get()     # runs pending evaluation -> handlers
+        self.depsgraph = depsgraph
+        view_layer = self.context.view_layer
+        if self._finder is not None:
+            objs = self._finder()
+            self._names = [o.name for o in objs]
+        else:
+            objs = [bpy.data.objects.get(n) for n in self._names]
+            objs = [o for o in objs if o is not None and view_layer.objects.get(o.name) is o
+                    and o.visible_get(view_layer=view_layer)]
+        self._sources = [(o, self.cache.get(o, depsgraph)) for o in objs]
+        self.cache.prune(set(bpy.data.objects.keys()))           # forget deleted objects
+        return self
+
+    @property
+    def objects(self):
+        return [o for o, _ in self._sources]
+
+    # --- coordinate conversion --------------------------------------------------------
+
+    def _xf(self, obj):
+        '''(M, M^-1, M^-1 3x3, normal matrix, is_similarity, uniform scale) for the CURRENT matrix.'''
+        m = obj.matrix_world
+        cached = self._xforms.get(obj.name)
+        if cached is None or cached[0] != m:
+            minv = m.inverted_safe()
+            m3 = m.to_3x3()
+            sim = _is_similarity(m3)
+            cached = (m, minv, minv.to_3x3(), m3.inverted_safe().transposed(), sim, m3.col[0].length)
+            self._xforms[obj.name] = cached
+        return cached
+
+    @staticmethod
+    def world_to_local(obj, point):
+        return obj.matrix_world.inverted_safe() @ Vector(point)
+
+    @staticmethod
+    def local_to_world(obj, point):
+        return obj.matrix_world @ Vector(point)
+
+    @staticmethod
+    def local_normal_to_world(obj, normal):
+        n = obj.matrix_world.to_3x3().inverted_safe().transposed() @ Vector(normal)
+        return n.normalized() if n.length > 0 else n
+
+    # --- ray casting --------------------------------------------------------------------
+
+    def _raycast_one(self, obj, geom, origin, direction, max_distance):
+        m, minv, minv3, nrm, _, _ = self._xf(obj)
+        o_l = minv @ origin
+        d_l = minv3 @ direction
+        scale = d_l.length
+        if scale <= 0:
+            return None
+        d_l /= scale
+        max_l = max_distance * scale if math.isfinite(max_distance) else max_distance
+        p_l, n_l, idx, _ = geom.bvh.ray_cast(o_l, d_l, max_l if math.isfinite(max_l) else 1.0e30)
+        if p_l is None:
+            return None
+        p_w = m @ p_l
+        n_w = nrm @ n_l
+        if n_w.length > 0: n_w.normalize()
+        return Hit(p_w, n_w, idx, (p_w - origin).length, obj)
+
+    def raycast(self, origin, direction, max_distance=math.inf, *, ignore_backface=False, max_backface_skips=20):
+        '''Closest hit over all sources (world space), or None.'''
+        origin, direction = Vector(origin), Vector(direction).normalized()
+        best = None
+        for obj, geom in self._sources:
+            o, remaining = origin.copy(), max_distance
+            for _ in range(max_backface_skips + 1):
+                hit = self._raycast_one(obj, geom, o, direction, remaining)
+                if hit is None:
+                    break
+                if ignore_backface and hit.normal.dot(direction) > 0:
+                    step = (hit.location - o).length + 1e-6
+                    o = hit.location + direction * 1e-6
+                    remaining = remaining - step if math.isfinite(remaining) else remaining
+                    continue
+                hit.distance = (hit.location - origin).length
+                if best is None or hit.distance < best.distance:
+                    best = hit
+                break
+        return best
+
+    def raycast_all(self, origin, direction, max_distance=math.inf):
+        '''Every surface crossing along the ray over all sources, nearest first.'''
+        origin, direction = Vector(origin), Vector(direction).normalized()
+        hits = []
+        for obj, geom in self._sources:
+            o, remaining = origin.copy(), max_distance
+            last = None
+            for _ in range(10000):
+                hit = self._raycast_one(obj, geom, o, direction, remaining)
+                if hit is None:
+                    break
+                hit.distance = (hit.location - origin).length
+                # a ray through a vertex or edge hits every face sharing it at the same point:
+                # that is one surface crossing, not several
+                if last is None or abs(hit.distance - last) > 1e-5 * max(1.0, hit.distance):
+                    hits.append(hit)
+                    last = hit.distance
+                step = (hit.location - o).length + 1e-6
+                o = hit.location + direction * 1e-6
+                if math.isfinite(remaining):
+                    remaining -= step
+                    if remaining <= 0:
+                        break
+        return sorted(hits, key=lambda h: h.distance)
+
+    def hit_any(self, origin, direction, max_distance=math.inf, *, ignore_backface=False):
+        return self.raycast(origin, direction, max_distance, ignore_backface=ignore_backface) is not None
+
+    # --- nearest point --------------------------------------------------------------------
+
+    def nearest(self, point, max_distance=math.inf):
+        '''Closest surface point over all sources (world space), or None.'''
+        point = Vector(point)
+        best = None
+        for obj, geom in self._sources:
+            m, minv, _, nrm, sim, s = self._xf(obj)
+            if sim:
+                p_l = minv @ point
+                max_l = max_distance / s if math.isfinite(max_distance) else 1.0e30
+                p_l, n_l, idx, _ = geom.bvh.find_nearest(p_l, max_l)
+                if p_l is None:
+                    continue
+                p_w, n_w = m @ p_l, (nrm @ n_l).normalized()
+            else:
+                p_w, n_w, idx, _ = geom.world_bvh(obj, self.depsgraph).find_nearest(
+                    point, max_distance if math.isfinite(max_distance) else 1.0e30)
+                if p_w is None:
+                    continue
+                n_w = n_w.normalized()
+            d = (p_w - point).length
+            if d <= max_distance and (best is None or d < best.distance):
+                best = Hit(p_w, n_w, idx, d, obj)
+        return best
+
+    # --- face and edge information ---------------------------------------------------------
+
+    def face_info(self, hit):
+        '''World-space vertices, edges and normal of the evaluated face a Hit refers to.'''
+        geom = next(g for o, g in self._sources if o == hit.object)
+        verts, polys, normals = geom._face_data_for(hit.object, self.depsgraph)
+        m = hit.object.matrix_world
+        idx = list(polys[hit.face_index])
+        wv = [m @ verts[i] for i in idx]
+        return {
+            'vertices': wv,
+            'edges': [(wv[i], wv[(i + 1) % len(wv)]) for i in range(len(wv))],
+            'normal': self.local_normal_to_world(hit.object, normals[hit.face_index]),
+        }

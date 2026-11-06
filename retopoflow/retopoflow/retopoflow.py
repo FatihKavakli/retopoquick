@@ -179,6 +179,9 @@ class RetopoFlow(
             ('edit mode',        refresh_edit_mode),
             ('object marks',     self.unmark_sources_target),   # DO THIS AS ONE OF LAST
             ('session data',     sessionoptions.clear),
+            # options are written 1 s after the last change by a timer; flush now so changes made
+            # just before leaving (or quitting Blender) are not lost
+            ('save options',     lambda: options.clean(force=True)),
         ])
         failures.update({f'blender state: {k}': v for k, v in failures_ui.items()})
         self.end_failures = failures
