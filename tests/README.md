@@ -114,6 +114,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/m09_baseline.json` | After M09 (viewport); 11 G cycles, including a session in a split 3D view with a second window, UI scale x2, shading modes and overlay expiry. |
 | `baseline/m11_baseline.json` | After M10 (tool lifecycle) and M11 (PolyPen), recorded together; 17 G cycles, including every tool's operation exits, session guards, add-on disable and PolyPen's insert path. `RF_GUI_ONLY=a,b` runs selected G cycles during development. |
 | `baseline/m12_baseline.json` | After M12 (PolyStrips); 18 G cycles, including PolyStrips strokes, sizing, count/width edits and boundary attachment in a live session. |
+| `baseline/m13_baseline.json` | After M13 (Strokes); 19 G cycles, including Strokes edge/Equals/T strips, closed circles and spacing at other drawing distances and view orientations. |
 
 Compare new work against the latest baseline.
 

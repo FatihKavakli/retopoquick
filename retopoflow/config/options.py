@@ -406,7 +406,14 @@ class Options:
 
         'strokes radius':               40,
         'strokes below alpha':          0.6,
-        'strokes span insert mode':    'Brush Size',
+        'strokes span insert mode':    'Brush Size',   # Brush Size, Fixed, Average (selected edges), Length
+        'strokes span length':          0.1,        # world units between verts (Length)
+        'strokes split angle':          60.0,       # sharper stroke corners are kept as vertices (180: off)
+        'strokes stabilize':            0.0,        # stroke smoothing window, in spans (0: off, RF3)
+        'strokes smoothing':            0.0,        # Equals strips: smoothing of interpolated loops (0: straight)
+        'strokes spacing':              0.0,        # Equals strips / loops: loops closer near both ends (0: even)
+        'strokes extrapolation':        'FLAT',     # T strips: FLAT (straight) or ADAPT (fan out, keep curvature)
+        'strokes circle':               False,      # closed strokes become circles
         'strokes span count':           1,
         'strokes snap stroke':          True,       # should stroke snap to unselected geometry?
         'strokes snap dist':            10,         # pixels away to snap

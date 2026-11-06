@@ -117,13 +117,14 @@ class TestKnownIssuesStatic(unittest.TestCase):
         assigns = [ast.unparse(n) for n in ast.walk(fn) if isinstance(n, ast.Assign)]
         self.assertFalse(any(a.startswith('opt_mask_boundary = ') and 'symmetry' in a for a in assigns), assigns)
 
-    @known_issue('RF3-015')
-    def test_strokes_extrude_t_implemented(self):
-        """Strokes.extrude_t does more than alert the user."""
+    def test_strokes_extrude_t_implemented(self):        # RF3-015, fixed in M13
+        """The T-strip path of the stroke handler builds geometry (RF3 only alerted 'not handled, yet')."""
         tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_strokes' / 'strokes_insert.py')
-        fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'extrude_t')
-        calls = {ast.unparse(c.func) for c in ast.walk(fn) if isinstance(c, ast.Call)}
-        self.assertNotEqual(calls, {'self.rfcontext.alert_user'})
+        fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        t_fn = fns.get('extrude_t_ws') or fns.get('extrude_t')
+        calls = {ast.unparse(c.func) for c in ast.walk(t_fn) if isinstance(c, ast.Call)}
+        self.assertIn('stroke_ops.extrude_t', calls)
+        self.assertIn(f'self.{t_fn.name}', ast.unparse(fns['stroke']))
 
     @known_issue('RF3-016')
     def test_relax_2d_implemented(self):

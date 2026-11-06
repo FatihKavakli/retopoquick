@@ -1,0 +1,455 @@
+'''
+Copyright (C) 2023 CG Cookie
+http://cgcookie.com
+hello@cgcookie.com
+
+Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+'''
+
+'''
+Strokes: edge strips, loops and fills from strokes on the source (headless-testable).
+
+World space throughout (like strip_ops): spacing is a world distance along the stroke, so it
+does not depend on how far away or from which angle the stroke was drawn. Positions are written
+in target space through `to_local`; the source is reached through `project(p)` / `normal(p)`.
+
+Stroke processing:  stabilize -> resample -> corners (split angle) -> curve per corner-free piece
+                    -> distribution (corners are always vertices, even spacing in between)
+Span count:         FIXED (a count), BRUSH (brush width), AVERAGE (average length of the
+                    selected edges, brush as fallback), LENGTH (fixed world distance)
+Geometry:           edge strip / closed loop (optionally circularised), Equals strip (extrude a
+                    selected edge strip to the stroke, interpolated loops with smoothing and
+                    spacing), T strip (extrude perpendicular from a selected vertex, Flat or Adapt
+                    extrapolation), loop extrusion (Equals loop)
+Safety:             stroke points over existing vertices reuse them (no overlapping vertices when
+                    a stroke crosses a hole); side vertices merge with nearby boundary vertices
+                    only when that cannot collapse a face; every operation is atomic.
+'''
+
+import math
+
+from mathutils import Vector
+
+from . import mesh_ops
+from .strip_ops import resample, corner_indices, fit_curve, Path, polyline_length, StripError
+
+COUNT_METHODS = ('FIXED', 'BRUSH', 'AVERAGE', 'LENGTH')
+EXTRAPOLATION = ('FLAT', 'ADAPT')
+
+
+class StrokeError(StripError):
+    pass
+
+
+# ----------------------------------------------------------------------------- stroke processing
+
+def stabilize(points, window):
+    '''
+    Moving average over `window` (world distance) that keeps the end points and pulls jitter out
+    of the stroke (lazy-mouse style stabilisation). window <= 0: unchanged.
+    '''
+    pts = [Vector(p) for p in points]
+    if window <= 0 or len(pts) < 3: return pts
+    pts = resample(pts, window / 6)
+    out = [pts[0]]
+    k = 3
+    for i in range(1, len(pts) - 1):
+        lo, hi = max(0, i - k), min(len(pts), i + k + 1)
+        out.append(sum(pts[lo:hi], Vector((0, 0, 0))) / (hi - lo))
+    out.append(pts[-1])
+    return out
+
+
+def is_closed(points, tolerance):
+    '''The stroke ends where it starts (and goes somewhere in between).'''
+    if len(points) < 4: return False
+    a, b = Vector(points[0]), Vector(points[-1])
+    return (a - b).length <= tolerance and max((Vector(p) - a).length for p in points) > 2 * tolerance
+
+
+def span_count(length, method, *, count=1, brush_width=None, average_edge=None, spacing=None):
+    '''Number of spans for a stroke of world `length` with the given count method.'''
+    if method not in COUNT_METHODS: raise ValueError(f'unknown count method {method!r}')
+    if method == 'FIXED':
+        return max(1, int(count))
+    if method == 'AVERAGE':
+        step = average_edge if average_edge else brush_width
+    elif method == 'LENGTH':
+        step = spacing
+    else:
+        step = brush_width
+    if not step or step <= 0: raise StrokeError(f'{method}: no spacing to use')
+    return max(1, int(round(length / step)))
+
+
+def distribute(points, count, *, closed=False, split_angle=60.0, smooth=0.0):
+    '''
+    `count` spans along the stroke (count+1 points; a closed stroke gives `count` points).
+    Sharp corners (turning more than split_angle) are always vertices; each corner-free piece
+    is a fitted curve (smooth: allowed fit error as a fraction of the piece length) and gets
+    spans in proportion to its length with even arc-length spacing.
+    '''
+    pts = [Vector(p) for p in points]
+    if closed and (pts[0] - pts[-1]).length > 1e-9: pts.append(pts[0].copy())
+    L = polyline_length(pts)
+    if L < 1e-12: raise StrokeError('stroke too short')
+    pts = resample(pts, L / max(200, count * 8))
+    corners = corner_indices(pts, split_angle, window=L / max(count, 1) * 0.5) if split_angle < 180 else []
+    bounds = [0] + corners + [len(pts) - 1]
+    pieces = [pts[a:b + 1] for a, b in zip(bounds, bounds[1:]) if b > a]
+    paths = [Path(fit_curve(pc, max(polyline_length(pc) * smooth, 1e-9) if smooth > 0 else polyline_length(pc) * 1e-4)) for pc in pieces]
+    lens = [p.length for p in paths]
+    total = sum(lens)
+    n_pieces = len(paths)
+    if count < n_pieces:
+        count = n_pieces                          # every corner needs to be a vertex
+    alloc = [max(1, int(round(count * l / total))) for l in lens]
+    diff = count - sum(alloc)
+    order = sorted(range(n_pieces), key=lambda i: -lens[i] / alloc[i])
+    i = 0
+    while diff != 0:
+        j = order[i % n_pieces]
+        if diff > 0: alloc[j] += 1; diff -= 1
+        elif alloc[j] > 1: alloc[j] -= 1; diff += 1
+        i += 1
+        if i > 100000: break
+    out = []
+    for pi, (path, n) in enumerate(zip(paths, alloc)):
+        for k in range(n + 1):
+            if pi > 0 and k == 0: continue
+            out.append(path.at(path.length * k / n)[0])
+    if closed: out = out[:-1]
+    return out
+
+
+def circularize(points, amount=1.0):
+    '''
+    Blend a closed loop towards a circle in its best-fit plane (same center, mean radius, the
+    points keep their angular order and even angles). amount 0: unchanged, 1: a circle.
+    '''
+    pts = [Vector(p) for p in points]
+    n = len(pts)
+    if n < 3 or amount <= 0: return pts
+    c = sum(pts, Vector((0, 0, 0))) / n
+    nrm = Vector((0, 0, 0))
+    for a, b in zip(pts, pts[1:] + pts[:1]):            # Newell's method
+        nrm += (a - c).cross(b - c)
+    if nrm.length < 1e-12: return pts
+    nrm.normalize()
+    u = (pts[0] - c); u -= nrm * u.dot(nrm)
+    if u.length < 1e-12: return pts
+    u.normalize()
+    v = nrm.cross(u)
+    r = sum(((p - c) - nrm * (p - c).dot(nrm)).length for p in pts) / n
+    a0 = math.atan2((pts[0] - c).dot(v), (pts[0] - c).dot(u))
+    out = []
+    for i, p in enumerate(pts):
+        a = a0 + 2 * math.pi * i / n
+        q = c + (u * math.cos(a) + v * math.sin(a)) * r
+        out.append(p.lerp(q, amount))
+    return out
+
+
+# ----------------------------------------------------------------------------- geometry helpers
+
+class _VertIndex:
+    '''KD-tree of the target's visible vertices in world space (built once per operation).'''
+    def __init__(self, bme, to_world):
+        from mathutils.kdtree import KDTree
+        self.verts = [v for v in bme.verts if not v.hide]
+        self.tree = KDTree(len(self.verts))
+        for i, v in enumerate(self.verts): self.tree.insert(to_world(v.co), i)
+        self.tree.balance()
+
+    def near(self, p, tol, exclude=()):
+        hits = sorted(self.tree.find_range(p, tol), key=lambda h: h[2]) if tol > 0 else []
+        for co, i, d in hits:
+            v = self.verts[i]
+            if v.is_valid and v not in exclude: return v
+        return None
+
+
+def _place(bme, pts, *, project, to_world, to_local, snap_tol, ends=(None, None), reuse_existing=True):
+    '''
+    Vertices for stroke points: projected new verts, the given end verts, or (no overlapping
+    vertices) an existing vertex already at that place. A vertex is never used twice.
+    '''
+    verts, used = [], set()
+    index = _VertIndex(bme, to_world) if reuse_existing and snap_tol > 0 else None
+    for i, p in enumerate(pts):
+        given = ends[0] if i == 0 else (ends[1] if i == len(pts) - 1 else None)
+        if given is not None:
+            v = given
+        else:
+            q = project(p)
+            q = Vector(q) if q is not None else Vector(p)
+            v = index.near(q, snap_tol, exclude=used) if index is not None else None
+            if v is None: v = mesh_ops.create_vert(bme, to_local(q))
+        if v in used: raise StrokeError('the stroke reuses a vertex twice')
+        used.add(v)
+        verts.append(v)
+    return verts
+
+
+def _face(bme, verts):
+    return mesh_ops.create_face(bme, verts, covering_face='error')
+
+
+def _orient(faces, normal, to_world):
+    for f in faces:
+        ws = [to_world(v.co) for v in f.verts]
+        c = sum(ws, Vector((0, 0, 0))) / len(ws)
+        fn = (ws[1] - ws[0]).cross(ws[2] - ws[0])
+        if fn.dot(Vector(normal(c))) < 0: f.normal_flip()
+        f.normal_update()
+
+
+def average_edge_length(edges, to_world):
+    edges = [mesh_ops.unwrap(e) for e in edges]
+    if not edges: return None
+    return sum((to_world(e.verts[0].co) - to_world(e.verts[1].co)).length for e in edges) / len(edges)
+
+
+# ----------------------------------------------------------------------------- edge strip / loop
+
+def edge_strip(bme, points, *, spans, project, normal, to_world, to_local, closed=False,
+               split_angle=60.0, smooth=0.0, circle=0.0, start_vert=None, end_vert=None, snap_tol=0.0):
+    '''
+    An edge strip (or a closed loop) with `spans` even spans along the stroke. Its ends can be
+    existing vertices (snapping); points over existing vertices reuse them (snap_tol, world).
+    Returns {'verts', 'edges'}.
+    '''
+    pts = distribute(points, spans, closed=closed, split_angle=split_angle, smooth=smooth)
+    if closed and circle > 0:
+        pts = circularize(pts, circle)
+    with mesh_ops.transaction(bme, 'Strokes edge strip'):
+        verts = _place(bme, pts, project=project, to_world=to_world, to_local=to_local, snap_tol=snap_tol,
+                       ends=(None, None) if closed else (start_vert, end_vert))
+        pairs = list(zip(verts, verts[1:] + (verts[:1] if closed else [])))
+        edges = [mesh_ops.create_edge(bme, a, b) for a, b in pairs]
+        return {'verts': verts, 'edges': edges}
+
+
+# ----------------------------------------------------------------------------- extrusions
+
+def _blend_ts(loops, spacing):
+    '''Parameters of the interpolated loops: even (spacing 0) or closer near both ends.'''
+    out = []
+    for j in range(loops + 1):
+        u = j / loops
+        s = u * u * (3 - 2 * u)                 # smoothstep: denser near the ends
+        out.append(u * (1 - spacing) + s * spacing)
+    return out
+
+
+def _smooth_rows(rows, smoothing, fixed_rows):
+    '''Laplacian smoothing of interior row points along each row (keeps the end columns).'''
+    if smoothing <= 0: return rows
+    for _ in range(int(math.ceil(smoothing * 4))):
+        new = []
+        for r, row in enumerate(rows):
+            if r in fixed_rows:
+                new.append(row); continue
+            nr = [row[0]]
+            for i in range(1, len(row) - 1):
+                nr.append(row[i].lerp((row[i - 1] + row[i + 1]) / 2, min(1.0, smoothing)))
+            nr.append(row[-1])
+            new.append(nr)
+        rows = new
+    return rows
+
+
+def extrude_equals(bme, rail, points, *, loops=1, project, normal, to_world, to_local,
+                   smoothing=0.0, spacing=0.0, split_angle=60.0, snap_tol=0.0, end_verts=(None, None)):
+    '''
+    Equals strip: the selected edge strip `rail` (ordered verts) is extruded to the stroke, which
+    is divided into as many spans as the rail (by the rail's relative edge lengths, so the
+    quads line up), with `loops` rows of quads in between. end_verts: existing verts the stroke
+    ends snapped to. Returns {'faces', 'rows'}.
+    '''
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    n = len(rail) - 1
+    if n < 1: raise StrokeError('Equals strip: select an edge strip to extrude')
+    rw = [Vector(to_world(v.co)) for v in rail]
+    pts = [Vector(p) for p in points]
+    # orient the stroke like the rail
+    if (pts[0] - rw[0]).length + (pts[-1] - rw[-1]).length > (pts[-1] - rw[0]).length + (pts[0] - rw[-1]).length:
+        pts.reverse()
+        end_verts = (end_verts[1], end_verts[0])
+    # stroke points at the rail's relative arc lengths
+    seg = [(b - a).length for a, b in zip(rw, rw[1:])]
+    tot = sum(seg)
+    fr = [0.0]
+    for s in seg: fr.append(fr[-1] + s / tot)
+    dense = distribute(pts, max(n * 8, 64), split_angle=split_angle)
+    path = Path(fit_curve(dense, polyline_length(dense) * 1e-4))
+    target = [path.at(path.length * f)[0] for f in fr]
+    ts = _blend_ts(loops, spacing)
+    rows = [[a.lerp(b, t) for a, b in zip(rw, target)] for t in ts]
+    rows = _smooth_rows(rows, smoothing, fixed_rows={0, loops})
+    with mesh_ops.transaction(bme, 'Strokes equals strip'):
+        vrows = [rail]
+        for j in range(1, loops + 1):
+            ends = end_verts if j == loops else (None, None)
+            # every new row reuses existing vertices at its points (a fill across a hole must not
+            # put vertices on top of the hole's own vertices)
+            vrows.append(_place(bme, rows[j], project=project, to_world=to_world, to_local=to_local,
+                                snap_tol=snap_tol, ends=ends))
+        faces = []
+        for j in range(loops):
+            for i in range(n):
+                faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
+        _orient(faces, normal, to_world)
+        return {'faces': faces, 'rows': vrows}
+
+
+def extrude_t(bme, rail, start_index, points, *, spans, project, normal, to_world, to_local,
+              extrapolation='FLAT', split_angle=60.0):
+    '''
+    T strip: the stroke starts at rail[start_index] and goes away from the selected edge strip
+    `rail`; the whole strip is extruded along it in `spans` rows.
+    FLAT: every row is the rail moved by the stroke's offset (edges extruded in a straight line).
+    ADAPT: every rail vertex moves along its own perpendicular by the stroke's distance, so the
+    rows fan out and keep the rail's curvature.
+    Returns {'faces', 'rows'}.
+    '''
+    if extrapolation not in EXTRAPOLATION: raise ValueError(f'unknown extrapolation {extrapolation!r}')
+    rail = [mesh_ops.unwrap(v) for v in rail]
+    if len(rail) < 2: raise StrokeError('T strip: select an edge strip')
+    rw = [Vector(to_world(v.co)) for v in rail]
+    anchor = rw[start_index]
+    pts = distribute([anchor] + [Vector(p) for p in points], spans, split_angle=split_angle)
+    offsets = [p - anchor for p in pts]
+    dists = [0.0]
+    for a, b in zip(pts, pts[1:]): dists.append(dists[-1] + (b - a).length)
+    out_dir = offsets[-1].normalized() if offsets[-1].length > 1e-12 else Vector((0, 0, 1))
+    perps = []
+    for i, p in enumerate(rw):
+        t = rw[min(i + 1, len(rw) - 1)] - rw[max(i - 1, 0)]
+        side = Vector(normal(p)).cross(t)
+        if side.length < 1e-12: side = out_dir.copy()
+        side.normalize()
+        if side.dot(out_dir) < 0: side = -side
+        perps.append(side)
+    if len(perps) >= 3:
+        # the end vertices only have one neighbour: continue the rail's curvature instead
+        q = perps[2].rotation_difference(perps[1])
+        perps[0] = (q @ perps[1]).normalized()
+        q = perps[-3].rotation_difference(perps[-2])
+        perps[-1] = (q @ perps[-2]).normalized()
+    rows = []
+    for k in range(1, len(pts)):
+        if extrapolation == 'FLAT':
+            rows.append([p + offsets[k] for p in rw])
+        else:
+            rows.append([p + perps[i] * dists[k] for i, p in enumerate(rw)])
+    with mesh_ops.transaction(bme, 'Strokes T strip'):
+        vrows = [rail] + [_place(bme, row, project=project, to_world=to_world, to_local=to_local, snap_tol=0.0) for row in rows]
+        faces = []
+        for j in range(len(vrows) - 1):
+            for i in range(len(rail) - 1):
+                faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
+        _orient(faces, normal, to_world)
+        return {'faces': faces, 'rows': vrows}
+
+
+def extrude_loop(bme, loop, points, *, loops=1, project, normal, to_world, to_local, smoothing=0.0,
+                 spacing=0.0, circle=0.0):
+    '''
+    Equals loop: the selected closed edge loop `loop` (ordered verts) is extruded to a closed
+    stroke drawn inside or outside it, with `loops` rows; points correspond by arc length from
+    the stroke point nearest to loop[0], in the same winding. Returns {'faces', 'rows'}.
+    '''
+    loop = [mesh_ops.unwrap(v) for v in loop]
+    n = len(loop)
+    if n < 3: raise StrokeError('loop extrusion: select a closed edge loop')
+    lw = [Vector(to_world(v.co)) for v in loop]
+    pts = [Vector(p) for p in points]
+    if (pts[0] - pts[-1]).length > 1e-9: pts.append(pts[0].copy())
+    c = sum(lw, Vector((0, 0, 0))) / n
+    nrm = Vector((0, 0, 0))
+    for a, b in zip(lw, lw[1:] + lw[:1]): nrm += (a - c).cross(b - c)
+    def winding(ps):
+        w = Vector((0, 0, 0))
+        cc = sum(ps, Vector((0, 0, 0))) / len(ps)
+        for a, b in zip(ps, ps[1:] + ps[:1]): w += (a - cc).cross(b - cc)
+        return w.dot(nrm)
+    if winding(pts[:-1]) < 0: pts.reverse()
+    ring = distribute(pts, n * 8, closed=True, split_angle=180)
+    start = min(range(len(ring)), key=lambda i: (ring[i] - lw[0]).length)
+    ring = ring[start:] + ring[:start] + [ring[start]]
+    path = Path(fit_curve(ring, polyline_length(ring) * 1e-4))
+    seg = [(b - a).length for a, b in zip(lw, lw[1:] + lw[:1])]
+    tot = sum(seg)
+    fr = [0.0]
+    for s in seg[:-1]: fr.append(fr[-1] + s / tot)
+    target = [path.at(path.length * f)[0] for f in fr]
+    if circle > 0: target = circularize(target, circle)
+    ts = _blend_ts(loops, spacing)
+    rows = [[a.lerp(b, t) for a, b in zip(lw, target)] for t in ts]
+    with mesh_ops.transaction(bme, 'Strokes loop extrusion'):
+        vrows = [loop] + [_place(bme, rows[j], project=project, to_world=to_world, to_local=to_local, snap_tol=0.0)
+                          for j in range(1, loops + 1)]
+        faces = []
+        for j in range(loops):
+            for i in range(n):
+                i1 = (i + 1) % n
+                faces.append(_face(bme, [vrows[j][i], vrows[j][i1], vrows[j + 1][i1], vrows[j + 1][i]]))
+        _orient(faces, normal, to_world)
+        return {'faces': faces, 'rows': vrows}
+
+
+def merge_sides(bme, verts, tol, to_world):
+    '''
+    Safe side merging (hole filling): every vertex in `verts` that lies within `tol` (world) of
+    another, unselected boundary vertex merges into it, unless both are in one face (merging
+    would collapse it) or the target was already merged into. Returns the number of merges.
+    '''
+    merged = 0
+    targets = set()
+    for v in list(verts):
+        if not v.is_valid: continue
+        p = to_world(v.co)
+        best = None
+        for o in bme.verts:
+            if o is v or o in verts or o in targets or o.hide: continue
+            if not any(len(e.link_faces) <= 1 for e in o.link_edges): continue
+            d = (to_world(o.co) - p).length
+            if d <= tol and (best is None or d < best[0]): best = (d, o)
+        if best is None: continue
+        o = best[1]
+        if set(v.link_faces) & set(o.link_faces): continue
+        if mesh_ops.edge_between(v, o): continue
+        co = o.co.copy()
+        mesh_ops.merge_verts(bme, [o, v], co=co)
+        targets.add(o)
+        merged += 1
+    return merged
+
+
+# ----------------------------------------------------------------------------- quality
+
+def row_quality(rows, to_world):
+    '''Even distribution check for rows of verts: spacing CV along each row and between rows.'''
+    def cv(xs):
+        m = sum(xs) / len(xs)
+        return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs)) / m if m else 0.0
+    along = []
+    for row in rows:
+        ws = [Vector(to_world(v.co)) for v in row]
+        d = [(b - a).length for a, b in zip(ws, ws[1:])]
+        if d: along.append(cv(d))
+    return {'along_cv_max': max(along) if along else 0.0}

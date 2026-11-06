@@ -71,6 +71,11 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/selection.py (selection semantics) depends on bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.selection']), [])
 
+    def test_stroke_ops_dependencies(self):
+        """rfmesh/stroke_ops.py (Strokes) builds on mesh_ops and strip_ops only."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.stroke_ops']),
+                         ['retopoflow.rfmesh.mesh_ops', 'retopoflow.rfmesh.strip_ops'])
+
     def test_strip_ops_dependencies(self):
         """rfmesh/strip_ops.py (PolyStrips) builds on mesh_ops only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.strip_ops']), ['retopoflow.rfmesh.mesh_ops'])

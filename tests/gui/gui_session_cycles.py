@@ -29,7 +29,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
 CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
-          'selection', 'viewport', 'polypen', 'polystrips', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
+          'selection', 'viewport', 'polypen', 'polystrips', 'strokes', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
           'addon_disable']
 GUARD_KINDS = {'guard_mode': 'mode changed', 'guard_workspace': 'workspace changed', 'guard_viewport': 'viewport closed'}
 # RF_GUI_ONLY=polypen,selection runs only those cycles (development); the full list is the acceptance run
@@ -247,6 +247,10 @@ def driver():
                     vp_state = {}
                     yield from check_viewport(rf, rec, vp_state)
                     rec['viewport_ok'] = vp_state.get('ok', False)
+                if kind == 'strokes':
+                    sk_state = {}
+                    yield from check_strokes(rf, rec, sk_state)
+                    rec['strokes_ok'] = sk_state.get('ok', False)
                 if kind == 'polystrips':
                     ps_state = {}
                     yield from check_polystrips(rf, rec, ps_state)
@@ -272,7 +276,7 @@ def driver():
                     rf.rftarget.dirty()
                 yield 0.2
                 if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection', 'viewport'}: rf.done()
-                elif kind in {'cancel', 'tool_lifecycle', 'polypen', 'polystrips'}: rf.done(cancel=True)
+                elif kind in {'cancel', 'tool_lifecycle', 'polypen', 'polystrips', 'strokes'}: rf.done(cancel=True)
                 elif kind == 'guard_mode':
                     # a source is put into Edit Mode behind RetopoFlow's back (e.g. from a script)
                     src = bpy.data.objects['gui_source']
@@ -360,7 +364,7 @@ def driver():
                      and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
                      and rec.get('selection_ok', True) and rec.get('viewport_ok', True)
                      and rec.get('lifecycle_ok', True) and rec.get('polypen_ok', True)
-                     and rec.get('polystrips_ok', True)
+                     and rec.get('polystrips_ok', True) and rec.get('strokes_ok', True)
                      and rec['after_exit'] == {'timers': 0, 'draw registry': 0})
     for i, kind in enumerate(CYCLES):
         try:
@@ -1195,6 +1199,190 @@ def check_polystrips(rf, rec, out):
         chk('visible target boundary edge over the source', False)
     while len(rf._undostack._undo) > depth: rf.undo_pop()
 
+    chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
+    for k, v in saved.items(): opts[k] = v
+    opts.clean(force=True)
+    out['ok'] = bool(ok)
+
+
+def check_strokes(rf, rec, out):
+    """
+    Strokes' real stroke handler with synthetic strokes on the source: edge strip (brush and
+    world length spacing), span count after creation, Equals strip and loop count, T strip,
+    closed circle, and the same world spacing after zooming out and rotating the view.
+    """
+    import math
+    from mathutils import Vector, Quaternion
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoflow.config.options'].options
+    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    ok = True
+    def chk(label, cond, detail=''):
+        nonlocal ok
+        ok &= bool(cond)
+        rec['steps'].append(f'{"ok  " if cond else "FAIL"} {label}{": " + str(detail) if detail else ""}')
+    tool = next(t for t in rf.rftools if t.name == 'Strokes')
+    rf.select_rftool(tool)
+    yield 0.05
+    keys = ('strokes span insert mode', 'strokes span length', 'strokes circle', 'strokes extrapolation', 'strokes snap stroke')
+    saved = {k: opts[k] for k in keys}
+    opts['strokes snap stroke'] = False
+    depth = len(rf._undostack._undo)
+    n_start = counts(rf.rftarget)
+    rgn = rf.actions.region
+    r3d = rf.actions.r3d
+    view0 = (r3d.view_distance, r3d.view_rotation.copy(), r3d.view_location.copy())
+    to_world, to_local, project, normal = tool._sk_space()
+    def refresh():
+        rf._draw_count += 1
+        rf.get_accel_visible(force=True)
+    def free(xy, margin=30):
+        if rf.raycast_sources_Point2D(maths.Point2D(xy))[0] is None: return False
+        v, _ = rf.accel_nearest2D_vert(point=maths.Point2D(xy), max_dist=margin)
+        e, _ = rf.accel_nearest2D_edge(point=maths.Point2D(xy), max_dist=margin)
+        return v is None and e is None
+    def find_run():
+        refresh()
+        step = 30
+        xs, ys = list(range(40, rgn.width - 40, step)), list(range(40, rgn.height - 40, step))
+        grid = {(x, y): free((x, y)) for x in xs for y in ys}
+        best, run = 0, None
+        for y in ys:
+            k = 0
+            for x in xs:
+                k = k + 1 if grid[(x, y)] and grid.get((x, y + step)) and grid.get((x, y + 2 * step)) else 0
+                if k > best: best, run = k, ((x - (k - 1) * step, y), (x, y))
+        return best, run
+    def seg(a, b, n=40):
+        return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+    def stroke(points2d, pre=None):
+        refresh()
+        w = tool.rfwidgets['brush']
+        w.stroke2D = [maths.Point2D(q) for q in points2d]
+        tool.connection_pre = (pre,) if pre is not None else None
+        tool.connection_post = None
+        tool.strip_crosses = None; tool.strip_loops = None
+        before_v, before_f = set(rf.rftarget.bme.verts), set(rf.rftarget.bme.faces)
+        tool.stroke()
+        rf.dirty()
+        return ([v for v in rf.rftarget.bme.verts if v not in before_v],
+                [f for f in rf.rftarget.bme.faces if f not in before_f])
+    def sel_chain():
+        es = [e for e in rf.rftarget.bme.edges if e.select]
+        vs = {v for e in es for v in e.verts}
+        ends = [v for v in vs if sum(1 for e in v.link_edges if e in es) == 1]
+        if len(ends) != 2: return None
+        order, cur = [ends[0]], ends[0]
+        while len(order) < len(vs):
+            nxt = next((e.other_vert(cur) for e in cur.link_edges if e in es and e.other_vert(cur) not in order), None)
+            if nxt is None: break
+            order.append(nxt); cur = nxt
+        return order
+    def spacing(chain):
+        ws = [to_world(v.co) for v in chain]
+        d = [(b - a).length for a, b in zip(ws, ws[1:])]
+        m = sum(d) / len(d)
+        return m, (sum((x - m) ** 2 for x in d) / len(d)) ** 0.5 / m
+    def valid():
+        bm = rf.rftarget.bme
+        return O.validate(bm) == [] and all(len(e.link_faces) <= 2 for e in bm.edges)
+
+    best, run = find_run()
+    rec['steps'].append(f'     free run: {best} cells {run}')
+    if run is None or best < 6:
+        chk('free area on the source for strokes', False, best); out['ok'] = False; return
+    (x0, y0), (x1, y1) = run
+    A, B = (x0, y0), (min(x1, x0 + 240), y0)
+    tool.rfwidgets['brush'].radius = 12
+
+    # edge strip, brush size
+    opts['strokes span insert mode'] = 'Brush Size'
+    rf.deselect_all()
+    nv, _ = stroke(seg(A, B))
+    chain = sel_chain()
+    m, cv = spacing(chain) if chain else (0, 1)
+    on_surface = chain and all((Vector(project(to_world(v.co))) - to_world(v.co)).length < 1e-4 for v in chain)
+    chk('edge strip (brush size): even spacing on the surface', chain and cv < 0.05 and on_surface and valid(),
+        (len(chain or []), round(m, 4), round(cv, 4)))
+    # span count after creation
+    n0 = len(chain or [])
+    tool.cross_count = n0 + 1                       # n0 - 1 spans -> n0 + 1 spans
+    chain2 = sel_chain()
+    chk('span count +2 after creation', chain2 and len(chain2) == n0 + 2 and spacing(chain2)[1] < 0.05 and valid(),
+        (n0, len(chain2 or [])))
+
+    # Equals strip from that strip, then one more loop
+    if chain2:
+        dy = 60
+        nv, nf = stroke(seg((A[0], A[1] + dy), (B[0], B[1] + dy)))
+        n_loops = tool.strip_loops or 0
+        chk('Equals strip from the selected edges', nf and len(nf) == (len(chain2) - 1) * n_loops and valid(),
+            (len(nf), len(chain2) - 1, n_loops))
+        tool.loop_count = n_loops + 1
+        nf2 = len(rf.rftarget.bme.faces) - n_start[2]
+        chk('loop count +1 after creation', nf2 == (len(chain2) - 1) * (n_loops + 1) and valid(), (nf2,))
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # T strip: from the middle vertex of a strip, perpendicular to it
+    rf.deselect_all()
+    opts['strokes span insert mode'] = 'Brush Size'
+    stroke(seg(A, B))
+    chain = sel_chain()
+    if chain:
+        mid = chain[len(chain) // 2]
+        p = rf.Point_to_Point2D(maths.Point(to_world(mid.co)))
+        t_end = (p.x, p.y + 60)
+        nv, nf = stroke(seg((p.x, p.y), t_end, 20), pre=rf.rftarget._wrap_bmvert(mid))
+        chk('T strip extrudes the whole strip', nf and len(nf) == (len(chain) - 1) * (tool.strip_crosses or 0) and valid(),
+            (len(nf), len(chain) - 1, tool.strip_crosses))
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # closed circle
+    rf.deselect_all()
+    opts['strokes circle'] = True
+    cx, cy, R = (A[0] + B[0]) / 2, A[1] + 30, 28
+    ring = [(cx + R * math.cos(2 * math.pi * i / 60), cy + R * math.sin(2 * math.pi * i / 60)) for i in range(61)]
+    nv, _ = stroke(ring)
+    es = [e for e in rf.rftarget.bme.edges if e.select]
+    vs = list({v for e in es for v in e.verts})
+    closed = vs and all(sum(1 for e in v.link_edges if e in es) == 2 for v in vs)
+    if vs:
+        ws = [to_world(v.co) for v in vs]
+        c = sum(ws, Vector((0, 0, 0))) / len(ws)
+        rs = [(w - c).length for w in ws]
+    chk('closed stroke -> circle', closed and len(vs) >= 3 and (max(rs) - min(rs)) < 0.1 * (sum(rs) / len(rs)) and valid(),
+        (len(vs), vs and round(max(rs) - min(rs), 4)))
+    opts['strokes circle'] = False
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
+
+    # world spacing does not depend on drawing distance or view orientation (Length mode)
+    opts['strokes span insert mode'] = 'Length'
+    opts['strokes span length'] = 0.05
+    want = 0.05 * rf.unit_scaling_factor
+    results = []
+    for label, change in (('as is', None), ('closer', 0.7), ('farther', 1.3), ('rotated view', 'rotate')):
+        if isinstance(change, float): r3d.view_distance = view0[0] * change
+        if change == 'rotate':
+            r3d.view_distance = view0[0]
+            r3d.view_rotation = view0[1] @ Quaternion((1, 0, 0), 0.35)
+        rf.actions.area.tag_redraw(); yield 0.2
+        best, run = find_run()
+        if not run or best < 3:
+            results.append((label, None)); continue
+        (a0, b0), (a1, b1) = run
+        rf.deselect_all()
+        stroke(seg((a0, b0), (min(a1, a0 + 200), b0)))
+        chain = sel_chain()
+        results.append((label, spacing(chain) if chain else None))
+        while len(rf._undostack._undo) > depth: rf.undo_pop()
+    r3d.view_distance, r3d.view_rotation, r3d.view_location = view0
+    rf.actions.area.tag_redraw(); yield 0.2
+    good = [r for r in results if r[1] is not None]
+    chk('same world spacing at other drawing distances and view orientations',
+        len(good) == len(results) and all(abs(m - want) < 0.15 * want and cv < 0.1 for _, (m, cv) in good),
+        [(l, r and (round(r[0] / rf.unit_scaling_factor, 4), round(r[1], 3))) for l, r in results])
+
+    while len(rf._undostack._undo) > depth: rf.undo_pop()
     chk('everything undone', counts(rf.rftarget) == n_start, counts(rf.rftarget))
     for k, v in saved.items(): opts[k] = v
     opts.clean(force=True)
