@@ -109,7 +109,35 @@ def main():
                               'log': str(blog.relative_to(REPO))}
             print(f'\n*** Blender suite produced no results (exit {proc.returncode}); see {blog}')
 
-    out['summary'] = {cat: summarize([t for t in out['tests'] if t['category'] == cat]) for cat in ('U', 'B')}
+    # ---- G: GUI acceptance (windowed Blender; opt-in because a window opens) --------------
+    if '--gui' in argv and blender:
+        gjson = OUT_DIR / 'gui_results.json'
+        if gjson.exists():
+            gjson.unlink()
+        glog = OUT_DIR / 'gui_run.log'
+        with open(glog, 'w', encoding='utf-8', errors='replace') as log:
+            subprocess.run([blender, '--factory-startup', '--python',
+                            str(REPO / 'tests' / 'gui' / 'gui_session_cycles.py'), '--', '--out', str(gjson)],
+                           stdout=log, stderr=subprocess.STDOUT, timeout=900)
+        if gjson.exists():
+            g = json.loads(gjson.read_text(encoding='utf-8'))
+            out['gui'] = {'status': 'ran', 'log': str(glog.relative_to(REPO))}
+            for c in g['cycles']:
+                out['tests'].append({
+                    'id': f'tests.gui.session_cycle_{c["cycle"]}_{c["kind"]}', 'category': 'G',
+                    'status': 'pass' if c['ok'] else 'fail', 'duration_s': None, 'known_issue': None,
+                    'description': 'enter RF, change settings, switch tools, cancel an operation, exit; state restored',
+                    'message': '; '.join(c['state_diff'] + c['steps'][-1:])[:2000],
+                })
+            if g.get('errors'):
+                out['tests'].append({'id': 'tests.gui.script', 'category': 'G', 'status': 'error', 'duration_s': None,
+                                     'known_issue': None, 'description': '', 'message': g['errors'][0][:2000]})
+        else:
+            out['gui'] = {'status': 'crashed', 'log': str(glog.relative_to(REPO))}
+    else:
+        out['gui'] = {'status': 'not run', 'reason': 'pass --gui to run (opens a Blender window)'}
+
+    out['summary'] = {cat: summarize([t for t in out['tests'] if t['category'] == cat]) for cat in ('U', 'B', 'G')}
     stamp = time.strftime('%Y%m%d-%H%M%S')
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     text = json.dumps(out, indent=2, default=str)

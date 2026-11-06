@@ -35,6 +35,9 @@ from ..common.utils import iter_head
 class CookieCutter_Blender(BlenderSettings):
     def _cc_blenderui_init(self):
         self.storerestore_init()
+        # bind viewport/workspace/object state to where the session starts, then capture
+        # every setting before anything is changed
+        self.bind_session(self.context)
         for _,fn in find_fns(self, '_blender_change_callback'):
             self.register_blender_change_callback(self_wrapper(self, fn))
         self._storerestore.store_all()
@@ -49,10 +52,15 @@ class CookieCutter_Blender(BlenderSettings):
         self._storerestore.init_storage(storage)
 
     def _cc_blenderui_end(self, ignore=None):
-        self._storerestore.restore_all(ignore=ignore)
-
-        self.header_text_restore()
-        self.statusbar_text_restore()
-        self.cursor_restore()
+        # never raises: every step is independent so one failure cannot leave the rest unrestored
+        report = self._storerestore.restore_all(ignore=ignore)
+        for label, fn in (('header text', self.header_text_restore),
+                          ('status bar text', self.statusbar_text_restore),
+                          ('cursor', self.cursor_restore)):
+            try:
+                fn()
+            except Exception as e:
+                report['failed'][label] = f'{type(e).__name__}: {e}'
+        return report
 
 

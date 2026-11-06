@@ -174,7 +174,6 @@ class TestToolSwitchingPure(unittest.TestCase):
     compiled in isolation; their bodies are unchanged.
     """
 
-    @known_issue('RF3-011')
     def test_quick_restore_clears_return_tool(self):
         tree = parse(ADDON_DIR / 'retopoflow' / 'rf' / 'rf_tools.py')
         cls = find_class(tree, 'RetopoFlow_Tools')

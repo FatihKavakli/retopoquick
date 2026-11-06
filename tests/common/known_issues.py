@@ -44,6 +44,8 @@ FIXED = {
     'RF3-009': 'M03 (fallback panel import path)',
     'RF3-012': 'M03 (RetopoFlow_Sources name)',
     'RF3-018': 'M03 (gpu info queried only outside background mode; UI_Document tolerates no Drawing)',
+    'RF3-011': 'M04 (select_rftool clears _rftool_return; quick restore updates status)',
+    'RF3-004': 'M04 (end() runs on emergency bail, failed start and Blender-initiated cancel; verified by GUI test)',
 }
 
 

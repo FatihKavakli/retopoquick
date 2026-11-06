@@ -139,36 +139,278 @@ class StoreRestore:
                 self.store(k, only_new=only_new)
 
     def discard(self, k):
-        # print(f'-- discard({k=})')
-        self._storage.discard(k)
-        self.call_storage_change_callback()
+        # storage is a dict (dict has no .discard/.remove; both used to raise AttributeError)
+        if self._storage.pop(k, None) is not None:
+            self.call_storage_change_callback()
     def remove(self, k):
-        # print(f'-- remove({k=})')
-        self._storage.remove(k)
+        del self._storage[k]
         self.call_storage_change_callback()
 
     def restore(self, k, *, discard=False):
-        if k not in self._storage: return
+        '''
+        Restore one stored value. Returns 'restored', 'unchanged' (current value already
+        equals the stored one, so nothing is written) or 'missing' (nothing stored / no
+        binding). Exceptions propagate; restore_all() isolates them per key.
+        '''
+        if k not in self._storage: return 'missing'
         if k not in self._bindings:
             print(f'Addon Common: Could not find setter for {k}')
-        else:
-            # print(f'Addon Common: Restoring {k} = {self._storage[k]}')
-            _, fn_set = self._bindings[k]
+            return 'missing'
+        fn_get, fn_set = self._bindings[k]
+        stored = self._storage[k]
+        try:
+            unchanged = _same_state(fn_get(), stored)
+        except Exception:
+            unchanged = False       # cannot read current value; try to write anyway
+        if not unchanged:
             try:
                 self._restoring = True
-                fn_set(self._storage[k])
+                fn_set(stored)
             finally:
                 self._restoring = False
         if discard: self.discard(k)
+        return 'unchanged' if unchanged else 'restored'
+
     def restore_all(self, *, ignore=None, discard=False):
+        '''
+        Restore every stored key in binding order. A failing key (deleted object, closed
+        area, removed workspace, ...) is reported and skipped; the others are still restored.
+        Returns {'restored': [...], 'unchanged': [...], 'failed': {key: message}}.
+        '''
         ignore = ignore or set()
+        report = {'restored': [], 'unchanged': [], 'failed': {}}
         with self.delay_storage_change_callback():
             for k in self._bind_order:
                 if k not in self._storage or k in ignore: continue
-                self.restore(k, discard=discard)
+                try:
+                    status = self.restore(k, discard=discard)
+                except Exception as e:
+                    report['failed'][k] = f'{type(e).__name__}: {e}'
+                    continue
+                if status in report: report[status].append(k)
+        if report['failed']:
+            print(f'Addon Common: could not restore {sorted(report["failed"])}: {report["failed"]}')
+        self.last_restore_report = report
+        return report
+
+
+def _same_state(a, b):
+    '''Compare stored and current setting values (stored values may have gone through JSON).'''
+    if isinstance(a, (set, frozenset)): a = sorted(a)
+    if isinstance(b, (set, frozenset)): b = sorted(b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_state(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)):
+        try:
+            a, b = list(a), list(b)
+        except TypeError:
+            return False
+        return len(a) == len(b) and all(_same_state(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        try:
+            return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(a)), abs(float(b)))
+        except (TypeError, ValueError):
+            return False
+    try:
+        if len(a) == len(b) and not isinstance(a, str):          # mathutils Color/Vector etc.
+            return all(_same_state(x, y) for x, y in zip(a, b))
+    except TypeError:
+        pass
+    return a == b
 
 
 class BlenderSettings:
+
+    #########################################
+    # Session target: the 3D View (and its window/workspace) the session started in.
+    # Viewport settings are read and written there, not in whatever area happens to be
+    # current. If that area is closed during the session, restoring its settings is
+    # skipped and reported instead of being written into a different 3D View.
+
+    _bound_area_ptr = None
+    _bound_window_ptr = None
+    _bound_workspace_name = None
+    _bound_object_name = None
+
+    @staticmethod
+    def bind_session(context=None):
+        context = context or bpy.context
+        area = get_view3d_area(context)
+        BlenderSettings._bound_area_ptr = area.as_pointer() if area else None
+        BlenderSettings._bound_window_ptr = context.window.as_pointer() if context.window else None
+        BlenderSettings._bound_workspace_name = context.window.workspace.name if context.window else None
+        obj = context.view_layer.objects.active
+        BlenderSettings._bound_object_name = obj.name if obj else None
+
+    @staticmethod
+    def unbind_session():
+        BlenderSettings._bound_area_ptr = None
+        BlenderSettings._bound_window_ptr = None
+        BlenderSettings._bound_workspace_name = None
+        BlenderSettings._bound_object_name = None
+
+    @staticmethod
+    def _bound_window_area():
+        ptr = BlenderSettings._bound_area_ptr
+        for win in bpy.context.window_manager.windows:
+            for area in win.screen.areas:
+                if area.as_pointer() == ptr:
+                    return win, area
+        return None, None
+
+    @staticmethod
+    def _area():
+        if BlenderSettings._bound_area_ptr is None:
+            return get_view3d_area()
+        _, area = BlenderSettings._bound_window_area()
+        if area is None:
+            raise LookupError('the 3D View the session started in is no longer open')
+        return area
+
+    @staticmethod
+    def _space():
+        if BlenderSettings._bound_area_ptr is None:
+            return get_view3d_space()
+        return next(s for s in BlenderSettings._area().spaces if s.type == 'VIEW_3D')
+
+    @staticmethod
+    def _tool_settings():
+        return bpy.context.scene.tool_settings
+
+    @staticmethod
+    def _attrs_get(owner, names):
+        out = {}
+        for n in names:
+            if not hasattr(owner, n): continue          # property not in this Blender version
+            v = getattr(owner, n)
+            if isinstance(v, (set, frozenset)): v = sorted(v)
+            out[n] = v
+        return out
+
+    @staticmethod
+    def _attrs_set(owner, values):
+        for n, v in values.items():
+            if not hasattr(owner, n): continue
+            cur = getattr(owner, n)
+            if isinstance(cur, (set, frozenset)): v = set(v)
+            if _same_state(cur, v): continue             # write only what differs
+            setattr(owner, n, v)
+
+    #########################################
+    # Edit Mode tool settings (scene)
+
+    SNAP_ATTRS = (
+        'use_snap', 'snap_elements_base', 'snap_elements_individual', 'snap_target',
+        'use_snap_self', 'use_snap_edit', 'use_snap_nonedit', 'use_snap_selectable',
+        'use_snap_align_rotation', 'use_snap_backface_culling', 'snap_face_nearest_steps',
+        'use_snap_to_same_target', 'use_snap_peel_object', 'use_snap_translate',
+        'use_snap_rotate', 'use_snap_scale',
+    )
+    AUTOMERGE_ATTRS = ('use_mesh_automerge', 'use_mesh_automerge_and_split', 'double_threshold')
+
+    @staticmethod
+    def mesh_select_mode_get(): return list(BlenderSettings._tool_settings().mesh_select_mode)
+    @staticmethod
+    def mesh_select_mode_set(v):
+        v = [bool(x) for x in v]
+        if any(v) and list(BlenderSettings._tool_settings().mesh_select_mode) != v:
+            BlenderSettings._tool_settings().mesh_select_mode = v
+
+    @staticmethod
+    def snapping_get(): return BlenderSettings._attrs_get(BlenderSettings._tool_settings(), BlenderSettings.SNAP_ATTRS)
+    @staticmethod
+    def snapping_set(v): BlenderSettings._attrs_set(BlenderSettings._tool_settings(), v)
+
+    @staticmethod
+    def automerge_get(): return BlenderSettings._attrs_get(BlenderSettings._tool_settings(), BlenderSettings.AUTOMERGE_ATTRS)
+    @staticmethod
+    def automerge_set(v): BlenderSettings._attrs_set(BlenderSettings._tool_settings(), v)
+
+    #########################################
+    # Viewport overlays relevant to retopology (bound 3D View)
+
+    RETOPO_OVERLAY_ATTRS = ('show_retopology', 'retopology_offset')
+    FADE_INACTIVE_ATTRS = ('show_fade_inactive', 'fade_inactive_alpha')
+    MESH_OVERLAY_ATTRS = (
+        'show_face_orientation', 'show_edge_crease', 'show_edge_seams', 'show_edge_sharp',
+        'show_edge_bevel_weight', 'show_wireframes', 'wireframe_threshold', 'show_extra_edge_length',
+        'show_extra_edge_angle', 'show_extra_face_area', 'show_extra_face_angle', 'show_statvis',
+    )
+
+    @staticmethod
+    def retopology_overlay_get(): return BlenderSettings._attrs_get(BlenderSettings._space().overlay, BlenderSettings.RETOPO_OVERLAY_ATTRS)
+    @staticmethod
+    def retopology_overlay_set(v): BlenderSettings._attrs_set(BlenderSettings._space().overlay, v)
+
+    @staticmethod
+    def fade_inactive_get(): return BlenderSettings._attrs_get(BlenderSettings._space().overlay, BlenderSettings.FADE_INACTIVE_ATTRS)
+    @staticmethod
+    def fade_inactive_set(v): BlenderSettings._attrs_set(BlenderSettings._space().overlay, v)
+
+    @staticmethod
+    def mesh_overlays_get(): return BlenderSettings._attrs_get(BlenderSettings._space().overlay, BlenderSettings.MESH_OVERLAY_ATTRS)
+    @staticmethod
+    def mesh_overlays_set(v): BlenderSettings._attrs_set(BlenderSettings._space().overlay, v)
+
+    #########################################
+    # Display state of the object being edited (bound by name at session start)
+
+    OBJECT_DISPLAY_ATTRS = ('show_wire', 'show_all_edges', 'show_in_front', 'hide_viewport', 'hide_render')
+
+    @staticmethod
+    def _bound_object():
+        name = BlenderSettings._bound_object_name
+        if name is None:
+            return None
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            raise LookupError(f'object "{name}" no longer exists')
+        return obj
+
+    @staticmethod
+    def edit_object_display_get():
+        obj = BlenderSettings._bound_object()
+        if obj is None: return {}
+        return {'name': obj.name, **BlenderSettings._attrs_get(obj, BlenderSettings.OBJECT_DISPLAY_ATTRS)}
+    @staticmethod
+    def edit_object_display_set(v):
+        if not v: return
+        obj = bpy.data.objects.get(v.get('name'))
+        if obj is None:
+            raise LookupError(f'object "{v.get("name")}" no longer exists')
+        BlenderSettings._attrs_set(obj, {k: x for k, x in v.items() if k != 'name'})
+
+    #########################################
+    # Active Edit Mode tool of the session's workspace
+
+    @staticmethod
+    def _bound_workspace():
+        name = BlenderSettings._bound_workspace_name
+        if name is None:
+            return bpy.context.workspace
+        ws = bpy.data.workspaces.get(name)
+        if ws is None:
+            raise LookupError(f'workspace "{name}" no longer exists')
+        return ws
+
+    EDIT_MODE_KEYS = {'edit tool'}      # keys that can only be restored while in Edit Mode
+
+    @staticmethod
+    def edit_tool_get():
+        tool = BlenderSettings._bound_workspace().tools.from_space_view3d_mode('EDIT_MESH', create=False)
+        return tool.idname if tool else None
+    @staticmethod
+    def edit_tool_set(idname):
+        if not idname or BlenderSettings.edit_tool_get() == idname: return
+        if bpy.context.mode != 'EDIT_MESH':
+            raise RuntimeError('the Edit Mode tool can only be restored in Edit Mode')
+        win, area = BlenderSettings._bound_window_area()
+        if area is None:
+            raise LookupError('the 3D View the session started in is no longer open')
+        if win.workspace != BlenderSettings._bound_workspace():
+            raise LookupError('the window now shows a different workspace')
+        with bpy.context.temp_override(window=win, area=area):
+            bpy.ops.wm.tool_set_by_id(name=idname, space_type='VIEW_3D')
 
     #########################################
     # Workspace and Scene
@@ -193,40 +435,61 @@ class BlenderSettings:
     # Objects
     # NOTE: select, active, and visible properties are stored in scene!
 
+    # Selection and visibility are stored per object as {name: bool} for the objects that
+    # exist when the session starts. Restoring touches only those objects (if they still
+    # exist), so objects created during the session are left alone and deleted objects are
+    # skipped. Selection is limited to the view layer: select_set() raises for objects that
+    # are not in it (other scenes, excluded collections), which used to abort the restore.
+    # A list of names (session data saved by older versions) is still accepted.
+
     @staticmethod
     def objects_selected_get():
-        return [ o.name for o in bpy.data.objects if o.select_get() ]
+        return { o.name: o.select_get() for o in bpy.context.view_layer.objects }
     @staticmethod
-    def objects_selected_restore(names):
-        BlenderSettings.objects_selected_set(names, only=True)
+    def objects_selected_restore(state):
+        BlenderSettings.objects_selected_set(state, only=True)
     @staticmethod
-    def objects_selected_set(names, *, only=False):
-        names = set(names)
-        for o in bpy.data.objects:
+    def objects_selected_set(state, *, only=False):
+        layer_objects = bpy.context.view_layer.objects
+        if isinstance(state, dict):
+            for name, sel in state.items():
+                o = layer_objects.get(name)
+                if o is not None and o.select_get() != bool(sel): o.select_set(bool(sel))
+            return
+        names = set(state)
+        for o in layer_objects:
             if only: o.select_set(o.name in names)
             elif o.name in names: o.select_set(True)
 
     @staticmethod
     def objects_visible_get():
-        return [ o.name for o in bpy.data.objects if not o.hide_viewport ] #hide_get() ]
+        return { o.name: not o.hide_viewport for o in bpy.data.objects }
     @staticmethod
-    def objects_visible_restore(names):
-        BlenderSettings.objects_visible_set(names, only=True)
+    def objects_visible_restore(state):
+        BlenderSettings.objects_visible_set(state, only=True)
     @staticmethod
-    def objects_visible_set(names, *, only=False):
-        names = set(names)
+    def objects_visible_set(state, *, only=False):
+        if isinstance(state, dict):
+            for name, vis in state.items():
+                o = bpy.data.objects.get(name)
+                if o is not None and o.hide_viewport != (not vis): o.hide_viewport = not vis
+            return
+        names = set(state)
         for o in bpy.data.objects:
-            if only: o.hide_viewport = (o.name not in names) #hide_set(o.name not in names)
-            elif o.name in names: o.hide_viewport = False # hide_set(False)
+            if only: o.hide_viewport = (o.name not in names)
+            elif o.name in names: o.hide_viewport = False
 
     @staticmethod
     def object_active_get():
         return bpy.context.view_layer.objects.active.name if bpy.context.view_layer.objects.active else None
     @staticmethod
     def object_active_set(name):
+        # restores the active object only; selection is restored by 'objects selected'
+        # (selecting here made an unselected active object come back selected)
         if not name: return
-        obj = bpy.data.objects[name]
-        obj.select_set(True)
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            raise LookupError(f'object "{name}" no longer exists')
         bpy.context.view_layer.objects.active = obj
 
 
@@ -234,7 +497,7 @@ class BlenderSettings:
     # Header, Status Bar, Cursor
 
     @staticmethod
-    def header_text_set(s=None): get_view3d_area().header_text_set(text=s)
+    def header_text_set(s=None): BlenderSettings._area().header_text_set(text=s)
     @staticmethod
     def header_text_restore(): BlenderSettings.header_text_set()
 
@@ -258,7 +521,7 @@ class BlenderSettings:
     @staticmethod
     def _get_region(*, label=None, type=None):
         if label: type = region_label_to_data[label].type
-        area = get_view3d_area()
+        area = BlenderSettings._area()
         return next((r for r in area.regions if r.type == type), None)
     @staticmethod
     def _get_regions():
@@ -292,56 +555,56 @@ class BlenderSettings:
     # Viewport Shading and Settings
 
     @staticmethod
-    def shading_type_get(): return get_view3d_space().shading.type
+    def shading_type_get(): return BlenderSettings._space().shading.type
     @staticmethod
-    def shading_type_set(v): get_view3d_space().shading.type = v
+    def shading_type_set(v): BlenderSettings._space().shading.type = v
 
     @staticmethod
-    def shading_light_get(): return get_view3d_space().shading.light
+    def shading_light_get(): return BlenderSettings._space().shading.light
     @staticmethod
-    def shading_light_set(v): get_view3d_space().shading.light = v
+    def shading_light_set(v): BlenderSettings._space().shading.light = v
 
     @staticmethod
-    def shading_matcap_get(): return get_view3d_space().shading.studio_light
+    def shading_matcap_get(): return BlenderSettings._space().shading.studio_light
     @staticmethod
     @ignore_exceptions(TypeError)  # ignore type error (enum value doesn't exist in this context)
-    def shading_matcap_set(v): get_view3d_space().shading.studio_light = v
+    def shading_matcap_set(v): BlenderSettings._space().shading.studio_light = v
 
     @staticmethod
-    def shading_colortype_get(): return get_view3d_space().shading.color_type
+    def shading_colortype_get(): return BlenderSettings._space().shading.color_type
     @staticmethod
     @ignore_exceptions(TypeError)  # ignore type error (enum value doesn't exist in this context)
-    def shading_colortype_set(v): get_view3d_space().shading.color_type = v
+    def shading_colortype_set(v): BlenderSettings._space().shading.color_type = v
 
     @staticmethod
-    def shading_color_get(): return get_view3d_space().shading.single_color
+    def shading_color_get(): return BlenderSettings._space().shading.single_color
     @staticmethod
-    def shading_color_set(v): get_view3d_space().shading.single_color = v
+    def shading_color_set(v): BlenderSettings._space().shading.single_color = v
 
     @staticmethod
-    def shading_backface_get(): return get_view3d_space().shading.show_backface_culling
+    def shading_backface_get(): return BlenderSettings._space().shading.show_backface_culling
     @staticmethod
-    def shading_backface_set(v): get_view3d_space().shading.show_backface_culling = v
+    def shading_backface_set(v): BlenderSettings._space().shading.show_backface_culling = v
 
     @staticmethod
-    def shading_shadows_get(): return get_view3d_space().shading.show_shadows
+    def shading_shadows_get(): return BlenderSettings._space().shading.show_shadows
     @staticmethod
-    def shading_shadows_set(v): get_view3d_space().shading.show_shadows = v
+    def shading_shadows_set(v): BlenderSettings._space().shading.show_shadows = v
 
     @staticmethod
-    def shading_xray_get(): return get_view3d_space().shading.show_xray
+    def shading_xray_get(): return BlenderSettings._space().shading.show_xray
     @staticmethod
-    def shading_xray_set(v): get_view3d_space().shading.show_xray = v
+    def shading_xray_set(v): BlenderSettings._space().shading.show_xray = v
 
     @staticmethod
-    def shading_cavity_get(): return get_view3d_space().shading.show_cavity
+    def shading_cavity_get(): return BlenderSettings._space().shading.show_cavity
     @staticmethod
-    def shading_cavity_set(v): get_view3d_space().shading.show_cavity = v
+    def shading_cavity_set(v): BlenderSettings._space().shading.show_cavity = v
 
     @staticmethod
-    def shading_outline_get(): return get_view3d_space().shading.show_object_outline
+    def shading_outline_get(): return BlenderSettings._space().shading.show_object_outline
     @staticmethod
-    def shading_outline_set(v): get_view3d_space().shading.show_object_outline = v
+    def shading_outline_set(v): BlenderSettings._space().shading.show_object_outline = v
 
     @staticmethod
     def shading_restore():
@@ -349,10 +612,12 @@ class BlenderSettings:
             BlenderSettings._storerestore.restore(f'shading {k}')
 
     @staticmethod
-    def quadview_get(): return bool(get_view3d_space().region_quadviews)
+    def quadview_get(): return bool(BlenderSettings._space().region_quadviews)
     @staticmethod
     def quadview_toggle():
-        bpy.ops.screen.region_quadview({'area': get_view3d_area(), 'region': BlenderSettings._get_region(label='window')})
+        # context dicts as the first operator argument were removed in Blender 4.0
+        with bpy.context.temp_override(area=BlenderSettings._area(), region=BlenderSettings._get_region(label='window')):
+            bpy.ops.screen.region_quadview()
     @staticmethod
     def quadview_set(v):
         if BlenderSettings.quadview_get() != v: BlenderSettings.quadview_toggle()
@@ -367,15 +632,18 @@ class BlenderSettings:
     def viewaa_set(v): bpy.context.preferences.system.viewport_aa = v
     @staticmethod
     def viewaa_simplify():
-        BlenderSettings.viewaa_set('FXAA' if BlenderSettings.viewaa_get() != 'OFF' else 'OFF')
+        # Viewport anti-aliasing is a user preference (Preferences > Viewport). Changing it,
+        # even temporarily, risks it being saved with the preferences (auto-save, crash), so
+        # RetopoFlow no longer touches it.
+        pass
 
     @staticmethod
     def clip_distances_get():
-        spc = get_view3d_space()
+        spc = BlenderSettings._space()
         return (spc.clip_start, spc.clip_end)
     @staticmethod
     def clip_distances_set(v):
-        spc = get_view3d_space()
+        spc = BlenderSettings._space()
         spc.clip_start, spc.clip_end = v
 
 
@@ -383,9 +651,9 @@ class BlenderSettings:
     # Overlays
 
     @staticmethod
-    def overlays_get(): return get_view3d_space().overlay.show_overlays
+    def overlays_get(): return BlenderSettings._space().overlay.show_overlays
     @staticmethod
-    def overlays_set(v): get_view3d_space().overlay.show_overlays = v
+    def overlays_set(v): BlenderSettings._space().overlay.show_overlays = v
     @staticmethod
     def overlays_hide(): BlenderSettings.overlays_set(False)
     @staticmethod
@@ -401,14 +669,14 @@ class BlenderSettings:
     @staticmethod
     def gizmo_get():
         # return bpy.context.space_data.show_gizmo
-        spc = get_view3d_space()
+        spc = BlenderSettings._space()
         settings = { k:getattr(spc, k) for k in dir(spc) if k.startswith('show_gizmo') }
         # print('manipulator_settings:', settings)
         return settings
     @staticmethod
     def gizmo_set(v):
         # bpy.context.space_data.show_gizmo = v
-        spc = get_view3d_space()
+        spc = BlenderSettings._space()
         if type(v) is bool:
             for k in dir(spc):
                 # DO NOT CHANGE `show_gizmo` VALUE
@@ -452,8 +720,17 @@ class BlenderSettings:
             ('quadview',          cls.quadview_get,          cls.quadview_set),
             ('overlays',          cls.overlays_get,          cls.overlays_set),
             ('gizmo',             cls.gizmo_get,             cls.gizmo_set),
-            ('viewaa',            cls.viewaa_get,            cls.viewaa_set),
             ('clip distances',    cls.clip_distances_get,    cls.clip_distances_set),
+            # Edit Mode session state (captured at session start, restored on any exit)
+            ('mesh select mode',    cls.mesh_select_mode_get,    cls.mesh_select_mode_set),
+            ('snapping',            cls.snapping_get,            cls.snapping_set),
+            ('automerge',           cls.automerge_get,           cls.automerge_set),
+            ('retopology overlay',  cls.retopology_overlay_get,  cls.retopology_overlay_set),
+            ('fade inactive',       cls.fade_inactive_get,       cls.fade_inactive_set),
+            ('mesh overlays',       cls.mesh_overlays_get,       cls.mesh_overlays_set),
+            ('edit object display', cls.edit_object_display_get, cls.edit_object_display_set),
+            # needs Edit Mode to restore; callers restore it after switching back (see EDIT_MODE_KEYS)
+            ('edit tool',           cls.edit_tool_get,           cls.edit_tool_set),
         ])
         if clear_callbacks:
             cls._storerestore.clear_storage_change_callbacks()

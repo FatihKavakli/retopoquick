@@ -77,6 +77,7 @@ class CookieCutter_UI:
         preload_image(
             'checkmark.png', 'close.png', 'collapse_close.png', 'collapse_open.png', 'radio.png'
         )
+        self._cc_ui_inited = True           # teardown may now restore this session's state
         self.document = Globals.ui_document # UI_Document(self.context)
         self.document.init(self.context)
         self.document.add_exception_callback(lambda e: self._handle_exception(e, 'handle exception caught by UI'))
@@ -137,13 +138,21 @@ class CookieCutter_UI:
         return self._hover_ui
 
     def _cc_ui_end(self):
-        self._cc_blenderui_end()
+        # each step is independent: a failure (or a step that never ran) must not keep the
+        # remaining handlers registered
+        try: self._cc_blenderui_end()
+        except Exception as e: print(f'CookieCutter: restoring Blender settings failed: {e}')
         space = bpy.types.SpaceView3D
-        space.draw_handler_remove(self._handle_preview,   'WINDOW')
-        space.draw_handler_remove(self._handle_postview,  'WINDOW')
-        space.draw_handler_remove(self._handle_postpixel, 'WINDOW')
-        self.region_restore()
-        self.context.workspace.status_text_set(None)
+        for attr in ('_handle_preview', '_handle_postview', '_handle_postpixel'):
+            handle = getattr(self, attr, None)
+            if handle is None: continue
+            try: space.draw_handler_remove(handle, 'WINDOW')
+            except Exception as e: print(f'CookieCutter: removing {attr} failed: {e}')
+            setattr(self, attr, None)
+        for fn in (self.region_restore, lambda: self.context.workspace.status_text_set(None)):
+            try: fn()
+            except Exception as e: print(f'CookieCutter: ui end step failed: {e}')
+        self.unbind_session()
         tag_redraw_all('CC ui_end', only_tag=False)
 
 

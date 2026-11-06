@@ -59,7 +59,7 @@ from ..addon_common.common.fsm import FSM
 from ..addon_common.common.globals import Globals
 from ..addon_common.common.image_preloader import ImagePreloader
 from ..addon_common.common.profiler import profiler
-from ..addon_common.common.utils import delay_exec, abspath, StopWatch
+from ..addon_common.common.utils import delay_exec, abspath, StopWatch, run_isolated
 from ..addon_common.common.ui_styling import load_defaultstylings
 from ..addon_common.common.ui_core import UI_Element
 from ..addon_common.common.useractions import ActionHandler
@@ -160,21 +160,33 @@ class RetopoFlow(
 
 
     def end(self):
-        self.normal_check.stop()
-        options.clear_callbacks()
-        self.blender_ui_reset()
-        self.undo_clear()
-        self.done_target()
-        self.done_sources()
-        FontManager.unload_fontids()
-        # one more toggle, because done_target() might push to target mesh
-        bpy.ops.object.mode_set(mode='OBJECT')
-        bpy.ops.object.mode_set(mode='EDIT')
-        self.unmark_sources_target()  # DO THIS AS ONE OF LAST
-        sessionoptions.clear()
+        # Runs on commit, cancel, emergency bail and Blender-initiated cancel. Steps are
+        # isolated: a failure (e.g. setup never finished, an object was deleted) is reported
+        # and the remaining state is still restored.
+        def refresh_edit_mode():
+            # one more toggle, because done_target() might push to target mesh
+            bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.object.mode_set(mode='EDIT')
+        failures_ui = {}
+        failures = run_isolated('RetopoFlow: ending session', [
+            ('normal check',     lambda: self.normal_check.stop()),
+            ('option callbacks', options.clear_callbacks),
+            ('blender state',    lambda: failures_ui.update(self.blender_ui_reset() or {})),
+            ('undo stack',       self.undo_clear),
+            ('target',           self.done_target),
+            ('sources',          self.done_sources),
+            ('fonts',            FontManager.unload_fontids),
+            ('edit mode',        refresh_edit_mode),
+            ('object marks',     self.unmark_sources_target),   # DO THIS AS ONE OF LAST
+            ('session data',     sessionoptions.clear),
+        ])
+        failures.update({f'blender state: {k}': v for k, v in failures_ui.items()})
+        self.end_failures = failures
         RetopoFlow.instance = None
-        
-        bpy.ops.ed.undo_push(message="RetopoFlow Exit")
+        try:
+            bpy.ops.ed.undo_push(message="RetopoFlow Exit")
+        except Exception as e:
+            print(f'RetopoFlow: could not push exit undo step: {e}')
 
 
 

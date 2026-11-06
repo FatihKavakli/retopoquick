@@ -115,11 +115,16 @@ class RetopoFlow_Blender_Save:
             space.clip_end   = orig_clip['end']
 
             # scale meshes
-            prev_factor = normalize_opts['mesh scaling factor']
-            M = Matrix.Scale(1.0 / prev_factor, 4)
             sources = RetopoFlow_Blender_Objects.get_sources()
             target = RetopoFlow_Blender_Objects.get_target()
-            for obj in chain(sources, [target]):
+            mesh_matrices = normalize_opts.get('mesh matrices') if hasattr(normalize_opts, 'get') else None
+            if mesh_matrices:
+                # exact original matrices were saved with the session (since M04)
+                from .rf_normalize import RetopoFlow_Normalize
+                RetopoFlow_Normalize._restore_matrices(mesh_matrices)
+            prev_factor = normalize_opts['mesh scaling factor']
+            M = Matrix.Scale(1.0 / prev_factor, 4)
+            for obj in ([] if mesh_matrices else chain(sources, [target])):
                 if not obj: continue
                 rot = obj.rotation_euler.copy()  # store original rotation
                 obj.matrix_world = M @ obj.matrix_world

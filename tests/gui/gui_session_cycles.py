@@ -1,0 +1,259 @@
+"""G: GUI acceptance test for Edit Mode session management (runs INSIDE a windowed Blender).
+
+Launched by tests/gui/run_gui_acceptance.py:
+    blender --factory-startup --python tests/gui/gui_session_cycles.py -- --out <json>
+
+The real RetopoFlow modal operator runs in a real 3D View. Each cycle:
+  1. enter RetopoFlow (INVOKE_DEFAULT in the 3D View)
+  2. change many Blender settings during the session (as a user/tool would)
+  3. switch through every RetopoFlow tool, plus a quick switch and restore
+  4. cancel an operation (undo_push, edit, undo_cancel)
+  5. exit by commit / cancel / emergency bail, or fail during loading (injected exception)
+then compares the full Blender state with the snapshot taken before the first cycle.
+The oracle reads Blender properties directly and never uses the add-on's own getters.
+"""
+
+import json
+import sys
+import time
+import traceback
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+
+import bpy  # noqa: E402
+
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
+CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel']
+STEP_TIMEOUT = 60.0
+
+results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
+           'cycles': [], 'errors': []}
+handler_counts = {'add': 0, 'remove': 0}
+
+
+# ------------------------------------------------------------------------------------ oracle
+
+def full_state():
+    from tests.blender.test_session_state import user_state
+    target = bpy.data.objects['gui_target']
+    st = user_state(target)
+    st['mode'] = bpy.context.mode
+    st['objects'] = sorted(o.name for o in bpy.data.objects)
+    st['meshes'] = sorted(m.name for m in bpy.data.meshes)
+    # RetopoFlow_log.txt is RF's error report, written on purpose when an exception occurs
+    # (tracked separately below); any other text block left behind is a leak
+    st['texts'] = sorted(t.name for t in bpy.data.texts if t.name != 'RetopoFlow_log.txt')
+    st['matrices'] = {o.name: [round(x, 5) for row in o.matrix_world for x in row] for o in bpy.data.objects}
+    st['hidden'] = {o.name: (o.hide_viewport, o.hide_render) for o in bpy.data.objects}
+    st['target_modifiers'] = [(m.name, m.type) for m in target.modifiers]
+    st['target_id_props'] = sorted(target.keys())
+    st['prefs'] = (bpy.context.preferences.system.viewport_aa,
+                   bpy.context.preferences.edit.use_enter_edit_mode)
+    ws = bpy.context.window.workspace
+    tool = ws.tools.from_space_view3d_mode('EDIT_MESH', create=False)
+    st['edit_tool'] = tool.idname if tool else None
+    st['workspace'] = ws.name
+    area = next(a for a in bpy.context.window.screen.areas if a.type == 'VIEW_3D')
+    st['regions'] = {r.type: (r.width > 1 and r.height > 1) for r in area.regions if r.type in {'HEADER', 'TOOLS', 'UI'}}
+    st['view'] = [round(x, 4) for x in area.spaces[0].region_3d.view_location] + [round(area.spaces[0].region_3d.view_distance, 4)]
+    return st
+
+
+def diff(a, b, prefix=''):
+    out = []
+    for k in sorted(set(a) | set(b)):
+        x, y = a.get(k), b.get(k)
+        if isinstance(x, dict) and isinstance(y, dict):
+            out += diff(x, y, f'{prefix}{k}.')
+        elif x != y:
+            out.append(f'{prefix}{k}: {x!r} -> {y!r}')
+    return out
+
+
+# ------------------------------------------------------------------------------------ setup
+
+def setup_scene():
+    from tests.fixtures.generate import build_fixture
+    from tests.blender.test_session_state import set_user_settings
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.context.view_layer.update()
+    src = build_fixture('sphere', obj_name='gui_source')
+    src.scale = (2.0, 2.0, 1.5)
+    child = build_fixture('cylinder', obj_name='gui_source_child')
+    child.parent = src
+    child.location = (0.0, 0.0, 1.0)
+    tgt = build_fixture('quad_plane', obj_name='gui_target')
+    tgt.location = (0.0, 0.0, 1.6)
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects:
+        if o is not None:
+            o.select_set(False)
+    tgt.select_set(True)
+    bpy.context.view_layer.objects.active = tgt
+    bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode='EDIT')
+    set_user_settings(tgt)
+    tgt.hide_render = True          # user setting that RF3 used to clear on exit
+    # a non-default Edit Mode tool, set the way a user would
+    win, area, region = view3d_context()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.wm.tool_set_by_id(name='builtin.knife')
+
+
+def view3d_context():
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    return win, area, region
+
+
+def count_draw_handlers():
+    """Count SpaceView3D draw handler adds/removes made while RF runs (leak check)."""
+    space = bpy.types.SpaceView3D
+    orig_add, orig_remove = space.draw_handler_add, space.draw_handler_remove
+    def add(*a, **k):
+        h = orig_add(*a, **k)          # count only handlers that were actually added
+        handler_counts['add'] += 1
+        return h
+    def remove(*a, **k):
+        handler_counts['remove'] += 1
+        return orig_remove(*a, **k)
+    try:
+        space.draw_handler_add = add
+        space.draw_handler_remove = remove
+        return True
+    except (AttributeError, TypeError) as e:
+        results['meta']['handler_count'] = f'not measurable: {e}'
+        return False
+
+
+# ------------------------------------------------------------------------------------ cycle driver
+
+def rf_module():
+    return sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
+
+
+def cc_module():
+    return sys.modules['retopoflow.addon_common.cookiecutter.cookiecutter'].CookieCutter
+
+
+def scramble_during_session():
+    from tests.blender.test_session_state import scramble
+    scramble(bpy.data.objects['gui_target'])
+
+
+def driver():
+    """Generator stepping through all cycles; each `yield` waits for the next timer tick."""
+    RF = rf_module()
+    CC = cc_module()
+    for i, kind in enumerate(CYCLES):
+        rec = {'cycle': i, 'kind': kind, 'steps': []}
+        results['cycles'].append(rec)
+        adds_before, removes_before = handler_counts['add'], handler_counts['remove']
+        injected = None
+        if kind == 'load_error':
+            injected = RF.setup_grease
+            def boom(self): raise RuntimeError('injected failure during loading')
+            RF.setup_grease = boom
+
+        win, area, region = view3d_context()
+        with bpy.context.temp_override(window=win, area=area, region=region):
+            r = bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
+        rec['steps'].append(f'invoke -> {sorted(r)}')
+
+        if kind == 'load_error':
+            t0 = time.time()
+            while (CC.is_running or RF.instance) and time.time() - t0 < STEP_TIMEOUT:
+                yield 0.1
+            RF.setup_grease = injected
+            rec['steps'].append(f'session ended after injected error: running={CC.is_running} instance={RF.instance is not None}')
+        else:
+            t0 = time.time()
+            while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
+                if time.time() - t0 > STEP_TIMEOUT:
+                    rec['steps'].append('TIMEOUT waiting for RetopoFlow to load')
+                    break
+                yield 0.1
+            rf = RF.instance
+            if rf and rf.loading_done:
+                rec['steps'].append('loaded')
+                scramble_during_session()
+                rec['steps'].append('changed settings during session')
+                for tool in rf.rftools:
+                    rf.select_rftool(tool)
+                    yield 0.05
+                rec['steps'].append(f'switched through {len(rf.rftools)} tools')
+                rf.quick_select_rftool(rf.rftools[-1])
+                rf.quick_restore_rftool()
+                rec['steps'].append(f'quick switch restored, return tool cleared={rf._rftool_return is None}')
+                # cancel an operation: push undo, edit the target, cancel
+                verts_before = len(rf.rftarget.bme.verts)
+                rf.undo_push('gui test operation')
+                rf.rftarget.bme.verts.ensure_lookup_table()
+                bmv = rf.rftarget.bme.verts[0]
+                rf.rftarget.bme.verts.remove(bmv)
+                rf.rftarget.dirty()
+                rf.undo_cancel()
+                rec['steps'].append(f'operation cancelled: verts {verts_before} -> {len(rf.rftarget.bme.verts)}')
+                yield 0.2
+                if kind == 'commit': rf.done()
+                elif kind == 'cancel': rf.done(cancel=True)
+                elif kind == 'bail': rf.done(emergency_bail=True)
+                t0 = time.time()
+                while (CC.is_running or RF.instance) and time.time() - t0 < STEP_TIMEOUT:
+                    yield 0.1
+                rec['steps'].append(f'exited ({kind}): running={CC.is_running} instance={RF.instance is not None}')
+        yield 0.3
+        after = full_state()
+        rec['state_diff'] = diff(ORACLE, after)
+        rec['error_log_present'] = 'RetopoFlow_log.txt' in bpy.data.texts
+        rec['draw_handlers'] = {'added': handler_counts['add'] - adds_before,
+                                'removed': handler_counts['remove'] - removes_before}
+        rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
+                     and rec['draw_handlers']['added'] == rec['draw_handlers']['removed'])
+    finish()
+
+
+def finish():
+    results['ok'] = all(c['ok'] for c in results['cycles']) and len(results['cycles']) == len(CYCLES)
+    results['meta']['finished'] = time.strftime('%Y-%m-%dT%H:%M:%S')
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(results, indent=2, default=str), encoding='utf-8')
+    print(f'GUI_RESULT ok={results["ok"]} -> {OUT}')
+    bpy.ops.wm.quit_blender()
+
+
+GEN = None
+ORACLE = None
+
+
+def tick():
+    global GEN, ORACLE
+    try:
+        if GEN is None:
+            import retopoflow
+            retopoflow.register()
+            setup_scene()
+            count_draw_handlers()
+            ORACLE = full_state()
+            results['oracle'] = ORACLE
+            GEN = driver()
+            return 0.5
+        return next(GEN)
+    except StopIteration:
+        return None
+    except Exception:
+        results['errors'].append(traceback.format_exc())
+        try:
+            finish()
+        except Exception:
+            bpy.ops.wm.quit_blender()
+        return None
+
+
+bpy.app.timers.register(tick, first_interval=1.0)

@@ -529,3 +529,20 @@ class StopWatch:
         return self._last - prev
     def total_elapsed(self):
         return time.time() - self._start
+
+
+def run_isolated(label, steps):
+    '''
+    Run (name, fn) steps in order; a failing step is reported and the rest still run.
+    Used for teardown, where one error must not leave later state unrestored.
+    Returns {name: 'ExceptionType: message'} for the steps that failed.
+    '''
+    failures = {}
+    for name, fn in steps:
+        try:
+            fn()
+        except Exception as e:
+            failures[name] = f'{type(e).__name__}: {e}'
+    if failures:
+        print(f'{label}: {len(failures)} step(s) failed: {failures}')
+    return failures

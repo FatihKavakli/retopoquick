@@ -36,7 +36,7 @@ import bpy
 
 from ...addon_common.cookiecutter.cookiecutter import CookieCutter
 from ...addon_common.common.boundvar import BoundVar, BoundBool, BoundFloat, BoundString, BoundInt
-from ...addon_common.common.utils import delay_exec
+from ...addon_common.common.utils import delay_exec, run_isolated
 from ...addon_common.common.globals import Globals
 from ...addon_common.common.blender import get_path_from_addon_root
 from ...addon_common.common.blender_preferences import get_preferences
@@ -149,11 +149,19 @@ class RetopoFlow_UI:
 
     def blender_ui_reset(self, *, ignore_panels=False):
         # IMPORTANT: changes here should also go in rf_blender_save.backup_recover()
-        self.end_rotate_about_active()
-        self.teardown_target()
-        self.end_normalize(self.context)
-        self._cc_blenderui_end(ignore=({'panels'} if ignore_panels else None))
-        bpy.ops.object.mode_set(mode='EDIT')
+        # every step runs even if an earlier one fails (missing object, closed area, ...)
+        ignore = set(self.EDIT_MODE_KEYS) | ({'panels'} if ignore_panels else set())
+        def restore_edit_mode_keys():
+            for key in self.EDIT_MODE_KEYS:
+                self._storerestore.restore(key)
+        return run_isolated('RetopoFlow: restoring Blender state', [
+            ('rotate object',      self.end_rotate_about_active),
+            ('target visibility',  self.teardown_target),
+            ('object scales',      lambda: self.end_normalize(self.context)),
+            ('blender settings',   lambda: self._cc_blenderui_end(ignore=ignore)),
+            ('edit mode',          lambda: bpy.ops.object.mode_set(mode='EDIT')),
+            ('edit mode settings', restore_edit_mode_keys),     # e.g. active tool: needs Edit Mode
+        ])
 
     @contextlib.contextmanager
     def blender_ui_pause(self, *, ignore_panels=False):

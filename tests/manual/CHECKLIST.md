@@ -12,8 +12,8 @@ These checks need a live Blender with a 3D View, mouse and keyboard. **None of t
 
 | ID | Check | Fixture | Expected (RF3.4.11) |
 |---|---|---|---|
-| I-01 | Start RetopoFlow, then quit with Esc and confirm | sphere | Blender UI restored. Sources unscaled (compare N-panel scale before and after). Target visible. Undo history has "RetopoFlow Entry" and "Exit". |
-| I-02 | Start, then force an error (no source visible), then exit | – | A warning is shown. Nothing is left hidden or scaled. |
+| I-01 | *(automated since M04 as G, `tests/gui/gui_session_cycles.py`; manual run still useful with real mouse input)* Start RetopoFlow, then quit with Esc and confirm | sphere | Blender UI restored. Sources unscaled (compare N-panel scale before and after). Target visible. Undo history has "RetopoFlow Entry" and "Exit". |
+| I-02 | *(start-up error path automated since M04 as G cycle `load_error`)* Start, then force an error (no source visible), then exit | – | A warning is shown. Nothing is left hidden or scaled. |
 | I-03 | PolyPen, Tri/Quad mode: Ctrl-click 4 points | quad_plane | One quad. Verts on the surface. |
 | I-04 | PolyStrips: draw one stroke, then change the count | cylinder | Quad strip on the surface. Count changes. |
 | I-05 | Strokes: draw a strip, then extrude with a second stroke | quad_plane | Patch with no overlapping verts |

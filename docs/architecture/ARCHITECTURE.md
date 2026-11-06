@@ -39,7 +39,9 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 | Tool implementations | `retopoflow/rftool_<name>/` | Tools do not import each other, the operator, or registration. |
 | Tool settings and preferences | `config/options.py` (`Options`, JSON), per-tool `*_options.html` | No `AddonPreferences` yet (gap A7). |
 | Per-file session state and crash recovery | `config/options.py` (`SessionOptions`), `rf/rf_blender_save.py` | |
-| Modal interaction | `addon_common/cookiecutter/*` (operator loop), `retopoflow/retopoflow.py` (`RetopoFlow`) | |
+| Modal interaction | `addon_common/cookiecutter/*` (operator loop), `retopoflow/retopoflow.py` (`RetopoFlow`) | **M04:** every exit path (commit, cancel, emergency bail, failed start, Blender-initiated `cancel()`) runs the same isolated teardown. |
+| Blender session state (capture / apply / restore) | `addon_common/common/blender.py` (`StoreRestore`, `BlenderSettings`), wired in by `cookiecutter_blender.py` | **M04:** bound to the session's 3D View, workspace and edited object; per-key failure isolation; unchanged values are not rewritten; never writes user preferences. |
+| Object transforms during the session (unit-box normalization) | `retopoflow/rf/rf_normalize.py` | **M04:** exact original matrices are stored, also in session data for crash recovery, and restored. Children of scaled objects are not scaled twice. |
 | Mesh validation (tests and diagnostics) | `tests/meshcheck/` (pure Python) | Not shipped with the add-on. A runtime copy will move in when Mesh Cleanup needs it. |
 | Registration | `retopoflow/blenderregister.py` | Top-level `__init__.py` skips registration in background mode on purpose (RF3-017, kept). |
 

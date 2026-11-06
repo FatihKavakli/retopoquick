@@ -93,10 +93,12 @@ class CookieCutter_Modal:
 
     def modal_init_cc_start(self):
         with self.try_exception('initialize start'):
+            self._cc_started = True          # end() must run even if start() fails part way
             self.start()
             self._cc_stage = 'init CC UI'
             return {'RUNNING_MODAL'}
         self.cc_break()
+        self.cancel(self.context)           # undo whatever start() already changed
         return {'CANCELLED'}
 
     def modal_init_cc_ui(self):
@@ -117,9 +119,7 @@ class CookieCutter_Modal:
 
         if self._done:
             self.modal_maindone()
-            self._cc_ui_end()
-            self._cc_actions_end()
-            self._cc_exception_done()
+            self._cc_teardown_internals()
             return {'FINISHED'} if self._done=='finish' else {'CANCELLED'}
 
         ret = None
@@ -152,15 +152,53 @@ class CookieCutter_Modal:
         return ret
 
     def modal_maindone(self):
-        if self._done == 'bail':
-            return
-
+        # an emergency bail used to skip end(), leaving Blender settings, object scales and
+        # the hidden target behind; end() now always runs (commit/cancel hooks only when not bailing)
+        if self._done != 'bail':
+            try:
+                fn_end = self.end_commit if self._done == 'commit' else self.end_cancel
+                fn_end()
+            except Exception as e:
+                self._handle_exception(e, 'call end_%s()' % self._done)
         try:
-            fn_end = self.end_commit if self._done == 'commit' else self.end_cancel
-            fn_end()
             self.end()
-            self.stop_running()
         except Exception as e:
             self._handle_exception(e, 'call end() with %s' % self._done)
+        self.stop_running()
+
+    def cancel(self, context):
+        '''
+        Called by Blender when it removes the modal handler itself (window closed, file
+        loaded, ...). Tear down so no settings or handlers are left behind.
+        '''
+        if self._cc_stage == 'quit': return
+        self._cc_stage = 'quit'
+        try:
+            if getattr(self, '_cc_started', False): self.end()
+        except Exception as e:
+            print(f'CookieCutter: end() failed during cancel: {e}')
+        self._cc_teardown_internals()
+
+    def _cc_teardown_internals(self):
+        # only undo what THIS instance set up: BlenderSettings storage is class-level, so
+        # running ui end for an instance that never initialized its UI would restore the
+        # previous session's stored state
+        steps = (
+            ('ui end',         '_cc_ui_end',         '_cc_ui_inited'),
+            ('actions end',    '_cc_actions_end',    '_timer'),
+            ('exception done', '_cc_exception_done', '_exceptionhandler'),
+        )
+        for label, fn, marker in steps:
+            if not getattr(self, marker, None): continue
+            try:
+                getattr(self, fn)()
+            except Exception as e:
+                print(f'CookieCutter: {label} failed during teardown: {e}')
+            setattr(self, marker, None)          # never tear the same part down twice
+        try:
+            self._cc_fsm_stop_force_event()
+        except Exception as e:
+            print(f'CookieCutter: stopping event timer failed during teardown: {e}')
+        self.stop_running()
 
 

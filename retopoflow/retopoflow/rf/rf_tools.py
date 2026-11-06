@@ -92,10 +92,12 @@ class RetopoFlow_Tools:
         self.context.workspace.status_text_set(statusbar)
 
     def select_rftool(self, rftool, *, reset=True):
-        self.rftool_return = None
+        self._rftool_return = None          # was `self.rftool_return` (typo, RF3-011)
         if self._select_rftool(rftool, reset=reset):
             # remember this tool as last used, so clicking diamond can start with this tool
             options['starting tool'] = rftool.name
+            return True
+        return False
 
     def quick_select_rftool(self, rftool, *, reset=True):
         prev_tool = self.rftool
@@ -105,7 +107,6 @@ class RetopoFlow_Tools:
 
     def quick_restore_rftool(self, *, reset=True):
         if not self._rftool_return: return
-        if self.select_rftool(self._rftool_return, reset=reset):
-            self._rftool_return = None
-            self._update_rftool_ui()
+        self.select_rftool(self._rftool_return, reset=reset)    # clears _rftool_return
+        self._update_rftool_ui()                                 # drop the "A -> B" status text
 

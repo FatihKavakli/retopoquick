@@ -52,7 +52,7 @@ class RetopoFlow_Normalize:
         fac = normalize_opts['view scaling factor']
         view_opts = normalize_opts['view']
         view_opts['distance'] = r3d.view_distance / fac
-        view_opts['location'] = r3d.view_location / fac
+        view_opts['location'] = list(r3d.view_location / fac)
 
     @CookieCutter_Blender.blender_change_callback
     def blenderui_change_callback(self, storage):
@@ -127,8 +127,13 @@ class RetopoFlow_Normalize:
                 sources = RetopoFlow_Blender_Objects.get_sources()
                 targets = [rf_target]
 
-                if mesh == 'RESTORE':
-                    # Restore original scales directly to the original (stored) ones
+                mesh_matrices = normalize_opts.get('mesh matrices', None)
+                if mesh == 'RESTORE' and mesh_matrices:
+                    # restore the exact original world matrices (parents before children, so a
+                    # child is not moved again by its parent afterwards)
+                    RetopoFlow_Normalize._restore_matrices(mesh_matrices)
+                elif mesh == 'RESTORE':
+                    # legacy session data (no stored matrices): restore original scales from ratios
                     mesh_scales = normalize_opts.get('mesh scales', {})
                     for obj in chain(sources, targets):
                         if not obj:
@@ -157,7 +162,9 @@ class RetopoFlow_Normalize:
                     # Scale to unit box
                     scale_ratio = fac / prev_factor
                     M = Matrix.Scale(scale_ratio, 4)
-                    for obj in chain(sources, targets):
+                    # objects whose parent is also scaled inherit the change; scaling them too
+                    # used to scale them twice
+                    for obj in RetopoFlow_Normalize._top_level_objects(chain(sources, targets)):
                         if not obj: continue
                         before_scale = obj.scale.copy()
                         armature = next((mod.object for mod in obj.modifiers if mod.type == 'ARMATURE'), None)
@@ -172,6 +179,33 @@ class RetopoFlow_Normalize:
             pass
         else:
             assert False, f'unexpected mesh ({mesh})'
+
+    @staticmethod
+    def _top_level_objects(objs):
+        objs = [o for o in objs if o]
+        scaled = set(objs)
+        def has_scaled_ancestor(o):
+            p = o.parent
+            while p is not None:
+                if p in scaled: return True
+                p = p.parent
+            return False
+        return sorted((o for o in scaled if not has_scaled_ancestor(o)), key=lambda o: o.name)
+
+    @staticmethod
+    def _store_matrices(objs):
+        return {o.name: [x for row in o.matrix_world for x in row] for o in objs if o}
+
+    @staticmethod
+    def _restore_matrices(mesh_matrices):
+        def depth(o):
+            d = 0
+            while o.parent is not None: o, d = o.parent, d + 1
+            return d
+        objs = [(bpy.data.objects.get(name), m) for name, m in mesh_matrices.items()]
+        objs = [(o, m) for (o, m) in objs if o is not None]       # deleted objects are skipped
+        for obj, m in sorted(objs, key=lambda om: depth(om[0])):
+            obj.matrix_world = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]])
 
     @property
     def unit_scaling_factor(self):
@@ -218,7 +252,10 @@ class RetopoFlow_Normalize:
         print(f'RetopoFlow: storing view: {r3d.view_location} {r3d.view_distance}')
         normalize_opts['view'] = {
             'distance': r3d.view_distance,
-            'location': r3d.view_location,
+            # a copy: r3d.view_location is a live reference to the 3D View's data, so storing
+            # it directly made the "original" change when the view was scaled, and the view was
+            # not restored if the session ended before the first view update (e.g. start-up error)
+            'location': list(r3d.view_location),
         }
 
         # store original mesh scales
@@ -231,6 +268,8 @@ class RetopoFlow_Normalize:
                 mesh_scales[obj.name] = obj.scale.copy()
                 print(f'  {obj.name}: {obj.scale}')
         normalize_opts['mesh scales'] = mesh_scales
+        # written through SessionOptions so it is saved in the .blend for crash recovery
+        sessionoptions['normalize', 'mesh matrices'] = self._store_matrices(chain(sources, [rf_target] if rf_target else []))
 
         print('RetopoFlow: computing unit scaling factor')
         normalize_opts['unit scaling factor'] = self._compute_unit_scaling_factor()

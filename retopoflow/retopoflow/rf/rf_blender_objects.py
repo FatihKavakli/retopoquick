@@ -99,6 +99,9 @@ class RetopoFlow_Blender_Objects:
     @staticmethod
     def mark_sources_target():
         for obj in bpy.data.objects:
+            # linked (library) objects cannot store ID properties; they are never the target
+            # and are recognized as sources without a mark
+            if obj.library is not None or not obj.is_editable: continue
             if RetopoFlow_Blender_Objects.is_valid_source(obj, ignore_unused_mark=True):
                 # set as source
                 obj['RetopoFlow'] = 'source'
@@ -110,7 +113,7 @@ class RetopoFlow_Blender_Objects:
     @staticmethod
     def unmark_sources_target():
         for obj in bpy.data.objects:
-            if 'RetopoFlow' not in obj: continue
+            if obj.library is not None or 'RetopoFlow' not in obj: continue
             del obj['RetopoFlow']
 
     @staticmethod
@@ -162,8 +165,11 @@ class RetopoFlow_Blender_Objects:
         self.end_rotate_about_active()      # clear out previous rotate-about object
         auto_edit_mode = bpy.context.preferences.edit.use_enter_edit_mode # working around blender bug, see https://github.com/CGCookie/retopoflow/issues/786
         bpy.context.preferences.edit.use_enter_edit_mode = False
-        o = object_data_add(bpy.context, None, name=retopoflow_datablocks['rotate object'])
-        bpy.context.preferences.edit.use_enter_edit_mode = auto_edit_mode
+        try:
+            o = object_data_add(bpy.context, None, name=retopoflow_datablocks['rotate object'])
+        finally:
+            # this user preference must never stay changed, even if adding the object fails
+            bpy.context.preferences.edit.use_enter_edit_mode = auto_edit_mode
         o.select_set(True)
         o.scale = Vector((0.01, 0.01, 0.01))
         bpy.context.view_layer.objects.active = o

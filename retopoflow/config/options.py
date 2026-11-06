@@ -895,6 +895,7 @@ class SessionOptions:
                 'location': None,
             },
             'mesh scales': {},  # store original scales by object name
+            'mesh matrices': {},  # original world matrices by object name (exact restore)
         },
 
         'blender': {

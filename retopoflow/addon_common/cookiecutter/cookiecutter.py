@@ -128,6 +128,9 @@ class CookieCutter(
         self.event = event
 
         context.window_manager.modal_handler_add(self)
+        # start the NOP-event timer right away: modal() is only called on events, so without
+        # it start-up waited for the user to move the mouse (and stalled in scripted use)
+        self._cc_fsm_force_event()
         return {'RUNNING_MODAL'}
 
     def stop_running(self):

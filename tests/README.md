@@ -8,6 +8,7 @@ The add-on lives in `retopoflow/`. Tests live outside it in `tests/`, so they ar
 |---|---|---|---|
 | **U** | Unit and static tests: `tests/meshcheck`, AST checks of the add-on source, bpy-free RF modules | System Python 3.11+ | yes |
 | **B** | Blender background tests: fixtures, RF3 import/registration, RFSource/RFTarget on real bpy/bmesh, plus performance numbers | `blender -b --factory-startup` | yes |
+| **G** | GUI acceptance: the real RetopoFlow modal operator in a windowed Blender, scripted (enter, change settings, switch tools, cancel an operation, exit; repeated cycles) | `blender --factory-startup` with a window | yes, opt-in: `--gui` (a Blender window opens for about a minute) |
 | **I** | Interactive viewport tests: modal tools, mouse and keyboard, drawing | Live Blender with a 3D View | **no**. See `manual/CHECKLIST.md` |
 | **V** | Manual visual checks | A human looking at the viewport | **no**. See `manual/CHECKLIST.md` |
 
@@ -29,6 +30,14 @@ python tests/run_all.py --no-perf
 
 ```bash
 python tests/run_all.py --save-baseline m03_baseline
+```
+
+```bash
+python tests/run_all.py --gui
+```
+
+```bash
+python tests/gui/run_gui_acceptance.py
 ```
 
 ```bash
@@ -97,6 +106,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 |---|---|
 | `baseline/m02_baseline.json` | Unmodified RF 3.4.11 (commit `7e4e86b`) |
 | `baseline/m03_baseline.json` | After the M03 architecture changes |
+| `baseline/m04_baseline.json` | After M04 (Edit Mode session state); includes the 6 G cycles |
 
 Compare new work against the latest baseline.
 
