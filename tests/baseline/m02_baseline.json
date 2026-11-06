@@ -1,0 +1,1041 @@
+{
+  "meta": {
+    "started": "2026-11-06T12:11:46",
+    "host_python": "3.13.14",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "git": {
+      "commit": "7e4e86b68721c601b7c826fcab67fef4af48869e",
+      "branch": "m02/test-infrastructure",
+      "dirty": true
+    }
+  },
+  "known_issues": {
+    "RF3-001": "RFTarget._clean_mesh removes the previous Mesh datablock even when other objects use it (Blender then deletes those other objects)",
+    "RF3-002": "Normalization rescales source/target matrix_world; restore uses averaged ratio",
+    "RF3-003": "@classmethod @property (RFTool.icon_id, SessionOptions.data) evaluates to a method on Python 3.13",
+    "RF3-004": "Emergency bail skips end(): target stays hidden, sources stay scaled",
+    "RF3-005": "RFTarget setup permanently adds Mirror and Displace modifiers to the target object",
+    "RF3-006": "RFMesh setup runs obj.data.validate() on user meshes (sources and target)",
+    "RF3-007": "RFMeshRender gathers BMesh data on worker threads (thread-unsafe)",
+    "RF3-008": "Undo stores full RFTarget deep copies (memory/time per step)",
+    "RF3-009": "blenderregister fallback panel imports from a non-existent relative path",
+    "RF3-010": "RetopoFlow_FSM.draw_rotate_post2d is defined twice; rotate visualization is shadowed",
+    "RF3-011": "select_rftool sets rftool_return (typo); quick_restore_rftool never clears _rftool_return",
+    "RF3-012": "RetopoFlow_Sources.get/set_source_snap reference undefined RFContext_Sources",
+    "RF3-013": "UndoStack.break_repeatable mutates an immutable namedtuple",
+    "RF3-014": "Tweak.move_doit overwrites opt_mask_boundary with the symmetry option (symmetry mask unused)",
+    "RF3-015": "Strokes.extrude_t is a stub (only alerts \"not handled, yet\")",
+    "RF3-016": "Relax relax_2d() is an empty stub",
+    "RF3-017": "Add-on register() is a no-op in background mode (add-on cannot be registered headless)",
+    "RF3-018": "Importing config.options requires an initialized GPU module and a Drawing instance",
+    "RF3-019": "Relative imports that point at missing modules (e.g. updater_ops -> .addon_updater; updater fails to initialize)"
+  },
+  "not_automated": "Interactive viewport (I) and manual visual (V) checks: see tests/manual/CHECKLIST.md",
+  "tests": [
+    {
+      "id": "tests.unit.test_integrity.TestCleanMeshes.test_cube_is_clean_closed_outward",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0004,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestCleanMeshes.test_open_grid_boundary",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0004,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestExpectationsAndFingerprint.test_compare_expectations",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestExpectationsAndFingerprint.test_fingerprint_ignores_face_order_but_not_winding",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0062,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestExpectationsAndFingerprint.test_fingerprint_stable_and_sensitive",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_degenerate_faces",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0001,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_duplicate_faces",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0001,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_duplicate_vertices",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0001,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_fin_face_nonmanifold",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_inverted_cube_negative_volume",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_islands",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0003,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_out_of_range_and_nan",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0001,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_single_flipped_face_inconsistent",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_triangle_mesh_regular_valence_is_six",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0005,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_integrity.TestProblemsDetected.test_wire_edge_and_loose_vert",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0001,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_all_relative_imports_resolve",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 1.1486,
+      "known_issue": "RF3-019",
+      "description": "Every relative import in the add-on points at an existing module or package.",
+      "message": "AssertionError: Lists differ: ['addon_common\\\\common\\\\updater_ops.py:34 [77 chars]ils'] != []\n\nFirst list contains 2 additional elements.\nFirst extra element 0:\n'addon_common\\\\common\\\\updater_ops.py:34 .addon_updater'\n\n+ []\n- ['addon_common\\\\common\\\\updater_ops.py:34 .addon_updater',\n-  'retopoflow\\\\blenderregister.py:1186 .addon_common.common.utils']"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_blenderregister_fallback_import_resolves",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0262,
+      "known_issue": "RF3-009",
+      "description": "Every relative import in blenderregister.py points at an existing module.",
+      "message": "AssertionError: Lists differ: ['line 1186: .addon_common.common.utils'] != []\n\nFirst list contains 1 additional elements.\nFirst extra element 0:\n'line 1186: .addon_common.common.utils'\n\n- ['line 1186: .addon_common.common.utils']\n+ []"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_no_classmethod_property_chaining",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.8145,
+      "known_issue": "RF3-003",
+      "description": "No @classmethod stacked on @property (broken on Python 3.13 / Blender 5.x).",
+      "message": "AssertionError: Lists differ: ['config\\\\options.py:1103 data', 'retopoflow\\\\rftool.py:238 icon_id'] != []\n\nFirst list contains 2 additional elements.\nFirst extra element 0:\n'config\\\\options.py:1103 data'\n\n- ['config\\\\options.py:1103 data', 'retopoflow\\\\rftool.py:238 icon_id']\n+ []"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_no_shadowed_methods_in_fsm",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.01,
+      "known_issue": "RF3-010",
+      "description": "RetopoFlow_FSM has no method defined twice.",
+      "message": "AssertionError: Lists differ: ['draw_rotate_post2d'] != []\n\nFirst list contains 1 additional elements.\nFirst extra element 0:\n'draw_rotate_post2d'\n\n- ['draw_rotate_post2d']\n+ []"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_relax_2d_implemented",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0052,
+      "known_issue": "RF3-016",
+      "description": "Relax.relax_2d has a body (is not `pass`).",
+      "message": "AssertionError: True is not false"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_sources_snap_helpers_reference_defined_names",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0012,
+      "known_issue": "RF3-012",
+      "description": "rf_sources.py does not reference the undefined class RFContext_Sources.",
+      "message": "AssertionError: Lists differ: [93, 97] != []\n\nFirst list contains 2 additional elements.\nFirst extra element 0:\n93\n\n- [93, 97]\n+ [] : RFContext_Sources referenced on these lines"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_strokes_extrude_t_implemented",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.009,
+      "known_issue": "RF3-015",
+      "description": "Strokes.extrude_t does more than alert the user.",
+      "message": "AssertionError: {'self.rfcontext.alert_user'} == {'self.rfcontext.alert_user'}"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestKnownIssuesStatic.test_tweak_move_uses_symmetry_mask",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0043,
+      "known_issue": "RF3-014",
+      "description": "Tweak.move_doit reads the symmetry mask into its own variable (not overwritten).",
+      "message": "AssertionError: True is not false : [\"opt_mask_boundary = options['tweak mask symmetry']\", \"opt_mask_boundary = options['tweak mask boundary']\", 'delta = Vec2D(self.rfcontext.actions.mouse - self.mousedown)', 'set2D_vert = self.rfcontext.set2D_vert', 'snap_vert = self.rfcontext.snap_vert', 'update_face_normal = self.rfcontext.update_face_normal', 'co2D = xy + delta * strength', 'co = bmv.co', 'p, d = (None, None)', 'dist = self.rfcontext.Point_to_depth(xyz)', 'bmv.co = self.rfcontext.Point2D_to_Point(co2D, dist)', 'p_ = closest_point_segment(co, v0, v1)', 'd_ = (p_ - co).length', 'bmv.co = p', 'p, d = (p_, d_)']"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestSourceCompiles.test_all_files_compile_without_warnings",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.5809,
+      "known_issue": null,
+      "description": "Every add-on .py file compiles under this Python without SyntaxError/SyntaxWarning.",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestToolSwitchingPure.test_quick_restore_clears_return_tool",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0027,
+      "known_issue": "RF3-011",
+      "description": "",
+      "message": "AssertionError: <tests.unit.test_rf_static.TestToolSwitchingPure.test_quick_restore_clears_return_tool.<locals>.Tool object at 0x000001B79B5BE850> is not None"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestUndoStackPure.test_break_repeatable",
+      "category": "U",
+      "status": "xfail",
+      "duration_s": 0.0034,
+      "known_issue": "RF3-013",
+      "description": "",
+      "message": "AttributeError: can't set attribute"
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestUndoStackPure.test_max_size",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0023,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestUndoStackPure.test_repeatable_push_collapses",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.0023,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.unit.test_rf_static.TestUndoStackPure.test_undo_redo_roundtrip",
+      "category": "U",
+      "status": "pass",
+      "duration_s": 0.002,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_fixtures.TestFixtures.test_every_fixture_matches_expectations",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 2.5043,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_fixtures.TestFixtures.test_fixtures_leave_no_orphan_data",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.2013,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_fixtures.TestFixtures.test_generation_is_deterministic",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 2.7763,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_fixtures.TestFixtures.test_hard_surface_has_marked_sharp_edges",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.004,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_load.TestHeadlessLoading.test_all_addon_modules_import_with_shim",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 4.0381,
+      "known_issue": null,
+      "description": "Every add-on module imports once the test shim is installed.",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_load.TestHeadlessLoading.test_blenderregister_register_unregister_roundtrip",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0053,
+      "known_issue": null,
+      "description": "blenderregister.register()/unregister() add and remove every class cleanly (with shim).",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_load.TestHeadlessLoading.test_options_import_without_shim",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 2.4882,
+      "known_issue": "RF3-018",
+      "description": "config.options imports in a clean background Blender without gpu.init() or a Drawing stub.",
+      "message": "AssertionError: 1 != 0 : AttributeError: 'NoneType' object has no attribute 'get_dpi_mult'\n\nError: script failed, expr: 'import sys; sys.path.insert(0, 'C:\\\\Users\\\\fatih\\\\AppData\\\\Local\\\\Claude-Data\\\\claude_pzs8sxrjxfjjc\\\\scratch-workspaces\\\\b4da6157-762a-4f04-a7fe-bf69cb608fb9\\\\18ef43db-15f2-4d21-b20d-af4bafc549cf\\\\scratch-2026-11-04-51884b'); import retopoflow.config.options', exiting."
+    },
+    {
+      "id": "tests.blender.test_rf_load.TestHeadlessLoading.test_tool_icon_id_is_int",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 0.0008,
+      "known_issue": "RF3-003",
+      "description": "RFTool.icon_id evaluates to an int usable as icon_value.",
+      "message": "AssertionError: <bound method icon_id of <class 'retopoflow.retopoflow.rftool_select.select.Select'>> is not an instance of <class 'int'>"
+    },
+    {
+      "id": "tests.blender.test_rf_load.TestHeadlessLoading.test_top_level_register_in_background",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 0.0008,
+      "known_issue": "RF3-017",
+      "description": "The add-on's top-level register() registers its classes in background mode.",
+      "message": "AssertionError: False is not true"
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFSource.test_nearest_is_on_surface",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0145,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFSource.test_plane_crawl_on_cylinder_makes_closed_ring",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0104,
+      "known_issue": null,
+      "description": "Contours core: crawling a horizontal plane around the cylinder returns a closed ring.",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFSource.test_raycast_hits_lie_on_surface",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0157,
+      "known_issue": null,
+      "description": "Rays toward a transformed sphere hit it, and every hit lies on the world-space surface.",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFSource.test_source_loading_does_not_modify_valid_sources",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 3.0856,
+      "known_issue": null,
+      "description": "RFSource.new leaves geometry, transform, modifiers and properties of valid sources untouched.",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFSource.test_source_loading_does_not_validate_user_mesh",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 0.0027,
+      "known_issue": "RF3-006",
+      "description": "RFSource.new must not 'repair' the user's mesh data (it runs Mesh.validate()).",
+      "message": "AssertionError: 1 != 2"
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFTarget.test_commit_preserves_shared_mesh_users",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 0.0057,
+      "known_issue": "RF3-001",
+      "description": "Committing a target whose mesh is shared must keep the other object and its mesh intact.",
+      "message": "AssertionError: unexpectedly None : object 'shared_b' sharing mesh 'shared_a' was deleted by the commit"
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFTarget.test_commit_writes_edit_to_object",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0078,
+      "known_issue": null,
+      "description": "Editing the target BMesh and committing (clean) updates the object's mesh; topology stays valid.",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFTarget.test_target_setup_does_not_add_modifiers",
+      "category": "B",
+      "status": "xfail",
+      "duration_s": 0.0036,
+      "known_issue": "RF3-005",
+      "description": "",
+      "message": "AssertionError: Lists differ: [('Mirror', 'MIRROR'), ('Displace', 'DISPLACE')] != []\n\nFirst list contains 2 additional elements.\nFirst extra element 0:\n('Mirror', 'MIRROR')\n\n- [('Mirror', 'MIRROR'), ('Displace', 'DISPLACE')]\n+ []"
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFTarget.test_target_setup_keeps_geometry",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0076,
+      "known_issue": null,
+      "description": "",
+      "message": ""
+    },
+    {
+      "id": "tests.blender.test_rf_mesh_layer.TestRFTarget.test_undo_copy_is_independent",
+      "category": "B",
+      "status": "pass",
+      "duration_s": 0.0037,
+      "known_issue": null,
+      "description": "The deep copy used for undo snapshots is unaffected by later edits.",
+      "message": ""
+    }
+  ],
+  "blender": {
+    "status": "ran",
+    "exit_code": 0,
+    "elapsed_s": 262.2,
+    "log": "tests\\_out\\blender_run.log",
+    "suite": "blender-background",
+    "blender_version": "5.2.3 LTS",
+    "blender_binary": "D:\\SteamLibrary\\steamapps\\common\\Blender\\blender.exe",
+    "python": "3.13.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "background": true,
+    "started": "2026-11-06T12:11:51",
+    "gpu_backend": "OPENGL"
+  },
+  "fixtures": {
+    "quad_plane": {
+      "description": "10x10 quad grid, 2x2 m, open",
+      "report": {
+        "name": "rep_quad_plane",
+        "verts": 121,
+        "edges": 220,
+        "faces": 100,
+        "tris": 0,
+        "quads": 100,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 40,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 0,
+        "poles": {},
+        "pole_regular_valence": 4,
+        "signed_volume": null,
+        "euler_characteristic": 1,
+        "tolerance": 2.8284271247461903e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "91d6db6466663dffd4dc2d140d3654f4080510f3d7166fcfac462d671288db0e"
+    },
+    "dense_tri_surface": {
+      "description": "200x200 wavy grid, triangulated (80k tris)",
+      "report": {
+        "name": "rep_dense_tri_surface",
+        "verts": 40401,
+        "edges": 120400,
+        "faces": 80000,
+        "tris": 80000,
+        "quads": 0,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 800,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 0,
+        "poles": {},
+        "pole_regular_valence": 6,
+        "signed_volume": null,
+        "euler_characteristic": 1,
+        "tolerance": 2.835488554066933e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "30ca634b381cb089a34bd734816fff51f96a3441a6fbf75395a75a222d2ec7c0"
+    },
+    "cylinder": {
+      "description": "capped cylinder r=0.5 h=2, 32 segments, 16 rings",
+      "report": {
+        "name": "rep_cylinder",
+        "verts": 546,
+        "edges": 1120,
+        "faces": 576,
+        "tris": 64,
+        "quads": 512,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "32": 2
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 1.5607225188334353,
+        "euler_characteristic": 2,
+        "tolerance": 2.449489742783178e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "5136be4827371a4f1331403ebab8905a76836c6544177ba8828831bb1624976c"
+    },
+    "curved_cylinder": {
+      "description": "capped tube bent 90 deg along R=2 arc",
+      "report": {
+        "name": "rep_curved_cylinder",
+        "verts": 794,
+        "edges": 1608,
+        "faces": 816,
+        "tris": 48,
+        "quads": 768,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "24": 2
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 0.8777997347548713,
+        "euler_characteristic": 2,
+        "tolerance": 3.3075670719770737e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "ac9041bf2a394b6423acac1ec9562933700463a56bd89b5aad4ad74c1871c7fa"
+    },
+    "sphere": {
+      "description": "UV sphere 32x16, r=1",
+      "report": {
+        "name": "rep_sphere",
+        "verts": 482,
+        "edges": 992,
+        "faces": 512,
+        "tris": 64,
+        "quads": 448,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "32": 2
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 4.121938698810782,
+        "euler_characteristic": 2,
+        "tolerance": 3.4641005139296213e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "3d66aba589923e7fc9e9f6f6e25c8de86c890adaca54865605559ce2646eefbc"
+    },
+    "thin_curved_surface": {
+      "description": "half-pipe shell, 2 mm thick, closed",
+      "report": {
+        "name": "rep_thin_curved_surface",
+        "verts": 1722,
+        "edges": 3440,
+        "faces": 1720,
+        "tris": 0,
+        "quads": 1720,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "3": 8
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 0.01257540076452473,
+        "euler_characteristic": 2,
+        "tolerance": 3.0033332191223747e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "0d41c0fa54ad6385f4c92fb9beb43e795097497b76d9bdf0e2c5bb63b504879c"
+    },
+    "mesh_with_poles": {
+      "description": "quad sphere (8 valence-3 poles) + 5-pole disc",
+      "report": {
+        "name": "rep_mesh_with_poles",
+        "verts": 229,
+        "edges": 447,
+        "faces": 221,
+        "tris": 0,
+        "quads": 221,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 10,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 2,
+        "closed_islands": 1,
+        "poles": {
+          "3": 8,
+          "5": 1
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 4.051249974335153,
+        "euler_characteristic": 3,
+        "tolerance": 5.371331658519138e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "6b5c9313bba204dfde3a6f8b37c10fe22da513483cd34a8588177ce297e05c9c"
+    },
+    "open_boundary": {
+      "description": "open tube, two boundary loops",
+      "report": {
+        "name": "rep_open_boundary",
+        "verts": 288,
+        "edges": 544,
+        "faces": 256,
+        "tris": 0,
+        "quads": 256,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 64,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 0,
+        "poles": {},
+        "pole_regular_valence": 4,
+        "signed_volume": null,
+        "euler_characteristic": 0,
+        "tolerance": 2.449489742783178e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "1db624f4d541db6c8bc29c18de781fff8ae2f64ca3e77cb0ffe291d36ce69e23"
+    },
+    "non_manifold": {
+      "description": "grid + fin face + wire edge + loose vertex",
+      "report": {
+        "name": "rep_non_manifold",
+        "verts": 30,
+        "edges": 44,
+        "faces": 17,
+        "tris": 0,
+        "quads": 17,
+        "ngons": 0,
+        "loose_verts": 1,
+        "wire_edges": 1,
+        "boundary_edges": 19,
+        "nonmanifold_edges": 1,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 3,
+        "closed_islands": 0,
+        "poles": {},
+        "pole_regular_valence": 4,
+        "signed_volume": null,
+        "euler_characteristic": 3,
+        "tolerance": 4.5e-06
+      },
+      "problems": [
+        "1 non-manifold edge(s): shared by more than two faces",
+        "1 wire edge(s): edges without any face",
+        "1 loose vertex/vertices: not used by any edge or face"
+      ],
+      "expectation_mismatches": [],
+      "fingerprint": "3bbdd44aa7842a554f9ace204ca112de96b8a531a2890133e2ee54e0094b97fb"
+    },
+    "disconnected_islands": {
+      "description": "three separate 2 m cubes",
+      "report": {
+        "name": "rep_disconnected_islands",
+        "verts": 24,
+        "edges": 36,
+        "faces": 18,
+        "tris": 0,
+        "quads": 18,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 3,
+        "closed_islands": 3,
+        "poles": {
+          "3": 24
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 24.000000000000004,
+        "euler_characteristic": 6,
+        "tolerance": 8.48528137423857e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "b50dc2d812ba4aa6f5a58c5afe24650c812754fa2bffa94cf8e25e0faa7b9276"
+    },
+    "hard_surface": {
+      "description": "box with a top pocket, sharp edges marked",
+      "report": {
+        "name": "rep_hard_surface",
+        "verts": 16,
+        "edges": 28,
+        "faces": 14,
+        "tris": 0,
+        "quads": 14,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "3": 8
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 6.971370972799348,
+        "euler_characteristic": 2,
+        "tolerance": 3.4641016151377543e-06
+      },
+      "problems": [],
+      "expectation_mismatches": [],
+      "fingerprint": "24595b57c4a17da1b42914ef987995cfea4f843ca326377b1da1f7f82a6e7327"
+    },
+    "flipped_normals_partial": {
+      "description": "UV sphere, faces above z=0.5 flipped",
+      "report": {
+        "name": "rep_flipped_normals_partial",
+        "verts": 482,
+        "edges": 992,
+        "faces": 512,
+        "tris": 64,
+        "quads": 448,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 32,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "32": 2
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": 2.290026493735838,
+        "euler_characteristic": 2,
+        "tolerance": 3.4641005139296213e-06
+      },
+      "problems": [
+        "32 edge(s) with inconsistent face winding: neighbouring normals are flipped"
+      ],
+      "expectation_mismatches": [],
+      "fingerprint": "8321702971a08d4380ecd2451468848dbf85db78cbc35ae13e906ca086f09f36"
+    },
+    "flipped_normals_all": {
+      "description": "UV sphere with all normals inward",
+      "report": {
+        "name": "rep_flipped_normals_all",
+        "verts": 482,
+        "edges": 992,
+        "faces": 512,
+        "tris": 64,
+        "quads": 448,
+        "ngons": 0,
+        "loose_verts": 0,
+        "wire_edges": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "inconsistent_edges": 0,
+        "duplicate_verts": 0,
+        "degenerate_faces": 0,
+        "duplicate_faces": 0,
+        "out_of_range_indices": 0,
+        "nonfinite_verts": 0,
+        "islands": 1,
+        "closed_islands": 1,
+        "poles": {
+          "32": 2
+        },
+        "pole_regular_valence": 4,
+        "signed_volume": -4.121938698810782,
+        "euler_characteristic": 2,
+        "tolerance": 3.4641005139296213e-06
+      },
+      "problems": [
+        "closed geometry has negative volume: normals point inward"
+      ],
+      "expectation_mismatches": [],
+      "fingerprint": "671b8fa19b4b3b9a64f901edf2e60535e986d83a4e944cf8edc749663f1bcbb0"
+    }
+  },
+  "perf": {
+    "note": "seconds, median of 3 unless noted; machine-specific",
+    "fixtures": {
+      "quad_plane": {
+        "build_s": 0.0004,
+        "meshcheck_s": 0.004,
+        "faces": 100
+      },
+      "dense_tri_surface": {
+        "build_s": 0.1692,
+        "meshcheck_s": 2.255,
+        "faces": 80000
+      },
+      "cylinder": {
+        "build_s": 0.0013,
+        "meshcheck_s": 0.0193,
+        "faces": 576
+      },
+      "curved_cylinder": {
+        "build_s": 0.0021,
+        "meshcheck_s": 0.0277,
+        "faces": 816
+      },
+      "sphere": {
+        "build_s": 0.0074,
+        "meshcheck_s": 0.0181,
+        "faces": 512
+      },
+      "thin_curved_surface": {
+        "build_s": 0.0052,
+        "meshcheck_s": 0.0643,
+        "faces": 1720
+      },
+      "mesh_with_poles": {
+        "build_s": 0.0011,
+        "meshcheck_s": 0.0099,
+        "faces": 221
+      },
+      "open_boundary": {
+        "build_s": 0.001,
+        "meshcheck_s": 0.0086,
+        "faces": 256
+      },
+      "non_manifold": {
+        "build_s": 0.0002,
+        "meshcheck_s": 0.0008,
+        "faces": 17
+      },
+      "disconnected_islands": {
+        "build_s": 0.0005,
+        "meshcheck_s": 0.001,
+        "faces": 18
+      },
+      "hard_surface": {
+        "build_s": 0.0024,
+        "meshcheck_s": 0.0005,
+        "faces": 14
+      },
+      "flipped_normals_partial": {
+        "build_s": 0.0102,
+        "meshcheck_s": 0.0169,
+        "faces": 512
+      },
+      "flipped_normals_all": {
+        "build_s": 0.0074,
+        "meshcheck_s": 0.0184,
+        "faces": 512
+      }
+    },
+    "source_loading": {
+      "sphere_8k": {
+        "faces": 8192,
+        "rfsource_new_s": 0.0472,
+        "rfsource_bvh_rebuild_s": 0.0029,
+        "blender_bvh_fromobject_s": 0.0207,
+        "raycast_1000_s": 0.0262,
+        "rss_delta_mb_after_load": 0.0
+      },
+      "sphere_131k": {
+        "faces": 131072,
+        "rfsource_new_s": 1.0121,
+        "rfsource_bvh_rebuild_s": 0.0709,
+        "blender_bvh_fromobject_s": 0.3914,
+        "raycast_1000_s": 0.0301,
+        "rss_delta_mb_after_load": 130.8
+      },
+      "sphere_524k": {
+        "faces": 524288,
+        "rfsource_new_s": 3.5663,
+        "rfsource_bvh_rebuild_s": 0.336,
+        "blender_bvh_fromobject_s": 1.4642,
+        "raycast_1000_s": 0.0378,
+        "rss_delta_mb_after_load": 491.1
+      }
+    },
+    "target_20k": {
+      "faces": 19881,
+      "rftarget_new_s": 0.1471,
+      "undo_snapshot_deepcopy_s": 0.0863,
+      "rss_mb_per_undo_snapshot": 14.18,
+      "commit_clean_s": 0.1303
+    },
+    "peak_rss_mb": 1064.2890625
+  },
+  "summary": {
+    "U": {
+      "pass": 19,
+      "xfail": 10
+    },
+    "B": {
+      "pass": 13,
+      "xfail": 6
+    }
+  }
+}

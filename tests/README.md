@@ -1,0 +1,92 @@
+# RetopoFlow test infrastructure
+
+The add-on lives in `retopoflow/`. Tests live outside it in `tests/`, so they are never packaged.
+
+## Test categories
+
+| Code | What | Runs where | Automated |
+|---|---|---|---|
+| **U** | Unit and static tests: `tests/meshcheck`, AST checks of the add-on source, bpy-free RF modules | System Python 3.11+ | yes |
+| **B** | Blender background tests: fixtures, RF3 import/registration, RFSource/RFTarget on real bpy/bmesh, plus performance numbers | `blender -b --factory-startup` | yes |
+| **I** | Interactive viewport tests: modal tools, mouse and keyboard, drawing | Live Blender with a 3D View | **no**. See `manual/CHECKLIST.md` |
+| **V** | Manual visual checks | A human looking at the viewport | **no**. See `manual/CHECKLIST.md` |
+
+A B-test result is never reported as an I or V result. The B suite cannot open a 3D View.
+
+## Running
+
+```bash
+python tests/run_all.py
+```
+
+```bash
+python tests/run_all.py --blender "D:/SteamLibrary/steamapps/common/Blender/blender.exe"
+```
+
+```bash
+python tests/run_all.py --no-perf
+```
+
+```bash
+python tests/run_all.py --save-baseline m03_baseline
+```
+
+```bash
+python tests/compare_results.py tests/baseline/m02_baseline.json tests/_out/results_latest.json
+```
+
+Run commands from the repository root.
+
+- `--no-perf` skips the performance measurements, which take about 4 minutes. The tests themselves take about 25 s.
+- Blender is located through `--blender`, the `RF_BLENDER` environment variable, or a list of common install paths. If none is found, the B suite is reported as **not run**, never as passed.
+- Results go to `tests/_out/results_latest.json` and a timestamped copy. The Blender log is written to `tests/_out/blender_run.log`.
+- Exit code 1 means a test failed, errored, or unexpectedly passed (XPASS).
+
+To get every fixture in one `.blend` file for looking at in the viewport:
+
+```bash
+blender -b --factory-startup --python tests/fixtures/generate.py -- --save tests/_out/fixtures.blend
+```
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| `pass` | Correct behavior verified |
+| `fail` / `error` | A regression or a broken test. Must be fixed. |
+| `xfail` | Reproduces a **known RF3 defect** (`@known_issue('RF3-xxx')`). The test asserts the *correct* behavior. |
+| `xpass` | A known defect no longer reproduces. Remove the decorator in the same change that fixes it. |
+| `skip` | Not applicable in this environment |
+
+Known defect IDs and descriptions are listed in `tests/common/known_issues.py`.
+
+## Layout
+
+```
+tests/
+  run_all.py              U + B orchestration -> one JSON results file
+  compare_results.py      diff two results files (status changes, fixture integrity, perf)
+  meshcheck/              pure-Python mesh integrity checker (MeshData -> MeshReport)
+  fixtures/generate.py    13 deterministic procedural fixtures + documented expectations
+  unit/                   U tests
+  blender/                B tests, the background runner, bpy adapters, perf baseline,
+                          rf_headless.py (test-only shim to import RF3 headless)
+  common/                 known-issue catalog, result recording, paths
+  manual/CHECKLIST.md     I/V checks (not automated)
+  baseline/               committed baseline results for comparison
+  _out/                   generated output (git-ignored)
+```
+
+## Mesh integrity report
+
+`check_mesh()` reports the following counts and properties:
+
+- **Counts:** verts, edges, faces, and tris, quads and n-gons.
+- **Topology defects:** loose verts, wire edges, boundary edges, non-manifold edges (edges with more than 2 faces), inconsistent winding edges, duplicate verts (tolerance is 1e-6 × the bounding-box diagonal), degenerate faces, duplicate faces, out-of-range indices, and NaN or inf coordinates.
+- **Structure:** islands, closed islands, poles (interior vertices with a valence other than 4), and the signed volume of closed islands (positive means the normals point outward).
+
+`report.problems()` turns the defects into plain-language sentences. `report.summary_lines()` prints a short readable summary.
+
+## Headless shim (RF3-018)
+
+RF3 cannot be imported in background mode as shipped. `tests/blender/rf_headless.py` calls `gpu.init()` and registers a stub that answers only `get_dpi_mult()`, in the test process only. Any other drawing call raises, so tests cannot silently depend on real drawing. The add-on code is not modified.

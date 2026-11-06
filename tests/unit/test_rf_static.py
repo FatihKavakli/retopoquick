@@ -1,0 +1,214 @@
+"""U: static and pure-Python checks of the RetopoFlow source (no bpy needed).
+
+These read the add-on source with `ast`, or load bpy-free modules directly by path.
+"""
+
+import ast
+import importlib.util
+import unittest
+import warnings
+from pathlib import Path
+
+from tests.common import ADDON_DIR
+from tests.common.known_issues import known_issue
+
+PY_FILES = sorted(p for p in ADDON_DIR.rglob('*.py') if '__pycache__' not in p.parts)
+
+
+def parse(path):
+    return ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+
+
+def find_class(tree, name):
+    return next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == name)
+
+
+def find_method(cls, name):
+    return [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == name]
+
+
+def load_by_path(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestSourceCompiles(unittest.TestCase):
+    def test_all_files_compile_without_warnings(self):
+        """Every add-on .py file compiles under this Python without SyntaxError/SyntaxWarning."""
+        problems = []
+        for p in PY_FILES:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter('always')
+                try:
+                    compile(p.read_text(encoding='utf-8'), str(p), 'exec', dont_inherit=True)
+                except SyntaxError as e:
+                    problems.append(f'{p.relative_to(ADDON_DIR)}:{e.lineno} {e.msg}')
+                problems += [f'{p.relative_to(ADDON_DIR)}:{x.lineno} {x.message}' for x in w]
+        self.assertEqual(problems, [])
+        self.assertGreaterEqual(len(PY_FILES), 151)
+
+
+class TestKnownIssuesStatic(unittest.TestCase):
+    @known_issue('RF3-003')
+    def test_no_classmethod_property_chaining(self):
+        """No @classmethod stacked on @property (broken on Python 3.13 / Blender 5.x)."""
+        found = []
+        for p in PY_FILES:
+            for n in ast.walk(parse(p)):
+                if isinstance(n, ast.FunctionDef):
+                    decos = [ast.unparse(d) for d in n.decorator_list]
+                    if 'classmethod' in decos and 'property' in decos:
+                        found.append(f'{p.relative_to(ADDON_DIR)}:{n.lineno} {n.name}')
+        self.assertEqual(found, [])
+
+    @known_issue('RF3-009')
+    def test_blenderregister_fallback_import_resolves(self):
+        """Every relative import in blenderregister.py points at an existing module."""
+        path = ADDON_DIR / 'retopoflow' / 'blenderregister.py'
+        missing = []
+        for n in ast.walk(parse(path)):
+            if isinstance(n, ast.ImportFrom) and n.level:
+                base = path.parent
+                for _ in range(n.level - 1):
+                    base = base.parent
+                target = base.joinpath(*(n.module or '').split('.'))
+                # a directory without __init__.py is still importable (namespace package)
+                if not (target.with_suffix('.py').exists() or target.is_dir()):
+                    missing.append(f'line {n.lineno}: {"." * n.level}{n.module}')
+        self.assertEqual(missing, [])
+
+    @known_issue('RF3-019')
+    def test_all_relative_imports_resolve(self):
+        """Every relative import in the add-on points at an existing module or package."""
+        missing = []
+        for path in PY_FILES:
+            if 'scripts' in path.relative_to(ADDON_DIR).parts:
+                continue
+            for n in ast.walk(parse(path)):
+                if isinstance(n, ast.ImportFrom) and n.level:
+                    base = path.parent
+                    for _ in range(n.level - 1):
+                        base = base.parent
+                    target = base.joinpath(*(n.module or '').split('.')) if n.module else base
+                    if not (target.with_suffix('.py').exists() or target.is_dir()):
+                        missing.append(f'{path.relative_to(ADDON_DIR)}:{n.lineno} {"." * n.level}{n.module}')
+        self.assertEqual(missing, [])
+
+    @known_issue('RF3-010')
+    def test_no_shadowed_methods_in_fsm(self):
+        """RetopoFlow_FSM has no method defined twice."""
+        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'rf' / 'rf_fsm.py'), 'RetopoFlow_FSM')
+        names = [n.name for n in cls.body if isinstance(n, ast.FunctionDef)
+                 and not any(ast.unparse(d).endswith(('.setter', '.deleter')) for d in n.decorator_list)]
+        dups = sorted({n for n in names if names.count(n) > 1})
+        self.assertEqual(dups, [])
+
+    @known_issue('RF3-012')
+    def test_sources_snap_helpers_reference_defined_names(self):
+        """rf_sources.py does not reference the undefined class RFContext_Sources."""
+        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_sources.py').read_text(encoding='utf-8')
+        lines = [i + 1 for i, line in enumerate(src.splitlines()) if 'RFContext_Sources' in line]
+        self.assertEqual(lines, [], 'RFContext_Sources referenced on these lines')
+
+    @known_issue('RF3-014')
+    def test_tweak_move_uses_symmetry_mask(self):
+        """Tweak.move_doit reads the symmetry mask into its own variable (not overwritten)."""
+        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'rftool_tweak' / 'tweak.py'), 'Tweak')
+        fn = find_method(cls, 'move_doit')[0]
+        assigns = [ast.unparse(n) for n in ast.walk(fn) if isinstance(n, ast.Assign)]
+        self.assertFalse(any(a.startswith('opt_mask_boundary = ') and 'symmetry' in a for a in assigns), assigns)
+
+    @known_issue('RF3-015')
+    def test_strokes_extrude_t_implemented(self):
+        """Strokes.extrude_t does more than alert the user."""
+        tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_strokes' / 'strokes_insert.py')
+        fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'extrude_t')
+        calls = {ast.unparse(c.func) for c in ast.walk(fn) if isinstance(c, ast.Call)}
+        self.assertNotEqual(calls, {'self.rfcontext.alert_user'})
+
+    @known_issue('RF3-016')
+    def test_relax_2d_implemented(self):
+        """Relax.relax_2d has a body (is not `pass`)."""
+        tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_relax' / 'relax.py')
+        fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'relax_2d')
+        self.assertFalse(len(fn.body) == 1 and isinstance(fn.body[0], ast.Pass))
+
+
+class TestUndoStackPure(unittest.TestCase):
+    """addon_common/common/undostack.py has no bpy dependency; exercise it directly."""
+
+    def setUp(self):
+        mod = load_by_path('rf_undostack', ADDON_DIR / 'addon_common' / 'common' / 'undostack.py')
+        self.state = {'v': 0}
+        self.stack = mod.UndoStack(lambda key: dict(self.state), lambda st, **kw: self.state.update(st), max_size=3)
+
+    def test_undo_redo_roundtrip(self):
+        self.stack.push('a'); self.state['v'] = 1
+        self.stack.push('b'); self.state['v'] = 2
+        self.stack.pop()                      # undo -> state before 'b'
+        self.assertEqual(self.state['v'], 1)
+        self.stack.pop(undo=False)            # redo
+        self.assertEqual(self.state['v'], 2)
+
+    def test_max_size(self):
+        for i in range(5):
+            self.stack.push(str(i))
+        self.assertEqual(len(self.stack.keys()), 3)
+
+    def test_repeatable_push_collapses(self):
+        self.stack.push('count', repeatable=True)
+        self.stack.push('count', repeatable=True)
+        self.assertEqual(self.stack.keys(), ['count'])
+
+    @known_issue('RF3-013')
+    def test_break_repeatable(self):
+        self.stack.push('count', repeatable=True)
+        self.stack.break_repeatable()
+        self.stack.push('count', repeatable=True)
+        self.assertEqual(self.stack.keys(), ['count', 'count'])
+
+
+class TestToolSwitchingPure(unittest.TestCase):
+    """RetopoFlow_Tools.select_rftool / quick_restore_rftool on a minimal fake context.
+
+    rf_tools.py imports tool modules (bpy), so the two methods are extracted with ast and
+    compiled in isolation; their bodies are unchanged.
+    """
+
+    @known_issue('RF3-011')
+    def test_quick_restore_clears_return_tool(self):
+        tree = parse(ADDON_DIR / 'retopoflow' / 'rf' / 'rf_tools.py')
+        cls = find_class(tree, 'RetopoFlow_Tools')
+        body = [n for n in cls.body if isinstance(n, ast.FunctionDef)
+                and n.name in {'select_rftool', 'quick_restore_rftool'}]
+        ns = {'options': {}}
+        module = ast.Module(body=[ast.ClassDef(name='T', bases=[], keywords=[], body=body,
+                                               decorator_list=[], type_params=[])],
+                            type_ignores=[])
+        exec(compile(ast.fix_missing_locations(module), 'rf_tools_extract', 'exec'), ns)
+
+        class Tool:
+            def __init__(self, name): self.name = name
+
+        class Fake(ns['T']):
+            def __init__(self):
+                self.rftool = Tool('Tweak')
+                self._rftool_return = Tool('PolyPen')
+                self.ui_updates = 0
+            def _select_rftool(self, rftool, *, reset=True, quick=False):
+                changed = rftool is not self.rftool
+                self.rftool = rftool
+                return changed
+            def _update_rftool_ui(self):
+                self.ui_updates += 1
+
+        f = Fake()
+        f.quick_restore_rftool()
+        self.assertEqual(f.rftool.name, 'PolyPen')
+        self.assertIsNone(f._rftool_return)
+
+
+if __name__ == '__main__':
+    unittest.main()

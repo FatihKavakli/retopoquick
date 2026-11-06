@@ -1,0 +1,136 @@
+"""Run every automated test and write one comparable results file.
+
+    python tests/run_all.py [--blender PATH] [--no-perf] [--no-blender] [--save-baseline NAME]
+
+Categories in the output:
+    U  unit / static tests, system Python, no Blender
+    B  Blender background tests (`blender -b --factory-startup`), real bpy/bmesh
+Interactive viewport (I) and manual visual (V) checks are NOT automated; see tests/manual/.
+
+Blender is located via --blender, the RF_BLENDER environment variable, or a list of
+common install paths. If none is found, the B suite is reported as "not run" (never as passed).
+
+Output: tests/_out/results_latest.json (+ a timestamped copy). With --save-baseline NAME the
+file is also copied to tests/baseline/NAME.json for later comparison (tests/compare_results.py).
+Exit code 1 if any test fails, errors or unexpectedly passes.
+"""
+
+import io
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from tests.common import OUT_DIR  # noqa: E402
+from tests.common.known_issues import KNOWN_ISSUES  # noqa: E402
+from tests.common.results import run_suite, summarize  # noqa: E402
+
+CANDIDATE_BLENDERS = [
+    r'D:\SteamLibrary\steamapps\common\Blender\blender.exe',
+    r'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe',
+    r'C:\Program Files\Blender Foundation\Blender 4.2\blender.exe',
+    r'C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe',
+    '/Applications/Blender.app/Contents/MacOS/Blender',
+    '/usr/bin/blender',
+]
+
+
+def find_blender(explicit):
+    for c in [explicit, os.environ.get('RF_BLENDER')] + CANDIDATE_BLENDERS:
+        if c and Path(c).is_file():
+            return c
+    return shutil.which('blender')
+
+
+def git_info():
+    def run(*a):
+        try:
+            return subprocess.run(['git', *a], cwd=REPO, capture_output=True, text=True, timeout=30).stdout.strip()
+        except Exception:
+            return None
+    return {'commit': run('rev-parse', 'HEAD'), 'branch': run('rev-parse', '--abbrev-ref', 'HEAD'),
+            'dirty': bool(run('status', '--porcelain'))}
+
+
+def main():
+    argv = sys.argv[1:]
+    opt = lambda k: argv[argv.index(k) + 1] if k in argv else None
+    out = {
+        'meta': {'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'host_python': sys.version.split()[0],
+                 'platform': platform.platform(), 'git': git_info()},
+        'known_issues': KNOWN_ISSUES,
+        'not_automated': 'Interactive viewport (I) and manual visual (V) checks: see tests/manual/CHECKLIST.md',
+    }
+
+    # ---- U: unit/static tests in this Python --------------------------------------------
+    suite = unittest.defaultTestLoader.discover(str(REPO / 'tests' / 'unit'), top_level_dir=str(REPO))
+    buf = io.StringIO()
+    out['tests'] = run_suite(suite, category='U', stream=buf)
+    print(buf.getvalue())
+
+    # ---- B: Blender background suite ------------------------------------------------------
+    blender = None if '--no-blender' in argv else find_blender(opt('--blender'))
+    if not blender:
+        out['blender'] = {'status': 'not run',
+                          'reason': 'Blender executable not found' if '--no-blender' not in argv else 'disabled by --no-blender'}
+        print('\n*** Blender background tests NOT RUN:', out['blender']['reason'])
+    else:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        bjson = OUT_DIR / 'blender_results.json'
+        blog = OUT_DIR / 'blender_run.log'
+        if bjson.exists():
+            bjson.unlink()
+        cmd = [blender, '-b', '--factory-startup', '--python',
+               str(REPO / 'tests' / 'blender' / 'run_blender_suite.py'), '--', '--out', str(bjson)]
+        if '--no-perf' in argv:
+            cmd.append('--no-perf')
+        t0 = time.perf_counter()
+        with open(blog, 'w', encoding='utf-8', errors='replace') as log:
+            proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
+        elapsed = round(time.perf_counter() - t0, 1)
+        if bjson.exists():
+            b = json.loads(bjson.read_text(encoding='utf-8'))
+            out['blender'] = {'status': 'ran', 'exit_code': proc.returncode, 'elapsed_s': elapsed,
+                              'log': str(blog.relative_to(REPO)), **b['meta']}
+            out['tests'] += b['tests']
+            for k in ('fixtures', 'perf', 'fixtures_error', 'perf_error'):
+                if k in b:
+                    out[k] = b[k]
+        else:
+            out['blender'] = {'status': 'crashed', 'exit_code': proc.returncode, 'elapsed_s': elapsed,
+                              'log': str(blog.relative_to(REPO))}
+            print(f'\n*** Blender suite produced no results (exit {proc.returncode}); see {blog}')
+
+    out['summary'] = {cat: summarize([t for t in out['tests'] if t['category'] == cat]) for cat in ('U', 'B')}
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(out, indent=2, default=str)
+    (OUT_DIR / 'results_latest.json').write_text(text, encoding='utf-8')
+    (OUT_DIR / f'results_{stamp}.json').write_text(text, encoding='utf-8')
+    if opt('--save-baseline'):
+        dst = REPO / 'tests' / 'baseline' / f'{opt("--save-baseline")}.json'
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(text, encoding='utf-8')
+        print(f'baseline saved: {dst.relative_to(REPO)}')
+
+    print('\n==== SUMMARY ====')
+    for cat, s in out['summary'].items():
+        print(f'  {cat}: {s or "no tests run"}')
+    print(f'  Blender: {out["blender"]["status"]}')
+    attention = [t for t in out['tests'] if t['status'] in {'fail', 'error', 'xpass'}]
+    for t in attention:
+        print(f'  !! {t["status"].upper()} {t["id"]}: {t["message"][:200]}')
+    bad = bool(attention) or out['blender']['status'] == 'crashed' or 'fixtures_error' in out or 'perf_error' in out
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    main()
