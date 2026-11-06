@@ -125,9 +125,9 @@ def main():
             for c in g['cycles']:
                 out['tests'].append({
                     'id': f'tests.gui.session_cycle_{c["cycle"]}_{c["kind"]}', 'category': 'G',
-                    'status': 'pass' if c['ok'] else 'fail', 'duration_s': None, 'known_issue': None,
+                    'status': 'pass' if c.get('ok') else 'fail', 'duration_s': None, 'known_issue': None,
                     'description': 'enter RF, change settings, switch tools, cancel an operation, exit; state restored',
-                    'message': '; '.join(c['state_diff'] + c['steps'][-1:])[:2000],
+                    'message': '; '.join(c.get('state_diff', []) + c['steps'][-1:])[:2000],
                 })
             if g.get('errors'):
                 out['tests'].append({'id': 'tests.gui.script', 'category': 'G', 'status': 'error', 'duration_s': None,

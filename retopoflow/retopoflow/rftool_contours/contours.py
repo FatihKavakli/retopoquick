@@ -327,7 +327,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
 
         self.mousedown = self.rfcontext.actions.mouse
 
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
         self.rfcontext.split_target_visualization(verts=[v for vs in self.move_verts for v in vs])
         self.rfcontext.set_accel_defer(True)
 
@@ -455,7 +455,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
 
         self.grab_opts = {
             'mousedown': self.actions.mouse,
-            'timer': self.actions.start_timer(120.0),
+            'timer': self.start_timer(120.0),
         }
         self.rfcontext.split_target_visualization(verts=[v for vs in self.move_verts for v in vs])
         self.rfcontext.set_accel_defer(True)
@@ -568,7 +568,7 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
         self.rotate_about = self.rfcontext.Point_to_Point2D(sum(self.move_origins, Vec((0,0,0))) / len(self.move_origins))
         self.rotate_start = math.atan2(self.rotate_about.y - self.mousedown.y, self.rotate_about.x - self.mousedown.x)
 
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
         self.rfcontext.split_target_visualization(verts=[v for vs in self.move_verts for v in vs])
         self.rfcontext.set_accel_defer(True)
 

@@ -95,7 +95,7 @@ class RFWidget_BrushFalloff_Factory:
                 actions = self.rfcontext.actions
                 self._change_pre = dist
                 self._change_center = actions.mouse - Vec2D((dist, 0))
-                self._timer = self.actions.start_timer(120)
+                self._timer = self.rftool.start_timer(120, scope='activation')
                 tag_redraw_all('BrushFalloff change_enter')
 
             @FSM.on_state('change')

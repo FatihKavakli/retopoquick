@@ -66,6 +66,7 @@ class RetopoFlow_Normalize:
         factor=None,                            # ignored if None or <= 0
         context=None, space=None,
         restore_all=False,
+        keep_view=False,                        # with restore_all: do not touch view and clip
         view='SCALE',                           # {'SCALE', 'OVERRIDE', 'RESTORE', 'IGNORE'}
         view_distance=None, view_location=None, # ignored if view != 'OVERRIDE'
         clip='SCALE',                           # {'SCALE', 'OVERRIDE', 'RESTORE', 'IGNORE'}
@@ -73,15 +74,16 @@ class RetopoFlow_Normalize:
         mesh='SCALE',                           # {'SCALE', 'RESTORE', 'IGNORE'}
     ):
         assert context or space, f'Must specify either context or space'
-        if not space: space = get_view3d_space(context)
-        assert space.type == 'VIEW_3D', f"space.type must be 'VIEW_3D', not '{space.type}'"
-        r3d = space.region_3d
-
-        normalize_opts = sessionoptions['normalize']
-
         if restore_all:
             view = clip = mesh = 'RESTORE'
             factor = 1.0
+            if keep_view: view = clip = 'IGNORE'
+        if not space and not keep_view: space = get_view3d_space(context)
+        if space is not None:
+            assert space.type == 'VIEW_3D', f"space.type must be 'VIEW_3D', not '{space.type}'"
+        r3d = space.region_3d if space is not None else None
+
+        normalize_opts = sessionoptions['normalize']
 
         rf_target = RetopoFlow_Blender_Objects.get_target()
 
@@ -215,7 +217,18 @@ class RetopoFlow_Normalize:
     @staticmethod
     def end_normalize(context):
         print('RetopoFlow: unscaling from unit box')
-        RetopoFlow_Normalize._normalize_set(context=context, restore_all=True)
+        # the view and clip distances belong to the session's 3D View; if it was closed, only
+        # object scales are restored (RF3 'restored' the view of whichever 3D View remained)
+        from ...addon_common.common.blender import BlenderSettings
+        try:
+            space = BlenderSettings._space()
+        except (LookupError, StopIteration):
+            space = None
+        if space is not None:
+            RetopoFlow_Normalize._normalize_set(space=space, restore_all=True)
+        else:
+            print('RetopoFlow: the 3D View of the session is closed; view and clip distances are not restored')
+            RetopoFlow_Normalize._normalize_set(context=context, restore_all=True, keep_view=True)
 
     def start_normalize(self):
         print('RetopoFlow: scaling to unit box')

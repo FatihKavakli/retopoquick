@@ -42,6 +42,7 @@ from .rf.rf_ui              import RetopoFlow_UI
 from .rf.rf_ui_alert        import RetopoFlow_UI_Alert
 from .rf.rf_undo            import RetopoFlow_Undo
 from .rf.rf_updatersystem   import RetopoFlow_UpdaterSystem
+from .rf.rf_lifecycle       import RetopoFlow_Lifecycle
 
 from ..addon_common.common.blender import (
     tag_redraw_all,
@@ -77,6 +78,7 @@ class RetopoFlow(
     RetopoFlow_Grease,
     RetopoFlow_HelpSystem,
     RetopoFlow_Instrumentation,
+    RetopoFlow_Lifecycle,
     RetopoFlow_Normalize,
     RetopoFlow_PieMenu,
     RetopoFlow_Sources,
@@ -90,6 +92,7 @@ class RetopoFlow(
 ):
 
     instance = None
+    last_end = None                 # summary of the last session's end (see end())
 
     @classmethod
     def can_start(cls, context):
@@ -154,6 +157,8 @@ class RetopoFlow(
         self.reload_stylings()
         print(f'RetopoFlow: Starting... stylings {sw.elapsed():0.2f}')
 
+        self.setup_lifecycle()
+
         # the rest of setup is handled in `loading` state
         self.fsm.force_set_state('loading')
         print(f'RetopoFlow: Starting Total: {sw.total_elapsed():0.2f}')
@@ -168,7 +173,11 @@ class RetopoFlow(
             bpy.ops.object.mode_set(mode='OBJECT')
             bpy.ops.object.mode_set(mode='EDIT')
         failures_ui = {}
+        commit = getattr(self, '_done', None) == 'commit'
         failures = run_isolated('RetopoFlow: ending session', [
+            # first: unfinished operations end (cancelled unless committing) and every tool
+            # timer stops, before the target is written and anything is torn down
+            ('tools',            lambda: self.shutdown_tools(commit=commit)),
             ('normal check',     lambda: self.normal_check.stop()),
             ('option callbacks', options.clear_callbacks),
             ('blender state',    lambda: failures_ui.update(self.blender_ui_reset() or {})),
@@ -182,10 +191,24 @@ class RetopoFlow(
             # options are written 1 s after the last change by a timer; flush now so changes made
             # just before leaving (or quitting Blender) are not lost
             ('save options',     lambda: options.clean(force=True)),
+            ('workspace',        self.return_to_user_workspace),
         ])
         failures.update({f'blender state: {k}': v for k, v in failures_ui.items()})
         self.end_failures = failures
+        self.end_lifecycle = self.lifecycle_report() if hasattr(self, 'lifecycle_report') else None
+        # the operator is freed once the session ends: keep a summary of how it ended
+        RetopoFlow.last_end = {
+            'outcome':   getattr(self, '_done', None) or 'blender cancel',
+            'guard':     getattr(self, 'guard_tripped', None),
+            'lifecycle': self.end_lifecycle,
+            'failures':  dict(failures),
+        }
         RetopoFlow.instance = None
+        # tools keep class-level references to the session; drop them so the finished session
+        # (and anything it still references) can be freed
+        from .rftool import RFTool
+        for attr in ('rfcontext', 'drawing', 'actions', 'document'):
+            if getattr(RFTool, attr, None) is not None: setattr(RFTool, attr, None)
         try:
             bpy.ops.ed.undo_push(message="RetopoFlow Exit")
         except Exception as e:
@@ -193,13 +216,20 @@ class RetopoFlow(
 
 
 
+    def _loading_timer(self):
+        # stopped in 'loading' exit; owned by the session lifecycle so a failed load (no exit
+        # callback) cannot leave it running after the session (RF3 leaked it)
+        timer = self.actions.start_timer(120)
+        self.lifecycle.acquire('loading timer', timer.done, scope='activation')
+        return timer
+
     @FSM.on_state('loading', 'enter')
     def setup_next_stage_enter(self):
         win = UI_Element.fromHTMLFile(abspath('html/loading_dialog.html'))[0]
         self.document.body.append_child(win)
 
         self._setup_data = {
-            'timer':      self.actions.start_timer(120),
+            'timer':      self._loading_timer(),
             'ui_window':  win,
             'ui_div':     win.getElementById('loadingdiv'),
             'broken':     False,    # indicates if a setup stage broke

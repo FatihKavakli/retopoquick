@@ -1257,6 +1257,23 @@ def unregister():
         from .rfmesh.source_query import uninstall_all as _uninstall_source_cache
         _uninstall_source_cache()        # remove depsgraph/undo/load handlers of the source cache
     try:
+        # a session still running when the add-on is disabled: Blender drops the modal handler
+        # without calling it again, so end the session now (tools cancelled, settings, object
+        # scales and target restored, handlers removed) the same way a Blender cancel does
+        from .retopoflow import RetopoFlow
+        rf = RetopoFlow.instance
+        if rf is not None and getattr(rf, '_cc_stage', None) not in (None, 'quit'):
+            print('RetopoFlow: add-on disabled during a session; ending the session')
+            rf.cancel(bpy.context)
+    except Exception as e:
+        print(f'RetopoFlow: could not end the running session while unregistering: {e}')
+    try:
+        from ..addon_common.common.timerhandler import TimerHandler
+        stopped = TimerHandler.stop_all()
+        if stopped: print(f'RetopoFlow: stopped {stopped} timer(s) while unregistering')
+    except Exception as e:
+        print(f'RetopoFlow: could not stop timers while unregistering: {e}')
+    try:
         # viewport draw handlers and overlay timers of a session that is still running (the add-on
         # is being disabled or Blender quits): nothing may keep drawing with unloaded code
         from ..addon_common.common import draw_registry

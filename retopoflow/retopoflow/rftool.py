@@ -33,6 +33,7 @@ from ..addon_common.common.boundvar import (
     BoundString, BoundStringToBool,
 )
 from ..config.options import options, themes, visualization
+from .tool_lifecycle import ToolLifecycle
 
 
 rftools = {}
@@ -180,15 +181,125 @@ class RFTool:
         self.rfwidget = None
         self._fsm = FSM(self, start=start, reset_state=reset_state)
         self._draw = DrawCallbacks(self)
+        # lifecycle: an operation is everything between leaving and re-entering an idle state
+        self.lifecycle = ToolLifecycle(type(self).__name__, idle_states=(reset_state or start,))
+        self._idle_undo_depth = None
+        self._fsm.add_transition_listener(self._lifecycle_transition)
+        def on_state_exception(e, tool=self): tool._lifecycle_exception(e)
+        self._fsm.add_exception_callback(on_state_exception, universal=False)
+        self.lifecycle.end_hooks.append(self._restore_session_after_operation)
         self._gather_callbacks()
         self._callback('init')
         self._reset()
+
+    ##################################################################
+    # lifecycle (see tool_lifecycle.py)
+    #
+    #   activate()          the tool becomes the session's tool (switch, quick switch, start)
+    #   deactivate()        it stops being it (switch, session end): a running operation is
+    #                       cancelled (or confirmed on commit), widgets return to their idle
+    #                       state and every timer the tool started is stopped
+    #   cancel_operation()  Escape semantics from outside the tool: mesh restored to the undo
+    #                       depth at the start of the operation
+    #   confirm_operation() keep the result, leave the operation
+    #   start_timer()       timers are owned by the operation (or the activation) and cannot
+    #                       outlive it, whichever way it ends
+
+    def _undo_depth(self):
+        st = getattr(self.rfcontext, '_undostack', None)
+        return len(st._undo) if st is not None else None
+
+    def _lifecycle_transition(self, old, new):
+        depth = self._idle_undo_depth if self._idle_undo_depth is not None else self._undo_depth()
+        self.lifecycle.on_transition(old, new, undo_depth=depth)
+
+    def _restore_session_after_operation(self, reason):
+        # session-wide state an operation's enter callback may have changed; restored however
+        # the operation ended (its exit callback is skipped after an exception)
+        rf = self.rfcontext
+        if rf is None: return
+        rf.set_accel_defer(False)
+        if getattr(rf, 'fsm', None) is not None and rf.fsm.state == 'main' and hasattr(rf, 'fast_update_timer'):
+            rf.fast_update_timer.stop()
+        draw = getattr(rf, 'rftarget_draw', None)
+        if draw is not None and getattr(draw, 'split', None):
+            rf.clear_split_target_visualization()
+
+    def _lifecycle_exception(self, e):
+        '''
+        A state callback raised during an operation (the FSM then resets the state without
+        running its exit callback). RF3 kept the partial geometry and its undo step; the
+        operation is now undone like a cancel and reported in the viewport.
+        '''
+        if not self.lifecycle.is_operating: return
+        state = self.lifecycle.operation['state']
+        try:
+            self._undo_back_to(self.lifecycle.operation['undo_depth'])
+        finally:
+            self.lifecycle.end_operation(f'exception: {type(e).__name__}: {e}', outcome='failed')
+        rf = self.rfcontext
+        if rf is not None and hasattr(rf, 'show_overlay'):
+            rf.show_overlay('error', f'{self.name} {state} failed and was undone', rf.ERROR_MESSAGE_DURATION)
+
+    def _undo_back_to(self, depth):
+        st = getattr(self.rfcontext, '_undostack', None)
+        if st is None or depth is None: return
+        while len(st._undo) > depth:
+            self.rfcontext.undo_cancel()
+
+    @property
+    def is_operating(self):
+        return self.lifecycle.is_operating
+
+    def start_timer(self, hz, *, scope='operation'):
+        timer = RFTool.actions.start_timer(hz)
+        res = self.lifecycle.acquire(f'{hz:g} Hz timer', timer.stop, scope=scope)
+        timer.done = res.release            # stopping it early (exit callback) releases it once
+        return timer
+
+    def activate(self, reason=''):
+        self.lifecycle.activate(reason)
+
+    def cancel_operation(self, reason='cancel'):
+        if not self.lifecycle.is_operating: return False
+        self._undo_back_to(self.lifecycle.operation['undo_depth'])
+        self.lifecycle.end_operation(reason, outcome='cancelled')
+        self._fsm.force_set_state(self._fsm._reset_state, call_exit=True)
+        return True
+
+    def confirm_operation(self, reason='confirm'):
+        if not self.lifecycle.is_operating: return False
+        self.lifecycle.end_operation(reason, outcome='confirmed')
+        self._fsm.force_set_state(self._fsm._reset_state, call_exit=True)
+        return True
+
+    def _reset_widgets(self):
+        for rfwidget in getattr(self, 'rfwidgets', {}).values():
+            fsm = rfwidget._fsm
+            if fsm.state != fsm._reset_state:
+                fsm.force_set_state(fsm._reset_state, call_exit=True)
+
+    def deactivate(self, reason='', *, commit=False):
+        failures = []
+        for step in ((lambda: self.confirm_operation(reason)) if commit else (lambda: self.cancel_operation(reason)),
+                     self._reset_widgets):
+            try:
+                step()
+            except Exception as e:
+                failures.append(f'{type(e).__name__}: {e}')
+        self.lifecycle.deactivate(reason)
+        return failures
 
     def _reset(self):
         self._callback_after_navigating = {}
         self._callback_next_frame = {}
         RFTool._draw_count = -1
-        self._fsm.force_reset()
+        if self.lifecycle.is_operating:
+            # reset (undo/redo, re-selecting the tool) while an operation runs: it is over
+            self.lifecycle.end_operation('reset', outcome='abandoned')
+            self._fsm.force_reset(call_exit=True)
+        else:
+            self._fsm.force_reset()
         self._callback('reset')
         self._update_all()
 
@@ -198,6 +309,8 @@ class RFTool:
         self._callback('view change')
 
     def _fsm_update(self):
+        if not self.lifecycle.is_operating:
+            self._idle_undo_depth = self._undo_depth()   # an operation starting now returns here
         if   self.actions.mousemove:      self._callback('mouse move')
         elif self.actions.mousemove_prev: self._callback('mouse stop')
         return self._fsm.update()

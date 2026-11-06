@@ -67,7 +67,12 @@ class RetopoFlow_Tools:
             if reset: self.reset_rftool()
             return False
 
+        # the previous tool stops being active: an unfinished operation is cancelled and its
+        # timers/widget states end with it (nothing keeps running for an invisible tool)
+        if self.rftool is not None:
+            self.rftool.deactivate('quick switch' if quick else 'tool switch')
         self.rftool = rftool
+        self.rftool.activate('quick switch' if quick else 'tool switch')
         if reset:
             self.reset_rftool()
         self._update_rftool_ui()

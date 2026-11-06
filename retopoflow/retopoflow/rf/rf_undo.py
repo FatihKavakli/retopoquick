@@ -100,6 +100,22 @@ class RetopoFlow_Undo:
 
     @CookieCutter_Exceptions.Exception_Callback
     def undo_rollback_failed_action(self, e):
+        tool = getattr(self, 'rftool', None)
+        if tool is not None and getattr(tool, 'is_operating', False):
+            # the failed action is the tool's operation (it may have pushed several undo steps
+            # since it started): undo all of it, like a cancel
+            op = tool.lifecycle.operation
+            key = self._undostack.top_key() if hasattr(self, '_undostack') else op['state']
+            print(f'RetopoFlow: {tool.name} {op["state"]} failed ({type(e).__name__}: {e}); undoing the operation')
+            try:
+                tool._undo_back_to(op['undo_depth'])
+            finally:
+                tool.lifecycle.end_operation(f'exception: {type(e).__name__}', outcome='failed')
+            self._undo_event_depth = len(self._undostack._undo) if hasattr(self, '_undostack') else None
+            self.last_rolled_back_action = key
+            if hasattr(self, 'show_overlay'):
+                self.show_overlay('error', f'{tool.name} {op["state"]} failed and was undone', self.ERROR_MESSAGE_DURATION)
+            return
         depth = getattr(self, '_undo_event_depth', None)
         if depth is None or not hasattr(self, '_undostack'): return
         if len(self._undostack._undo) <= depth: return       # nothing pushed in this event

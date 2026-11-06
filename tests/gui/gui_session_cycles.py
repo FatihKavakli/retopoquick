@@ -14,6 +14,7 @@ The oracle reads Blender properties directly and never uses the add-on's own get
 """
 
 import json
+import os
 import sys
 import time
 import traceback
@@ -28,7 +29,12 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
 CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
-          'selection', 'viewport']
+          'selection', 'viewport', 'tool_lifecycle', 'guard_mode', 'guard_workspace', 'guard_viewport',
+          'addon_disable']
+GUARD_KINDS = {'guard_mode': 'mode changed', 'guard_workspace': 'workspace changed', 'guard_viewport': 'viewport closed'}
+# RF_GUI_ONLY=polypen,selection runs only those cycles (development); the full list is the acceptance run
+if os.environ.get('RF_GUI_ONLY'):
+    CYCLES = [c for c in CYCLES if c in os.environ['RF_GUI_ONLY'].split(',')]
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -165,8 +171,9 @@ def driver():
     """Generator stepping through all cycles; each `yield` waits for the next timer tick."""
     RF = rf_module()
     CC = cc_module()
-    for i, kind in enumerate(CYCLES):
+    def run_cycle(i, kind):
         rec = {'cycle': i, 'kind': kind, 'steps': []}
+        RF.last_end = None
         results['cycles'].append(rec)
         adds_before, removes_before = handler_counts['add'], handler_counts['remove']
         injected = None
@@ -180,7 +187,7 @@ def driver():
             RF.setup_grease = boom
 
         win, area, region = view3d_context()
-        if kind == 'viewport':
+        if kind in {'viewport', 'guard_viewport'}:
             # run this session in a smaller 3D view: split the area (closed again after the cycle)
             with bpy.context.temp_override(window=win, area=area, region=region):
                 bpy.ops.screen.area_split(direction='VERTICAL', factor=0.35)
@@ -240,6 +247,16 @@ def driver():
                     vp_state = {}
                     yield from check_viewport(rf, rec, vp_state)
                     rec['viewport_ok'] = vp_state.get('ok', False)
+                if kind in {'tool_lifecycle', 'addon_disable'} or kind in GUARD_KINDS:
+                    lc_state = {}
+                    if kind == 'tool_lifecycle':
+                        yield from check_tool_lifecycle(rf, rec, lc_state)
+                    else:
+                        tool = next(t for t in rf.rftools if t._fsm.is_state('move'))
+                        rf.select_rftool(tool)
+                        lc_state['ok'] = start_fake_operation(rf, tool, rec, x=9.0) is not None
+                        rec['steps'].append(f'{tool.name} operation running ({timers_live()} timers)')
+                    rec['lifecycle_ok'] = lc_state.get('ok', False)
                 if kind == 'blender_undo':
                     # leave a committed face so Blender's undo has something to revert
                     rf.undo_push('gui test: committed face')
@@ -247,12 +264,58 @@ def driver():
                     rf.rftarget.dirty()
                 yield 0.2
                 if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection', 'viewport'}: rf.done()
-                elif kind == 'cancel': rf.done(cancel=True)
+                elif kind in {'cancel', 'tool_lifecycle'}: rf.done(cancel=True)
+                elif kind == 'guard_mode':
+                    # a source is put into Edit Mode behind RetopoFlow's back (e.g. from a script)
+                    src = bpy.data.objects['gui_source']
+                    bpy.context.view_layer.objects.active = src
+                    with bpy.context.temp_override(window=win, area=area, region=region, active_object=src, object=src):
+                        bpy.ops.object.mode_set(mode='EDIT')
+                elif kind == 'guard_workspace':
+                    ws0 = win.workspace
+                    win.workspace = bpy.data.workspaces['Modeling']
+                elif kind == 'guard_viewport':
+                    with bpy.context.temp_override(window=win, area=rf.actions.area):
+                        bpy.ops.screen.area_close()
+                elif kind == 'addon_disable':
+                    import retopoflow as rf_addon
+                    rf_addon.unregister()
+                    rec['steps'].append(f'add-on unregistered: running={CC.is_running} instance={RF.instance is not None} timers={timers_live()}')
+                    rec['lifecycle_ok'] = rec.get('lifecycle_ok', False) and not CC.is_running and RF.instance is None and timers_live() == 0
+                    rf_addon.register()
+                    rec['steps'].append('add-on registered again')
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
                 while (CC.is_running or RF.instance) and time.time() - t0 < STEP_TIMEOUT:
                     yield 0.1
                 rec['steps'].append(f'exited ({kind}): running={CC.is_running} instance={RF.instance is not None}')
+                if kind in GUARD_KINDS:
+                    tripped = (RF.last_end or {}).get('guard')
+                    rec['steps'].append(f'session guard: {tripped}')
+                    rec['lifecycle_ok'] = rec.get('lifecycle_ok', False) and tripped == GUARD_KINDS[kind]
+                    if kind == 'guard_workspace':
+                        # RetopoFlow ends the session in its own workspace (restoring its 3D View
+                        # there), then shows the workspace the user switched to
+                        t1 = time.time()
+                        while win.workspace.name != 'Modeling' and time.time() - t1 < 3:
+                            yield 0.1
+                        rec['steps'].append(f'after session end: workspace {win.workspace.name}, mode {bpy.context.mode}')
+                        rec['lifecycle_ok'] = rec.get('lifecycle_ok', False) and win.workspace.name == 'Modeling'
+                        win.workspace = ws0
+                        yield 0.5
+                        if bpy.context.mode != 'EDIT_MESH':
+                            # Blender applies the workspace's stored object mode on switching back
+                            # (Object Mode: RetopoFlow ran in it); the user re-enters Edit Mode
+                            rec['steps'].append(f'Blender workspace mode sync on switching back: {bpy.context.mode}; re-entering Edit Mode')
+                            w2, a2, r2 = view3d_context()
+                            with bpy.context.temp_override(window=w2, area=a2, region=r2):
+                                bpy.ops.object.mode_set(mode='EDIT')
+                            yield 0.3
+                report = (RF.last_end or {}).get('lifecycle')
+                rec['steps'].append(f'lifecycle at session end: {report}')
+                if kind in {'tool_lifecycle', 'addon_disable'} or kind in GUARD_KINDS:
+                    rec['lifecycle_ok'] = (rec.get('lifecycle_ok', False) and report is not None
+                                           and not report['live resources'])
         if kind == 'source_filter':
             opts['source filter mode'] = 'ALL'          # options persist: put the default back
             opts['source filter name'] = ''
@@ -261,12 +324,13 @@ def driver():
         if kind == 'blender_undo':
             rec['blender_undo_ok'] = check_blender_undo(rec)
             yield 0.3
-        if kind == 'viewport':
+        if kind in {'viewport', 'guard_viewport'}:
             DR = sys.modules['retopoflow.addon_common.common.draw_registry']
             rec['draw_registry_after_exit'] = DR.describe()
             # after exit: nothing of RF draws or waits on a timer any more
             redraw_window(win)
-            rec['viewport_ok'] = rec.get('viewport_ok', False) and DR.live() == 0
+            if kind == 'viewport':
+                rec['viewport_ok'] = rec.get('viewport_ok', False) and DR.live() == 0
             rec['steps'].append(f'after exit: registry live={DR.live()} {DR.describe()}')
             rec['steps'].append(f'3D views after exit: {view3d_summary(win)}')
             # join the split back: close the smaller 3D view
@@ -280,11 +344,42 @@ def driver():
         rec['error_log_present'] = 'RetopoFlow_log.txt' in bpy.data.texts
         rec['draw_handlers'] = {'added': handler_counts['add'] - adds_before,
                                 'removed': handler_counts['remove'] - removes_before}
+        DR = sys.modules['retopoflow.addon_common.common.draw_registry']
+        rec['after_exit'] = {'timers': timers_live(), 'draw registry': DR.live()}
         rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
                      and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
                      and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
                      and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
-                     and rec.get('selection_ok', True) and rec.get('viewport_ok', True))
+                     and rec.get('selection_ok', True) and rec.get('viewport_ok', True)
+                     and rec.get('lifecycle_ok', True)
+                     and rec['after_exit'] == {'timers': 0, 'draw registry': 0})
+    for i, kind in enumerate(CYCLES):
+        try:
+            yield from run_cycle(i, kind)
+        except ReferenceError as e:
+            # the session ended on its own (RF3's HTML UI engine occasionally fails to lay out
+            # an alert dialog; see M09 report): record it and go on with the next cycle
+            rec = results['cycles'][-1]
+            rec['steps'].append(f'SESSION ENDED UNEXPECTEDLY: {e}')
+            rec['ok'] = False
+            rec['ended_unexpectedly'] = True
+            t0 = time.time()
+            while (CC.is_running or RF.instance) and time.time() - t0 < STEP_TIMEOUT:
+                yield 0.1
+            # undo what the interrupted cycle set up (extra windows, split 3D Views) so the
+            # following cycles start from the normal layout
+            wm = bpy.context.window_manager
+            main_win = wm.windows[0]
+            for w in list(wm.windows)[1:]:
+                with bpy.context.temp_override(window=w):
+                    bpy.ops.wm.window_close()
+            views = sorted((a for a in main_win.screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width)
+            while len(views) > 1:
+                with bpy.context.temp_override(window=main_win, area=views[0]):
+                    bpy.ops.screen.area_close()
+                yield 0.3
+                views = sorted((a for a in main_win.screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width)
+            yield 0.5
     finish()
 
 
@@ -719,6 +814,123 @@ def check_viewport(rf, rec, out):
     chk('rolled-back action reported in viewport', msg and 'failing viewport action' in msg, msg)
     rf.overlays.clear()
     out['draw_live_before_exit'] = DR.live()
+    out['ok'] = bool(ok)
+
+
+OPERATION_STATES = ['move', 'grab', 'relax', 'slide', 'move handle', 'move all', 'rotate plane']
+
+
+def timers_live():
+    return sys.modules['retopoflow.addon_common.common.timerhandler'].TimerHandler.live_count()
+
+
+# enter callbacks of these read data the click that starts a real drag prepares
+ENTER_NEEDS_CLICK_DATA = {'Knife', 'Tweak'}
+
+
+def start_fake_operation(rf, tool, rec, x):
+    """What a tool does when an operation starts: undo step, mesh change, leave its idle state."""
+    state = next((st for st in OPERATION_STATES if tool._fsm.is_state(st)), None)
+    if state is None: return None
+    tool._idle_undo_depth = tool._undo_depth()
+    rf.undo_push(f'gui test: {tool.name} {state}')
+    make_face(rf.rftarget, x=x)
+    rf.rftarget.dirty()
+    # enter callback runs (timers, accel defer, split visualization, ...) unless it needs click data
+    tool._fsm.force_set_state(state, call_enter=tool.name not in ENTER_NEEDS_CLICK_DATA)
+    return state
+
+
+def raise_in_state(tool, state):
+    """Run the tool's state machine once with its state callback raising (the real FSM path)."""
+    FSM = sys.modules['retopoflow.addon_common.common.fsm'].FSM
+    key = f'{state}__main'
+    orig = tool._fsm._fsm_states[key]
+    def failing(self): raise RuntimeError(f'injected failure in {tool.name} {state}')
+    wrapped = FSM.on_state(state)(failing)
+    wrapped._fsm_state['fsm'] = tool._fsm
+    tool._fsm._fsm_states[key] = wrapped
+    try:
+        tool._fsm.update()
+    finally:
+        tool._fsm._fsm_states[key] = orig
+
+
+def check_tool_lifecycle(rf, rec, out):
+    """
+    Every tool: an operation started and ended through each exit route; afterwards the tool is
+    idle, the mesh is what the route promises, and no timer, deferred acceleration structure,
+    split visualization or fast update timer is left over.
+    """
+    ok = True
+    def chk(label, cond, detail=''):
+        nonlocal ok
+        ok &= bool(cond)
+        rec['steps'].append(f'{"ok  " if cond else "FAIL"} {label}{": " + str(detail) if detail else ""}')
+    base_timers = timers_live()
+    routes = ['cancel', 'confirm', 'tool switch', 'quick switch', 'exception', 'reset']
+    tested = 0
+    for i, tool in enumerate(rf.rftools):
+        route = routes[i % len(routes)]
+        other = rf.rftools[(i + 1) % len(rf.rftools)]
+        rf.select_rftool(tool)
+        yield 0.02
+        n0 = counts(rf.rftarget)
+        state = start_fake_operation(rf, tool, rec, x=3.0 + i)
+        if state is None:
+            rec['steps'].append(f'     {tool.name}: no operation state to test')
+            continue
+        tested += 1
+        n1 = counts(rf.rftarget)
+        operating = tool.is_operating
+        timers_during = timers_live()
+        # (no event may reach the tool before the route: its state callbacks expect the data
+        # of a real drag)
+        if route == 'cancel':
+            tool.cancel_operation('gui test')
+            expect = n0
+        elif route == 'confirm':
+            tool.confirm_operation('gui test')
+            expect = n1
+        elif route == 'tool switch':
+            rf.select_rftool(other)
+            expect = n0
+        elif route == 'quick switch':
+            rf.quick_select_rftool(other)
+            expect = n0
+        elif route == 'exception':
+            raise_in_state(tool, state)
+            expect = n0                             # failed operation undone
+        else:                                       # 'reset' (undo/redo or re-selecting the tool)
+            rf.reset_rftool()
+            expect = n1
+        yield 0.02
+        draw = rf.rftarget_draw
+        clean = (not tool.is_operating and tool.lifecycle.live('operation') == 0 and timers_live() == base_timers
+                 and not rf.accel_defer_recomputing and not getattr(draw, 'split', None)
+                 and not rf.fast_update_timer.running)
+        chk(f'{tool.name}: {state} ended by {route}', operating and clean and counts(rf.rftarget) == expect,
+            f'mesh {n0}->{n1}->{counts(rf.rftarget)} (expect {expect}), timers {base_timers}/{timers_during}/{timers_live()}, '
+            f'log {[e for e, _ in tool.lifecycle.log[-3:]]}')
+        if route == 'quick switch': rf.quick_restore_rftool()
+        if counts(rf.rftarget) != n0:
+            rf.undo_pop()                           # leave the mesh as it was for the next tool
+    chk('every tool tested', tested == len(rf.rftools), f'{tested}/{len(rf.rftools)}')
+    # RF's own transform operation (G/R/S) is cancelled at session end too
+    rf._rf_idle_undo_depth = rf._undo_depth()
+    # session guard detection (target removed is not done for real: it would change the scene)
+    g = rf._guard
+    saved = g['target name']
+    g['target name'] = '__removed__'
+    chk('guard detects a removed target', rf.check_session_context() == 'target removed')
+    g['target name'] = saved
+    chk('guard quiet in a normal session', rf.check_session_context() is None)
+    # leave an operation running: the session end must cancel it
+    tool = next(t for t in rf.rftools if t._fsm.is_state('move'))
+    rf.select_rftool(tool)
+    out['running op'] = (tool.name, start_fake_operation(rf, tool, rec, x=9.0))
+    out['running timers'] = timers_live()
+    rec['steps'].append(f'left {out["running op"]} running for session end ({out["running timers"]} timers)')
     out['ok'] = bool(ok)
 
 

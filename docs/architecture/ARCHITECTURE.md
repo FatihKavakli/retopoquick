@@ -44,6 +44,8 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 | Draw handler and redraw timer lifetime | `addon_common/common/draw_registry.py` | **New in M09.** Every viewport draw handler and overlay timer is registered under its session; removal is per session (isolated) and global on unregister. `GPUStateGuard` restores the GPU state after drawing. |
 | Undo/redo | `retopoflow/rf/rf_undo.py` + `addon_common/common/undostack.py` | Private stack of `RFTarget` snapshots. Blender undo only at session entry and exit. |
 | Tool registry and switching | `retopoflow/rftool.py` (registry), `retopoflow/rf/rf_tools.py` (switching) | Only `rf_tools.py` imports concrete tools. |
+| Tool lifecycle pattern (phases, operations, scoped resources) | `retopoflow/tool_lifecycle.py` | **New in M10.** Pure Python. An operation is everything between leaving and re-entering an idle state; it records the undo depth at its start. Operation/activation-scoped resources are released in reverse order, isolated and idempotent, however the operation ends. |
+| Tool lifecycle in RF3 | `retopoflow/rftool.py` (`activate`, `deactivate`, `cancel_operation`, `confirm_operation`, `start_timer`), `retopoflow/rf/rf_lifecycle.py` (session) | **M10:** every tool has a `ToolLifecycle` fed by its FSM's transitions. Tool switch / quick switch deactivates the previous tool (operation cancelled). A failing state callback undoes its operation. Session end shuts tools down first (cancelled, confirmed on commit). All tool and widget timers belong to an operation or activation. RF's own transform operations use the same lifecycle. A session guard ends the session when the target is removed, another object mode is entered, the workspace changes or the 3D View is closed. `unregister()` ends a running session. |
 | Tool implementations | `retopoflow/rftool_<name>/` | Tools do not import each other, the operator, or registration. |
 | Tool settings and preferences | `config/options.py` (`Options`, JSON), per-tool `*_options.html` | No `AddonPreferences` yet (gap A7). |
 | Per-file session state and crash recovery | `config/options.py` (`SessionOptions`), `rf/rf_blender_save.py` | |
@@ -59,11 +61,12 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 2. `addon_common` imports nothing from `config` or `retopoflow`.
 3. `config` imports nothing from `retopoflow`.
 4. The mesh data layer (`rfmesh/*` except `rfmesh_render.py`) imports no RF context, tools, widgets, operator, registration, UI or GPU module.
-5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py`, `rfmesh/source_query.py`, `rfmesh/selection.py`, `config/overlay_theme.py` and `addon_common/common/draw_registry.py` import no add-on module at all; `rfmesh/snapping.py` imports only `source_query`; `retopoflow/overlay.py` imports only `config.overlay_theme`.
+5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py`, `rfmesh/source_query.py`, `rfmesh/selection.py`, `config/overlay_theme.py`, `addon_common/common/draw_registry.py` and `retopoflow/tool_lifecycle.py` import no add-on module at all; `rfmesh/snapping.py` imports only `source_query`; `retopoflow/overlay.py` imports only `config.overlay_theme`.
 6. Tools do not import the operator (`retopoflow.retopoflow`) or registration.
 7. Within the RF context (`retopoflow/rf/`), only `rf_tools.py` imports concrete tools.
 8. Tools do not import other tools.
 9. CookieCutter adds and removes draw handlers only through `draw_registry` (checked statically).
+10. Tools and widgets start timers only through the lifecycle (`RFTool.start_timer`), and every operation state handles cancel unless it is a hover/preview or one-frame state (checked statically).
 
 These rules check imports at module level. Imports inside functions are deferred and cannot form import-time cycles.
 

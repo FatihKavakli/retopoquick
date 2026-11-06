@@ -382,7 +382,7 @@ class Strokes(RFTool, Strokes_Insert):
         self.defer_recomputing = True
         self.rfcontext.split_target_visualization_selected()
         self.rfcontext.set_accel_defer(True)
-        self._timer = self.actions.start_timer(120)
+        self._timer = self.start_timer(120)
 
         if options['hide cursor on tweak']: self.set_widget('hidden')
 

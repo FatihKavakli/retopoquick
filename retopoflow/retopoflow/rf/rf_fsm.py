@@ -51,6 +51,9 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
 
     def update(self, timer=True):
         self.undo_mark_event()          # failed actions in this event can be rolled back
+        if timer and hasattr(self, 'lifecycle'):
+            self.lifecycle_mark_event() # an operation starting in this event can be cancelled
+            if self.apply_session_guard(): return
         if not self.loading_done:
             # calling self.fsm.update() in case mouse is hovering over ui
             self.fsm.update()

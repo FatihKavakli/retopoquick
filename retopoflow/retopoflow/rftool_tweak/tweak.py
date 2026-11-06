@@ -177,7 +177,7 @@ class Tweak(RFTool):
 
         self.bmfaces = set([f for bmv,_ in nearest for f in bmv.link_faces])
         self.mousedown = self.rfcontext.actions.mouse
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
 
         self.rfcontext.split_target_visualization(verts=self.bmverts)
         self.rfcontext.undo_push('tweak move')

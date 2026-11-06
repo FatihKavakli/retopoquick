@@ -28,10 +28,31 @@ from bpy.types import (
 )
 
 import inspect
+import weakref
 import time
 from functools import wraps
 
 class TimerHandler:
+    # window-manager timers currently running (lets callers verify nothing outlives a session)
+    # (weak: a timer object that is garbage collected still stops itself in __del__)
+    _live = weakref.WeakSet()
+
+    @staticmethod
+    def live_count():
+        return len(TimerHandler._live)
+
+    @staticmethod
+    def stop_all():
+        '''Stop every running timer (add-on shutdown). Returns how many were stopped.'''
+        timers = list(TimerHandler._live)
+        for t in timers:
+            try:
+                t.stop()
+            except Exception as e:
+                print(f'TimerHandler: could not stop timer: {e}')
+                TimerHandler._live.discard(t)
+        return len(timers)
+
     def __init__(self, hz:float, *, context:Context=None, wm:WindowManager=None, win:Window=None, enabled=True):
         context = context or bpy.context
 
@@ -48,11 +69,17 @@ class TimerHandler:
     def start(self):
         if self._timer: return
         self._timer = self._wm.event_timer_add(1.0 / self._hz, window=self._win)
+        TimerHandler._live.add(self)
 
     def stop(self):
         if not self._timer: return
-        self._wm.event_timer_remove(self._timer)
-        self._timer = None
+        TimerHandler._live.discard(self)
+        timer, self._timer = self._timer, None
+        self._wm.event_timer_remove(timer)
+
+    @property
+    def running(self):
+        return self._timer is not None
 
     def done(self):
         self.stop()

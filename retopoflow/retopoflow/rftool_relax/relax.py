@@ -242,7 +242,7 @@ class Relax(RFTool):
             self._boundary = [(bme.verts[0].co, bme.verts[1].co) for bme in self.rfcontext.iter_edges() if not bme.is_manifold]
 
         # print(f'Relaxing max of {len(self._bmverts)} bmverts')
-        self._timer = self.actions.start_timer(120)
+        self._timer = self.start_timer(120)
         self.rfcontext.split_target_visualization(verts=self._bmverts)
 
     @FSM.on_state('relax', 'exit')

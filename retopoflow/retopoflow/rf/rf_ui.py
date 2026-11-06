@@ -61,6 +61,12 @@ class RetopoFlow_UI:
                 print(f'  {entry}')
         message,h = Globals.debugger.get_exception_info_and_hash()
         message = '\n'.join(f'- {l}' for l in message.splitlines())
+        # a running tool operation is undone before the tool is reset (the reset would end it
+        # without restoring the mesh); undo_rollback_failed_action is idempotent per event
+        try:
+            self.undo_rollback_failed_action(e)
+        except Exception as e2:
+            print(f'RetopoFlow: rolling back the failed action failed: {e2}')
         self.alert_user(title='Exception caught', message=message, level='exception', msghash=h)
         self.rftool._reset()
 

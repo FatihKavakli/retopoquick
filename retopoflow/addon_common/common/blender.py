@@ -263,6 +263,15 @@ class BlenderSettings:
             for area in win.screen.areas:
                 if area.as_pointer() == ptr:
                     return win, area
+        # not shown: the window switched to another workspace. The area still exists in the
+        # session workspace's screen, so its settings can be restored there.
+        wins = {w.as_pointer(): w for w in bpy.context.window_manager.windows}
+        win = wins.get(BlenderSettings._bound_window_ptr)
+        for ws in bpy.data.workspaces:
+            for screen in ws.screens:
+                for area in screen.areas:
+                    if area.as_pointer() == ptr:
+                        return win, area
         return None, None
 
     @staticmethod
@@ -543,7 +552,9 @@ class BlenderSettings:
         }
     @staticmethod
     def panels_set(state):
-        ctx = create_simple_context(bpy.context)
+        # the session's 3D View, not whatever 3D View the current context has (after a
+        # workspace switch or with several 3D Views those differ)
+        ctx = {'space_data': BlenderSettings._space()}
         current = BlenderSettings.panels_get()
         for label, val in state.items():
             if val == current[label]: continue

@@ -33,7 +33,7 @@ def main():
     with open(log, 'w', encoding='utf-8', errors='replace') as f:
         proc = subprocess.run([blender, '--factory-startup', '--python',
                                str(REPO / 'tests' / 'gui' / 'gui_session_cycles.py'), '--', '--out', str(out)],
-                              stdout=f, stderr=subprocess.STDOUT, timeout=600)
+                              stdout=f, stderr=subprocess.STDOUT, timeout=1200)
     print(f'Blender exited with {proc.returncode} after {time.time() - t0:.0f} s; log: {log.relative_to(REPO)}')
     if not out.exists():
         print('No results written (Blender crashed or the script failed early).')
@@ -42,7 +42,7 @@ def main():
     for err in res.get('errors', []):
         print('SCRIPT ERROR:\n' + err)
     for c in res['cycles']:
-        print(f'cycle {c["cycle"]} [{c["kind"]}] ok={c["ok"]} handlers={c["draw_handlers"]}')
+        print(f'cycle {c["cycle"]} [{c["kind"]}] ok={c.get("ok")} handlers={c.get("draw_handlers")}' + (' SESSION ENDED UNEXPECTEDLY' if c.get('ended_unexpectedly') else ''))
         for s in c['steps']:
             print(f'    - {s}')
         for d in c['state_diff']:

@@ -45,6 +45,7 @@ class FSM:
         self._state_next  = start
         self._state       = None
         self._reset_state = reset_state
+        self._transition_listeners = []     # fn(old_state, new_state), see add_transition_listener
 
         # collect and update state fns
         self._fsm_states_handled = { data['state'] for (data, _) in find_fns(obj, '_fsm_state') if data['substate'] == 'main' }
@@ -71,6 +72,19 @@ class FSM:
             self._exceptionhandler.add_callback(fn, universal=data['universal'])
             data['fsm'] = self
 
+
+    def add_transition_listener(self, fn):
+        '''fn(old_state, new_state) is called after every state change, forced ones included.'''
+        self._transition_listeners.append(fn)
+
+    def _notify_transition(self, old, new):
+        if old == new: return
+        for fn in list(self._transition_listeners):
+            try:
+                fn(old, new)
+            except Exception as e:
+                print(f'FSM: transition listener failed ({old} -> {new}): {e}')
+                debugger.print_exception()
 
     def handle_exception(self, e):
         self._exceptionhandler.handle_exception(e)
@@ -204,7 +218,8 @@ class FSM:
                 return
             # print('%s -> %s' % (str(self._state), str(self._state_next)))
             self._call(self._state, substate='exit')
-            self._state = self._state_next
+            old, self._state = self._state, self._state_next
+            self._notify_transition(old, self._state)
             self._call(self._state, substate='enter')
 
         ret = self._call(self._state, fail_if_not_exist=True)
@@ -225,8 +240,9 @@ class FSM:
                 self._state_next = None
                 ret = ret
             elif len(st) == 1:
-                self._state_next = next(st)
-                ret = ret - st
+                # (RF3: next() on a set and tuple - set, both TypeErrors)
+                self._state_next = next(iter(st))
+                ret = tuple(r for r in ret if r not in st)
             else:
                 assert False, 'unhandled FSM return value "%s"' % str(ret)
         else:
@@ -243,8 +259,9 @@ class FSM:
 
     def force_set_state(self, state, *, call_exit=False, call_enter=True):
         if call_exit: self._call(self._state, substate='exit')
-        self._state = state
+        old, self._state = self._state, state
         self._state_next = state
+        self._notify_transition(old, state)
         if call_enter: self._call(self._state, substate='enter')
 
     def force_reset(self, **kwargs):

@@ -282,24 +282,32 @@ class RetopoFlow_Blender_Save:
             # inside a draw callback crashes Blender (GPU_frontbuffer_read_color). An exception
             # raised while drawing is therefore saved right after the redraw instead.
             from ...addon_common.common import draw_registry
+            # (the deferred save must not touch the session: it may have ended by then)
             token = None
             def deferred():
                 draw_registry.forget_timer(token)
-                self._save_emergency_now()
+                try:
+                    RetopoFlow_Blender_Save._write_emergency_file()
+                except Exception as e:
+                    print(f'RetopoFlow: emergency save failed: {e}')
                 return None
             token = draw_registry.add_timer(None, deferred, 0.0)
             return
         self._save_emergency_now()
 
+    @staticmethod
+    def _write_emergency_file():
+        filepath = options.get_auto_save_filepath(suffix='EMERGENCY', emergency=True)
+        bpy.ops.wm.save_as_mainfile(
+            filepath=filepath,
+            compress=True,          # write compressed file
+            check_existing=False,   # do not warn if file already exists
+            copy=True,              # does not make saved file active
+        )
+
     def _save_emergency_now(self):
         try:
-            filepath = options.get_auto_save_filepath(suffix='EMERGENCY', emergency=True)
-            bpy.ops.wm.save_as_mainfile(
-                filepath=filepath,
-                compress=True,          # write compressed file
-                check_existing=False,   # do not warn if file already exists
-                copy=True,              # does not make saved file active
-            )
+            self._write_emergency_file()
         except:
             self.done(emergency_bail=True)
             show_error_message(

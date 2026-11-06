@@ -294,7 +294,7 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
         self.rfcontext.undo_push('manipulate bezier')
         self.set_widget('hidden' if options['hide cursor on tweak'] else 'move')
 
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
         self.rfcontext.split_target_visualization(verts=self.rfcontext.get_selected_verts())
         self.rfcontext.set_accel_defer(True)
 
@@ -379,7 +379,7 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
         self.rfcontext.undo_push('rotate')
         self.set_widget('hidden' if options['hide cursor on tweak'] else 'move')
 
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
         self.rfcontext.split_target_visualization(verts=self.rfcontext.get_selected_verts())
         self.rfcontext.set_accel_defer(True)
 
@@ -487,7 +487,7 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
 
         self.set_widget('hidden' if options['hide cursor on tweak'] else 'default') # None
 
-        self._timer = self.actions.start_timer(120.0)
+        self._timer = self.start_timer(120.0)
         self.rfcontext.split_target_visualization(verts=self.rfcontext.get_selected_verts())
         self.rfcontext.set_accel_defer(True)
 
@@ -548,7 +548,7 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
             'move_done_pressed': None if lmb_drag else 'confirm',
             'move_done_released': 'action' if lmb_drag else None,
             'move_cancelled': 'cancel',
-            'timer': self.actions.start_timer(120.0),
+            'timer': self.start_timer(120.0),
         }
         self.rfcontext.split_target_visualization_selected()
         self.rfcontext.set_accel_defer(True)
