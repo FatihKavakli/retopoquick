@@ -54,6 +54,8 @@ from ...addon_common.terminal import term_printer
 
 from ...config.options import options
 
+from .mesh_io import bmesh_from_object, write_bmesh_to_object
+
 from .rfmesh_wrapper import (
     BMElemWrapper, RFVert, RFEdge, RFFace, RFEdgeSequence
 )
@@ -80,12 +82,8 @@ class RFMesh():
     @staticmethod
     @profiler.function
     def get_bmesh_from_object(obj, deform=False):
-        bme = bmesh.new()
-        if deform:
-            depsgraph = bpy.context.evaluated_depsgraph_get()
-            bme.from_object(obj, depsgraph)
-        else:
-            bme.from_mesh(obj.data)
+        # reading never modifies the user's object or mesh data (see mesh_io)
+        bme, _ = bmesh_from_object(obj, deform=deform)
         return bme
 
     @stats_wrapper
@@ -95,22 +93,6 @@ class RFMesh():
         deform=False, bme=None, triangulate=False,
         selection=True, keepeme=False
     ):
-        # checking for NaNs
-        # print('RFMesh.__setup__: checking for NaNs')
-        hasnan = any(
-            math.isnan(v)
-            for emv in obj.data.vertices
-            for v in emv.co
-        )
-        if hasnan:
-            # print('RFMesh.__setup__: Mesh data contains NaN in vertex coordinate! Cleaning and validating mesh...')
-            obj.data.validate(verbose=True, clean_customdata=False)
-        else:
-            # cleaning mesh quietly
-            # print('skipping mesh validation')
-            # print('RFMesh.__setup__: validating')
-            obj.data.validate(verbose=False, clean_customdata=False)
-
         # setup init
         self.obj = obj
         self.xform = XForm(self.obj.matrix_world)
@@ -121,20 +103,23 @@ class RFMesh():
         if bme is not None:
             self.bme = bme
         else:
-            # print('RFMesh.__setup__: creating bmesh from object')
-            self.bme = self.get_bmesh_from_object(self.obj, deform=deform)
+            # previously this ran obj.data.validate() on the user's mesh (RF3-006);
+            # mesh_io repairs a temporary copy instead and leaves the user's data alone
+            self.bme, repaired = bmesh_from_object(self.obj, deform=deform)
 
             if selection:
                 # print('RFMesh.__setup__: copying selection')
                 with profiler.code('copying selection'):
                     self.bme.select_mode = {'FACE', 'EDGE', 'VERT'}
-                    # copy selection from editmesh
-                    for bmf, emf in zip(self.bme.faces, self.obj.data.polygons):
-                        bmf.select = emf.select
-                    for bme, eme in zip(self.bme.edges, self.obj.data.edges):
-                        bme.select = eme.select
-                    for bmv, emv in zip(self.bme.verts, self.obj.data.vertices):
-                        bmv.select = emv.select
+                    # BMesh.from_mesh already carries selection; the explicit copy is kept for
+                    # unchanged behavior, but only when element counts match the user's mesh
+                    if not repaired:
+                        for bmf, emf in zip(self.bme.faces, self.obj.data.polygons):
+                            bmf.select = emf.select
+                        for bme, eme in zip(self.bme.edges, self.obj.data.edges):
+                            bme.select = eme.select
+                        for bmv, emv in zip(self.bme.verts, self.obj.data.vertices):
+                            bmv.select = emv.select
             else:
                 self.deselect_all()
 
@@ -1519,24 +1504,16 @@ class RFTarget(RFMesh):
         return il['pin'] if 'pin' in il else il.new('pin')
 
     def setup_mirror(self):
-        self.mirror_mod = ModifierWrapper_Mirror.get_from_object(self.obj)
-        if not self.mirror_mod:
-            self.mirror_mod = ModifierWrapper_Mirror.create_new(self.obj)
+        # the wrapper binds to an existing Mirror modifier, or creates one only when a
+        # symmetry axis is first enabled (RF3-005); call sites are unchanged
+        self.mirror_mod = ModifierWrapper_Mirror.get_or_defer(self.obj)
 
     def setup_displace(self):
+        # RF3 used to add a hidden, disabled Displace modifier to every target and only ever
+        # wrote its strength back. Nothing reads it, so none is created any more (RF3-005);
+        # an existing user Displace modifier is left exactly as it is.
         self.displace_mod = None
         self.displace_strength = 0.020
-        for mod in self.obj.modifiers:
-            if mod.type == 'DISPLACE':
-                self.displace_mod = mod
-                self.displace_strength = mod.strength
-        if not self.displace_mod:
-            bpy.ops.object.modifier_add(type='DISPLACE')
-            self.displace_mod = self.obj.modifiers[-1]
-            self.displace_mod.show_expanded = False
-            self.displace_mod.strength = self.displace_strength
-            self.displace_mod.show_render = False
-            self.displace_mod.show_viewport = False
 
     def set_symmetry_accel(self, xy_symmetry_accel, xz_symmetry_accel, yz_symmetry_accel):
         self.xy_symmetry_accel = xy_symmetry_accel
@@ -1662,13 +1639,9 @@ class RFTarget(RFMesh):
             self.handle_exception(e)
 
     def _clean_mesh(self):
-        prev_mesh = self.obj.data
-        prev_mesh_name = prev_mesh.name
-        new_mesh = self.obj.data.copy()
-        self.bme.to_mesh(new_mesh)
-        self.obj.data = new_mesh
-        bpy.data.meshes.remove(prev_mesh)
-        new_mesh.name = prev_mesh_name
+        # write in place: the previous copy-and-remove approach deleted the Mesh datablock,
+        # and with it every other object sharing that mesh (RF3-001)
+        write_bmesh_to_object(self.bme, self.obj)
 
     def _clean_selection(self):
         for bmv,emv in zip(self.bme.verts, self.obj.data.vertices):
@@ -1682,7 +1655,8 @@ class RFTarget(RFMesh):
         self.mirror_mod.write()
 
     def _clean_displace(self):
-        self.displace_mod.strength = self.displace_strength
+        if self.displace_mod:
+            self.displace_mod.strength = self.displace_strength
 
 
     def enable_symmetry(self, axis): self.mirror_mod.enable_axis(axis)

@@ -50,7 +50,6 @@ class TestRFSource(unittest.TestCase):
                 remove_object(obj)
         self.assertEqual(changed, {})
 
-    @known_issue('RF3-006')
     def test_source_loading_does_not_validate_user_mesh(self):
         """RFSource.new must not 'repair' the user's mesh data (it runs Mesh.validate())."""
         rfmesh, _ = rf()
@@ -133,7 +132,6 @@ class TestRFTarget(unittest.TestCase):
         make_active(obj)
         return rfmesh, obj
 
-    @known_issue('RF3-005')
     def test_target_setup_does_not_add_modifiers(self):
         rfmesh, obj = self.new_target()
         try:
@@ -168,7 +166,6 @@ class TestRFTarget(unittest.TestCase):
         finally:
             remove_object(obj)
 
-    @known_issue('RF3-001')
     def test_commit_preserves_shared_mesh_users(self):
         """Committing a target whose mesh is shared must keep the other object and its mesh intact."""
         rfmesh, obj = self.new_target(name='shared_a')

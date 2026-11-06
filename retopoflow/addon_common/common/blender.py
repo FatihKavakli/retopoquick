@@ -836,11 +836,42 @@ class ModifierWrapper_Mirror:
             return ModifierWrapper_Mirror(obj, mod)
         return None
 
+    @staticmethod
+    def get_or_defer(obj):
+        '''
+        Wrap the object's existing Mirror modifier, or return a wrapper with no modifier
+        that creates one (with defaults) only when symmetry is actually enabled.
+        Starting RetopoFlow therefore no longer adds an unused Mirror modifier.
+        '''
+        return ModifierWrapper_Mirror.get_from_object(obj) or ModifierWrapper_Mirror(obj, None)
+
     def __init__(self, obj, modifier):
         self._reading = True
         self.obj = obj
         self.mod = modifier
         self.read()
+
+    def _find_existing(self):
+        for mod in self.obj.modifiers:
+            if mod.type == 'MIRROR':
+                return mod
+        return None
+
+    def _ensure_mod(self, create):
+        '''
+        Bind to the modifier if possible. A deferred wrapper (e.g. restored from an undo
+        snapshot) re-binds to a Mirror modifier created meanwhile so its axes are written
+        back; a new modifier is created only when `create` is True.
+        '''
+        if self.mod is None:
+            self.mod = self._find_existing()
+            if self.mod is None and create:
+                self.mod = self.obj.modifiers.new("Mirror", type='MIRROR')
+                self.mod.merge_threshold = self._symmetry_threshold
+                self.mod.show_expanded = False
+                self.mod.show_on_cage = True
+                self.mod.use_mirror_merge = True
+        return self.mod
 
     @property
     def x(self):
@@ -871,10 +902,12 @@ class ModifierWrapper_Mirror:
 
     @property
     def use_clip(self):
-        return self.mod.use_clip
+        mod = self._ensure_mod(create=False)
+        return mod.use_clip if mod else False
     @use_clip.setter
     def use_clip(self, v):
-        self.mod.use_clip = v
+        mod = self._ensure_mod(create=bool(v))
+        if mod: mod.use_clip = v
 
     @property
     def xyz(self):
@@ -923,6 +956,12 @@ class ModifierWrapper_Mirror:
     def read(self):
         self._reading = True
         self._symmetry = set()
+        if self.mod is None:
+            # deferred: no Mirror modifier yet -> no symmetry, Blender's default threshold
+            self._symmetry_threshold = 0.001
+            self.show_viewport = True
+            self._reading = False
+            return
         if self.mod.use_axis[0]: self._symmetry.add('x')
         if self.mod.use_axis[1]: self._symmetry.add('y')
         if self.mod.use_axis[2]: self._symmetry.add('z')
@@ -941,6 +980,8 @@ class ModifierWrapper_Mirror:
     @blender_version_wrapper('>=', '2.80')
     def write(self):
         if self._reading: return
+        if self._ensure_mod(create=bool(self._symmetry)) is None:
+            return      # no symmetry and no modifier: nothing to write, nothing to create
         self.mod.use_axis[0] = self.x
         self.mod.use_axis[1] = self.y
         self.mod.use_axis[2] = self.z

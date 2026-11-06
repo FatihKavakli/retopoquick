@@ -1,0 +1,86 @@
+# RetopoFlow architecture: module ownership and dependency rules
+
+Status: as of Milestone 03 (branch `m03/core-architecture`). The rules in Section 3 are enforced by `tests/unit/test_architecture.py`.
+
+## 1. Layers
+
+Each layer may import from layers below it. No layer imports from a layer above it.
+
+```
+L6  Registration          retopoflow/blenderregister.py, __init__.py
+L5  Modal session + UI    retopoflow/retopoflow.py, rf/rf_ui*.py, rf/rf_piemenu.py, rf/rf_helpsystem.py,
+                          rf/rf_keymapsystem.py, addon_common/cookiecutter/*, addon_common/common/ui_*
+L4  Tools                 retopoflow/rftool.py (base), rftool_*/ (one package per tool), rfwidget.py, rfwidgets/*
+L3  RF context services   retopoflow/rf/*.py (mixins of the RetopoFlow operator, see Section 2)
+L2  Mesh data             retopoflow/rfmesh/rfmesh.py, rfmesh_wrapper.py, mesh_io.py
+    Mesh drawing          retopoflow/rfmesh/rfmesh_render.py (GPU; used by L3 drawing)
+L1  Configuration         config/options.py, config/keymaps.py
+L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm, decorators, blender, ...)
+```
+
+`addon_common` is a generic library. It never imports `config` or `retopoflow`.
+
+## 2. Ownership by responsibility
+
+| Responsibility | Owner (single place to change) | Notes |
+|---|---|---|
+| Reading object data into a BMesh / writing a BMesh to an object | `retopoflow/rfmesh/mesh_io.py` | **New in M03.** Never modifies the user's data on read. Writes in place on commit. Depends on bpy/bmesh only. |
+| Mesh data model, geometry queries (raycast, nearest, plane crawl, loops/strips, selection state on the BMesh) | `retopoflow/rfmesh/rfmesh.py` (`RFMesh`, `RFSource`, `RFTarget`) | `RFTarget.clean()` commits through `mesh_io`. |
+| World-space element access (`RFVert/RFEdge/RFFace`) | `retopoflow/rfmesh/rfmesh_wrapper.py` | Class-level target binding (`BMElemWrapper.wrap`) is known debt (Section 5). |
+| Symmetry storage (Mirror modifier) | `addon_common/common/blender.py`, `ModifierWrapper_Mirror` | **M03:** the modifier is created only when an axis is first enabled (`get_or_defer`). |
+| Source discovery, raycast against sources, visibility tests | `retopoflow/rf/rf_sources.py`, `rf_blender_objects.py` | |
+| Snapping and target geometry operations (snap, merge, bridge, cleanup ops, symmetry utils) | `retopoflow/rf/rf_target.py` | |
+| 2D/3D projections | `retopoflow/rf/rf_spaces.py` | |
+| Selection behavior (select, path, smart paint, box) | `retopoflow/rf/rf_fsm.py` (session-wide), per-tool `rftool_*` | Duplicated per tool (known debt). |
+| Transforms (move, rotate, scale, rip) | `retopoflow/rf/rf_fsm.py` | |
+| Viewport drawing | `retopoflow/rf/rf_drawing.py` (session), `rfmesh/rfmesh_render.py` (meshes), tool `draw_*` methods, `rfwidgets/*` | |
+| Undo/redo | `retopoflow/rf/rf_undo.py` + `addon_common/common/undostack.py` | Private stack of `RFTarget` snapshots. Blender undo only at session entry and exit. |
+| Tool registry and switching | `retopoflow/rftool.py` (registry), `retopoflow/rf/rf_tools.py` (switching) | Only `rf_tools.py` imports concrete tools. |
+| Tool implementations | `retopoflow/rftool_<name>/` | Tools do not import each other, the operator, or registration. |
+| Tool settings and preferences | `config/options.py` (`Options`, JSON), per-tool `*_options.html` | No `AddonPreferences` yet (gap A7). |
+| Per-file session state and crash recovery | `config/options.py` (`SessionOptions`), `rf/rf_blender_save.py` | |
+| Modal interaction | `addon_common/cookiecutter/*` (operator loop), `retopoflow/retopoflow.py` (`RetopoFlow`) | |
+| Mesh validation (tests and diagnostics) | `tests/meshcheck/` (pure Python) | Not shipped with the add-on. A runtime copy will move in when Mesh Cleanup needs it. |
+| Registration | `retopoflow/blenderregister.py` | Top-level `__init__.py` skips registration in background mode on purpose (RF3-017, kept). |
+
+## 3. Enforced rules (`tests/unit/test_architecture.py`)
+
+1. **No new import cycles.** The only accepted cycle is the 17-module HTML/CSS UI engine inside `addon_common/common`. It is created by `addon_common/common/__init__.py` importing `drawing` and `ui_core` to populate globals. The cycle is self-contained, it may not grow, and no module outside it may join it.
+2. `addon_common` imports nothing from `config` or `retopoflow`.
+3. `config` imports nothing from `retopoflow`.
+4. The mesh data layer (`rfmesh/*` except `rfmesh_render.py`) imports no RF context, tools, widgets, operator, registration, UI or GPU module.
+5. `rfmesh/mesh_io.py` imports no add-on module at all.
+6. Tools do not import the operator (`retopoflow.retopoflow`) or registration.
+7. Within the RF context (`retopoflow/rf/`), only `rf_tools.py` imports concrete tools.
+8. Tools do not import other tools.
+
+These rules check imports at module level. Imports inside functions are deferred and cannot form import-time cycles.
+
+Headless importability is checked at runtime by `tests/blender/test_rf_load.py`. All 138 add-on modules import in `blender -b` with no shim.
+
+## 4. Decisions taken in M03 (with rationale)
+
+| # | Decision | Reason (audit evidence) | Alternatives rejected |
+|---|---|---|---|
+| D1 | Introduce `rfmesh/mesh_io.py` as the single owner of object↔BMesh I/O | RF3-001: commit deleted other objects sharing the mesh. RF3-006: setup ran `Mesh.validate()` on user meshes. The logic was inlined in `RFMesh.__setup__` and `RFTarget._clean_mesh`. | A general "MeshService" or manager class: unnecessary. Two functions cover every caller. |
+| D2 | Write the target in place (`BMesh.to_mesh(obj.data)`) | Keeps the datablock and its users alive. Same semantics as any other edit of shared mesh data in Blender. | Keep copy-and-swap but skip removal when `users > 1`: still leaks datablocks and changes identity. |
+| D3 | Repair invalid meshes on a temporary copy | The user's data is never changed on read. A target that is later edited receives the repaired geometry on commit, which is the only time RF writes. | Keep validating in place (breaks rule 14). Skip validation (loses robustness against corrupt data). |
+| D4 | Defer Mirror modifier creation inside `ModifierWrapper_Mirror` | RF3-005: every session added a Mirror modifier. The fix lives in the wrapper, so the 68 `mirror_mod` references in 7 files stay unchanged. Snapshots re-bind to a modifier created later, so undo still writes axes back. | Make `mirror_mod` optional at every call site: invasive and risky. |
+| D5 | Stop creating the hidden Displace modifier | It was never enabled and never read. Only its strength was written back. | – |
+| D6 | `classproperty` descriptor in `addon_common/common/decorators.py` | RF3-003: on Python 3.13 (Blender 5.x), `@classmethod @property` returned a bound method, so tool icons broke. | Metaclass property: more machinery for two call sites. |
+| D7 | Make module import headless-safe: GPU info is queried only outside background mode, and `UI_Document` tolerates a missing `Drawing` | RF3-018: nothing could be imported or tested in `blender -b`. | Keep the test-only shim: it hides real import problems. |
+| D8 | Keep the background registration skip | Deliberate in RF3. It avoids starting the add-on on render farms and in background jobs. Classes register fine headless via `blenderregister.register()`, which the tests cover. | Register in background: changes runtime behavior for every background job. |
+| D9 | Add architecture tests instead of reorganizing packages | The existing layering already holds (Section 3). Encoding it prevents erosion during the tool ports. | Move modules into new packages: churn without benefit. Operator and module identifiers stay stable. |
+
+## 5. Known architectural debt (not changed in M03, on purpose)
+
+| Debt | Why not now | Planned |
+|---|---|---|
+| Source and target `matrix_world` are rescaled into a unit box (RF3-002) | All RF3 tool math assumes the scaled space. Removing it means changing every tool. | With the native tool shell (roadmap M05+). |
+| Private undo with full `RFTarget` deep copies (RF3-008, about 15 MB per step at 20k faces) | Replacing it means moving to Blender undo, which requires the native Edit Mode tools. | Native tools (M05). |
+| Class-level global state (`BMElemWrapper.*`, `RFTool.rfcontext`, `Globals`) | Single-session RF3 design. Tools rely on it. | Tool ports take explicit context. |
+| Tool algorithms call `self.rfcontext.*` directly | Extraction is per tool, done when that tool is ported. | Per tool milestone. |
+| `config/options.py` imports UI/GPU modules (`Drawing`, `UI_Document`) to push settings | It is now import-safe headless (D7). Inverting the dependency touches the whole UI engine. | When the HTML UI is replaced by native UI. |
+| UI-engine import cycle (17 modules) | Self-contained, and slated for removal with the RF3 modal UI. | Retired with the RF3 mode. |
+| `addon_common/common/updater_ops.py` imports a missing module (RF3-019) | Dead module that RF never imports. Fixing it would revive an updater that no longer works. | Remove together with the updater. |
+| Duplicated selection handling per tool | Behavior-sensitive. Changes per tool port. | Tool milestones. |

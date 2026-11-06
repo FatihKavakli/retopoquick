@@ -34,6 +34,19 @@ KNOWN_ISSUES = {
 }
 
 
+# Defects fixed so far: id -> milestone. Their tests no longer carry @known_issue and now
+# guard against regression as ordinary tests.
+FIXED = {
+    'RF3-001': 'M03 (target written in place via rfmesh/mesh_io.py)',
+    'RF3-003': 'M03 (classproperty descriptor)',
+    'RF3-005': 'M03 (Mirror modifier created on demand; no Displace modifier)',
+    'RF3-006': 'M03 (repair on a temporary copy in rfmesh/mesh_io.py)',
+    'RF3-009': 'M03 (fallback panel import path)',
+    'RF3-012': 'M03 (RetopoFlow_Sources name)',
+    'RF3-018': 'M03 (gpu info queried only outside background mode; UI_Document tolerates no Drawing)',
+}
+
+
 def known_issue(issue_id):
     """Mark a test as reproducing a known defect (reported as XFAIL until fixed)."""
     if issue_id not in KNOWN_ISSUES:

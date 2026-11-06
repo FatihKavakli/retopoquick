@@ -95,7 +95,8 @@ class UI_Document:
         self._context = None
         self._area = None
         self._exception_callbacks = []
-        self._ui_scale = Globals.drawing.get_dpi_mult()
+        # Drawing is not created in background mode; the scale is refreshed on first draw (see draw())
+        self._ui_scale = Globals.drawing.get_dpi_mult() if Globals.drawing else 1.0
         self._draw_count = 0
         self._draw_time = 0
         self._draw_fps = 0

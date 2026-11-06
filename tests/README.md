@@ -87,6 +87,19 @@ tests/
 
 `report.problems()` turns the defects into plain-language sentences. `report.summary_lines()` prints a short readable summary.
 
-## Headless shim (RF3-018)
+## Headless loading
 
-RF3 cannot be imported in background mode as shipped. `tests/blender/rf_headless.py` calls `gpu.init()` and registers a stub that answers only `get_dpi_mult()`, in the test process only. Any other drawing call raises, so tests cannot silently depend on real drawing. The add-on code is not modified.
+Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped. `tests/blender/rf_headless.py` only puts the repository root on `sys.path` and imports the add-on folder as the package `retopoflow`. In M02 a test-only shim, `gpu.init()` plus a Drawing stub, was still needed; that shim has been removed.
+
+## Baselines
+
+| File | Recorded on |
+|---|---|
+| `baseline/m02_baseline.json` | Unmodified RF 3.4.11 (commit `7e4e86b`) |
+| `baseline/m03_baseline.json` | After the M03 architecture changes |
+
+Compare new work against the latest baseline.
+
+## Architecture rules
+
+`unit/test_architecture.py` enforces the dependency rules from `docs/architecture/ARCHITECTURE.md`. The import graph is built by `common/import_graph.py`.

@@ -38,7 +38,7 @@ from ..addon_common.common import gpustate
 from ..addon_common.common.blender import get_path_from_addon_root
 from ..addon_common.common.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
 from ..addon_common.common.debug import Debugger, dprint
-from ..addon_common.common.decorators import run
+from ..addon_common.common.decorators import run, classproperty
 from ..addon_common.common.drawing import Drawing
 from ..addon_common.common.logger import Logger
 from ..addon_common.common.maths import Color
@@ -177,7 +177,16 @@ build_platform = bpy.app.build_platform.decode('utf-8')
     platform_machine,
     platform_processor,
 ) = platform.uname()
-gpu_info = gpustate.gpu_info()
+def _query_gpu_info():
+    # GPU queries need an initialized GPU module, which background mode does not have;
+    # only used for bug-report text (rf_ui_alert), so never fail import over it
+    if bpy.app.background:
+        return 'unavailable (background mode)'
+    try:
+        return gpustate.gpu_info()
+    except Exception as e:
+        return f'unavailable ({e})'
+gpu_info = _query_gpu_info()
 
 
 
@@ -1098,8 +1107,7 @@ class SessionOptions:
     def __truediv__(cls, key):
         return SessionOptions.Walker([key])
 
-    @classmethod
-    @property
+    @classproperty
     def data(cls):
         return SessionOptions.Walker()
 

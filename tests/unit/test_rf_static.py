@@ -51,7 +51,6 @@ class TestSourceCompiles(unittest.TestCase):
 
 
 class TestKnownIssuesStatic(unittest.TestCase):
-    @known_issue('RF3-003')
     def test_no_classmethod_property_chaining(self):
         """No @classmethod stacked on @property (broken on Python 3.13 / Blender 5.x)."""
         found = []
@@ -63,7 +62,6 @@ class TestKnownIssuesStatic(unittest.TestCase):
                         found.append(f'{p.relative_to(ADDON_DIR)}:{n.lineno} {n.name}')
         self.assertEqual(found, [])
 
-    @known_issue('RF3-009')
     def test_blenderregister_fallback_import_resolves(self):
         """Every relative import in blenderregister.py points at an existing module."""
         path = ADDON_DIR / 'retopoflow' / 'blenderregister.py'
@@ -105,7 +103,6 @@ class TestKnownIssuesStatic(unittest.TestCase):
         dups = sorted({n for n in names if names.count(n) > 1})
         self.assertEqual(dups, [])
 
-    @known_issue('RF3-012')
     def test_sources_snap_helpers_reference_defined_names(self):
         """rf_sources.py does not reference the undefined class RFContext_Sources."""
         src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_sources.py').read_text(encoding='utf-8')

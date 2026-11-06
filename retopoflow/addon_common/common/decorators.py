@@ -162,6 +162,22 @@ def add_cache(attr, default):
     return wrapper
 
 
+class classproperty:
+    '''
+    Read-only property evaluated on the class (also works through instances).
+
+    Replaces stacking @classmethod on @property, which Python 3.11 deprecated and
+    Python 3.13 (Blender 5.x) removed: there the stack returns a bound method instead
+    of the value.
+    '''
+    def __init__(self, fget):
+        self.fget = fget
+        self.__doc__ = getattr(fget, '__doc__', None)
+
+    def __get__(self, instance, owner=None):
+        return self.fget(owner if owner is not None else type(instance))
+
+
 class LimitRecursion:
     def __init__(self, count, def_ret):
         self.count = count

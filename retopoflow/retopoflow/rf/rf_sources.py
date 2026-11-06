@@ -90,11 +90,11 @@ class RetopoFlow_Sources:
 
     @staticmethod
     def get_source_snap(name):
-        return RFContext_Sources.snap_sources.get(name, True)
+        return RetopoFlow_Sources.snap_sources.get(name, True)
 
     @staticmethod
     def set_source_snap(name, val):
-        RFContext_Sources.snap_sources[name] = val
+        RetopoFlow_Sources.snap_sources[name] = val
 
     def get_rfsource_snap(self, rfsource):
         n = rfsource.get_obj_name()

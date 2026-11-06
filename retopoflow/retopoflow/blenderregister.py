@@ -1183,7 +1183,7 @@ if not import_succeeded:
     importing failed.  show this to the user!
     '''
 
-    from .addon_common.common.utils import normalize_triplequote
+    from ..addon_common.common.utils import normalize_triplequote
 
     @add_to_registry
     class VIEW3D_PT_RetopoFlow(Panel):

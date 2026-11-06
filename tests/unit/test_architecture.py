@@ -1,0 +1,79 @@
+"""U: architecture rules from docs/architecture/ARCHITECTURE.md, checked on module-level imports.
+
+These guard module ownership and dependency direction. Imports inside functions are
+deferred and do not count (they cannot create import-time cycles).
+"""
+
+import unittest
+
+from tests.common.import_graph import build_graph, strongly_connected_components
+
+# The only accepted import cycle: the addon_common HTML/CSS UI engine, which imports itself
+# through addon_common/common/__init__.py. It is self-contained and will be retired with the
+# RF3 modal UI; it must not grow and nothing outside it may join it.
+ACCEPTED_CYCLES = [sorted([
+    'addon_common.common', 'addon_common.common.drawing', 'addon_common.common.fontmanager',
+    'addon_common.common.ui_core', 'addon_common.common.ui_core_content', 'addon_common.common.ui_core_dirtiness',
+    'addon_common.common.ui_core_draw', 'addon_common.common.ui_core_elements', 'addon_common.common.ui_core_fonts',
+    'addon_common.common.ui_core_layout', 'addon_common.common.ui_core_markdown', 'addon_common.common.ui_core_properties',
+    'addon_common.common.ui_core_style', 'addon_common.common.ui_core_utilities', 'addon_common.common.ui_draw',
+    'addon_common.common.ui_linefitter', 'addon_common.common.ui_styling',
+])]
+
+UI_GPU = ('addon_common.cookiecutter', 'addon_common.common.drawing', 'addon_common.common.gpustate',
+          'addon_common.common.fontmanager', 'addon_common.common.ui_')
+
+
+def under(m, *prefixes):
+    return any(m == p or m.startswith(p + '.') or (p.endswith('_') and m.startswith(p)) for p in prefixes)
+
+
+class TestArchitecture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.g = build_graph()
+
+    def violations(self, src, dst):
+        return sorted(f'{s} -> {d}' for s in self.g if src(s) for d in self.g[s] if dst(d))
+
+    def test_no_new_import_cycles(self):
+        self.assertEqual(strongly_connected_components(self.g), ACCEPTED_CYCLES)
+
+    def test_addon_common_is_a_generic_library(self):
+        """addon_common never imports RetopoFlow configuration or code."""
+        self.assertEqual(self.violations(lambda s: under(s, 'addon_common'),
+                                         lambda d: under(d, 'config', 'retopoflow')), [])
+
+    def test_config_does_not_import_retopoflow(self):
+        self.assertEqual(self.violations(lambda s: under(s, 'config'), lambda d: under(d, 'retopoflow')), [])
+
+    def test_mesh_data_layer_is_independent_of_tools_ui_and_drawing(self):
+        """rfmesh data modules (not rfmesh_render, the drawing owner) import no RF context, tools, UI or GPU."""
+        data = lambda s: under(s, 'retopoflow.rfmesh') and s != 'retopoflow.rfmesh.rfmesh_render'
+        higher = lambda d: (under(d, 'retopoflow.rf', 'retopoflow.rftool', 'retopoflow.rfwidget', 'retopoflow.rfwidgets',
+                                  'retopoflow.retopoflow', 'retopoflow.blenderregister', 'retopoflow.rfmesh.rfmesh_render')
+                            or d.startswith('retopoflow.rftool_') or under(d, *UI_GPU))
+        self.assertEqual(self.violations(data, higher), [])
+
+    def test_mesh_io_has_no_addon_dependencies(self):
+        """rfmesh/mesh_io.py depends on bpy/bmesh only, so it stays reusable by future native tools."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.mesh_io']), [])
+
+    def test_tools_do_not_depend_on_operator_or_registration(self):
+        self.assertEqual(self.violations(lambda s: s.startswith('retopoflow.rftool'),
+                                         lambda d: under(d, 'retopoflow.blenderregister', 'retopoflow.retopoflow')), [])
+
+    def test_only_rf_tools_knows_concrete_tools(self):
+        """Within the RF context, only rf/rf_tools.py (the tool registry owner) imports concrete tools."""
+        self.assertEqual(self.violations(lambda s: s.startswith('retopoflow.rf.') and s != 'retopoflow.rf.rf_tools',
+                                         lambda d: d.startswith('retopoflow.rftool_')), [])
+
+    def test_tools_do_not_import_each_other(self):
+        tool = lambda m: m.split('.')[1] if m.startswith('retopoflow.rftool_') else None
+        bad = [v for v in self.violations(lambda s: tool(s) is not None, lambda d: tool(d) is not None)
+               if tool(v.split(' -> ')[0]) != tool(v.split(' -> ')[1])]
+        self.assertEqual(bad, [])
+
+
+if __name__ == '__main__':
+    unittest.main()
