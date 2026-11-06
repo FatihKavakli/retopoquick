@@ -67,6 +67,10 @@ default_rf_keymaps = {
     'select paint': [],
     'select paint add': [],
     'select path add': [],
+    'select loop': [],
+    'select loop add': [],
+    'select ring': [],
+    'select ring add': [],
     'select linked': ['CTRL+L'],
     'select linked mouse': ['L'],
     'deselect linked mouse': ['SHIFT+L'],
@@ -167,8 +171,8 @@ default_rf_keymaps = {
     'tweak quick': ['C'],
     'relax tool': ['NINE', 'CTRL+ALT+X'],
     'relax quick': ['Z'],
-    'stretch tool': ['CTRL+NINE'],          # not ported from rf279, yet
-    'grease pencil tool': ['ZERO'],    # not ported from rf279, yet
+    'stretch tool': [],                # not ported from rf279 (key removed: no such tool)
+    'grease pencil tool': [],          # not ported from rf279 (ZERO also switched to Select)
 
     'select tool':    ['ZERO', 'W'],
     'select quick':   ['B'],
@@ -182,6 +186,10 @@ left_rf_keymaps = {
     'select paint': ['LEFTMOUSE+DRAG'],
     'select paint add': ['SHIFT+LEFTMOUSE+DRAG'],
     'select path add': ['CTRL+SHIFT+LEFTMOUSE+CLICK'],
+    'select loop':     ['ALT+LEFTMOUSE+CLICK'],                # Blender: Alt+click
+    'select loop add': ['SHIFT+ALT+LEFTMOUSE+CLICK'],
+    'select ring':     ['CTRL+ALT+LEFTMOUSE+CLICK'],           # Blender: Ctrl+Alt+click
+    'select ring add': ['SHIFT+CTRL+ALT+LEFTMOUSE+CLICK'],
     'select box':     ['LEFTMOUSE+DRAG'],
     'select box del': ['CTRL+LEFTMOUSE+DRAG'],
     'select box add': ['SHIFT+LEFTMOUSE+DRAG'],
@@ -195,6 +203,10 @@ right_rf_keymaps = {
     'select paint': ['RIGHTMOUSE+DRAG'],
     'select paint add': ['SHIFT+RIGHTMOUSE+DRAG'],
     'select path add': ['CTRL+SHIFT+RIGHTMOUSE+CLICK'],
+    'select loop':     ['ALT+RIGHTMOUSE+CLICK'],
+    'select loop add': ['SHIFT+ALT+RIGHTMOUSE+CLICK'],
+    'select ring':     ['CTRL+ALT+RIGHTMOUSE+CLICK'],
+    'select ring add': ['SHIFT+CTRL+ALT+RIGHTMOUSE+CLICK'],
     'select box':     ['RIGHTMOUSE+DRAG'],
     'select box del': ['CTRL+RIGHTMOUSE+DRAG'],
     'select box add': ['SHIFT+RIGHTMOUSE+DRAG'],

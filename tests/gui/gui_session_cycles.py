@@ -27,7 +27,8 @@ import bpy  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
-CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap']
+CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap',
+          'selection']
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -211,13 +212,17 @@ def driver():
                 rec['source_queries_ok'] = check_source_queries(rf, rec, kind)
                 if kind == 'cad_snap':
                     rec['cad_snap_ok'] = check_cad_snapping(rf, rec)
+                if kind == 'selection':
+                    sel_state = {}
+                    yield from check_selection(rf, rec, sel_state)
+                    rec['selection_ok'] = sel_state.get('ok', False)
                 if kind == 'blender_undo':
                     # leave a committed face so Blender's undo has something to revert
                     rf.undo_push('gui test: committed face')
                     make_face(rf.rftarget, x=4.0)
                     rf.rftarget.dirty()
                 yield 0.2
-                if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap'}: rf.done()
+                if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap', 'selection'}: rf.done()
                 elif kind == 'cancel': rf.done(cancel=True)
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
@@ -240,7 +245,8 @@ def driver():
         rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
                      and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
                      and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
-                     and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True))
+                     and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True)
+                     and rec.get('selection_ok', True))
     finish()
 
 
@@ -367,6 +373,143 @@ def check_cad_snapping(rf, rec):
             and off_d > 10 * on_d and results[True][1] in {'FEATURE_EDGE', 'FEATURE_MIDPOINT'})
 
 
+def check_selection(rf, rec, out):
+    """
+    Selection in a live session (generator: tool switching needs timer ticks):
+    preserved across all tool switches, loop / ring / path picked under the mouse through
+    RF's own handlers, hide + select all + invert, validity after RF operations, undo.
+    """
+    from mathutils import Vector
+    S = sys.modules['retopoflow.retopoflow.rfmesh.selection']
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    obj = bpy.data.objects['gui_target']
+    depth = len(rf._undostack._undo)
+    n0 = counts(rf.rftarget)
+    ok = True
+    def t(): return rf.rftarget
+    def snap():
+        b = t().bme
+        return (frozenset(v for v in b.verts if v.select), frozenset(e for e in b.edges if e.select),
+                frozenset(f for f in b.faces if f.select))
+    def to2d(co):
+        return rf.Point_to_Point2D(maths.Point(obj.matrix_world @ Vector(co)))
+    def chk(i, cond):
+        if not cond:
+            rec['steps'].append(f'selection check #{i} FAILED')
+        return bool(cond)
+    def valid(label):
+        nonlocal ok
+        probs = S.validate(t().bme)
+        ok &= chk(1, not probs)
+        rec['steps'].append(f'selection valid after {label}: {probs or "ok"}')
+
+    # 1. selection survives switching through every tool (and quick switch)
+    rf.undo_push('gui test: selection')
+    rf.deselect_all()
+    faces = [f for f in t().bme.faces if f.calc_center_median().x < -0.3 and f.calc_center_median().y < 0.1]
+    rf.select([t()._wrap_bmface(f) for f in faces])
+    before = snap()
+    for tool in rf.rftools:
+        rf.select_rftool(tool)
+        yield 0.05
+    rf.quick_select_rftool(rf.rftools[-1]); yield 0.05
+    rf.quick_restore_rftool(); yield 0.05
+    rf.select_rftool(rf.rftools[0]); yield 0.05
+    same = snap() == before
+    ok &= chk(2, same and len(before[2]) == len(faces) > 0)
+    rec['steps'].append(f'selection of {len(faces)} faces unchanged after switching {len(rf.rftools)} tools: {same}')
+
+    # 2. loop and ring under the mouse (Alt+click / Ctrl+Alt+click handlers)
+    rf.get_accel_visible()
+    vis = [e.bmelem for e in (rf.accel_vis_edges or []) if len(e.bmelem.link_faces) == 2]
+    picked = None
+    for e in sorted(vis, key=lambda e: ((e.verts[0].co + e.verts[1].co) * 0.5).length):
+        xy = to2d((e.verts[0].co + e.verts[1].co) * 0.5)
+        if xy is None: continue
+        rf.actions.mouse = maths.Point2D(xy)
+        near, _ = rf.accel_nearest2D_edge(max_dist=2)
+        if near is not None and near.bmelem is e:
+            picked = (e, xy); break
+    rec['steps'].append(f'visible interior edges: {len(vis)}')
+    if picked is None:
+        ok = False
+        rec['steps'].append('loop/ring: no visible interior edge under the mouse (not tested)')
+    else:
+        e, xy = picked
+        rf.actions.mouse = maths.Point2D(xy)
+        loop = rf.select_loop_under_mouse() or []
+        sv, se, _ = snap()
+        exp_loop, closed = S.edge_loop(e)
+        ok &= chk(3, set(loop) == set(exp_loop) and se == frozenset(exp_loop) and len(exp_loop) == 10 and not closed)
+        rec['steps'].append(f'loop under mouse: {len(loop)} edges, selected edges {len(se)} (expected 10)')
+        rf.actions.mouse = maths.Point2D(xy)
+        ring = rf.select_loop_under_mouse(ring=True, add=True) or []
+        sv, se, _ = snap()
+        ok &= chk(4, len(ring) == 11 and se >= frozenset(ring) | frozenset(exp_loop))
+        rec['steps'].append(f'ring added under mouse: {len(ring)} edges (expected 11), selected edges {len(se)}')
+        valid('loop + ring')
+
+    # 3. shortest path to the selection (Ctrl+click handler), weighted by edge length
+    rf.deselect_all()
+    rf.get_accel_visible()
+    vis_v = [v.bmelem for v in (rf.accel_vis_verts or [])]
+    if len(vis_v) >= 2:
+        a = min(vis_v, key=lambda v: (v.co.x + v.co.y))
+        b = max(vis_v, key=lambda v: (v.co.x + v.co.y))
+        rf.select(t()._wrap_bmvert(a))
+        rf.actions.mouse = maths.Point2D(to2d(b.co))
+        rf.select_path({'vert'})
+        expected = S.shortest_path(b, a)
+        got = {v for v in t().bme.verts if v.select}
+        # a grid has many equally short paths: the selection must be one of them
+        within = S.shortest_path(b, a, allowed=got | {e for v in got for e in v.link_edges})
+        def plen(path): return sum((x.co - y.co).length for x, y in zip(path, path[1:]))
+        ok &= chk(5, a in got and b in got and len(got) == len(expected) >= 2
+                  and len(within) == len(got) and abs(plen(within) - plen(expected)) < 1e-6)
+        rec['steps'].append(f'path under mouse: {len(got)} verts selected, expected {len(expected)}')
+        valid('path')
+    else:
+        ok = False
+        rec['steps'].append('path: fewer than 2 visible verts (not tested)')
+
+    # 4. hide selected / select all / invert / reveal
+    rf.deselect_all()
+    rf.select([t()._wrap_bmface(f) for f in t().bme.faces if f.calc_center_median().x < -0.5])
+    rf.hide_selected()
+    valid('hide selected')
+    rf.deselect_all()
+    rf.select_toggle()                              # 'select all' (A) with nothing selected
+    hidden_sel = sum(1 for seq in (t().bme.verts, t().bme.edges, t().bme.faces) for x in seq if x.hide and x.select)
+    ok &= chk(6, hidden_sel == 0 and any(v.hide for v in t().bme.verts))
+    valid('select all with hidden geometry')
+    rf.select_invert()
+    ok &= chk(7, not any(v.select for v in t().bme.verts))
+    rf.select_invert()
+    ok &= chk(8, all(v.select for v in t().bme.verts if not v.hide))
+    valid('invert twice')
+    rf.reveal_hidden()
+    valid('reveal')
+
+    # 5. topology changes on a selection
+    rf.deselect_all()
+    rf.select([t()._wrap_bmface(f) for f in t().bme.faces if f.calc_center_median().y > 0.5])
+    rf.delete_selection()
+    valid('delete selection')
+    sv = [v for v in t().bme.verts if v.co.y < -0.5]
+    rf.select([t()._wrap_bmvert(v) for v in sv])
+    v0 = sv[0]
+    v1 = v0.link_edges[0].other_vert(v0)
+    t().merge_vertices(t()._wrap_bmvert(v0), t()._wrap_bmvert(v1))
+    valid('merge')
+
+    # 6. undo brings back the mesh as it was
+    while len(rf._undostack._undo) > depth:
+        rf.undo_pop()
+    ok &= chk(9, counts(rf.rftarget) == n0)
+    rec['steps'].append(f'undo back to start: {counts(rf.rftarget)} (expected {n0})')
+    out['ok'] = bool(ok)
+
+
 def check_blender_undo(rec):
     """After a committed session, Blender's own undo/redo reverts and re-applies the session."""
     win, area, region = view3d_context()
@@ -387,7 +530,8 @@ def check_blender_undo(rec):
 
 
 def finish():
-    results['ok'] = all(c['ok'] for c in results['cycles']) and len(results['cycles']) == len(CYCLES)
+    results['ok'] = (all(c.get('ok', False) for c in results['cycles']) and len(results['cycles']) == len(CYCLES)
+                     and not results['errors'])
     results['meta']['finished'] = time.strftime('%Y-%m-%dT%H:%M:%S')
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(results, indent=2, default=str), encoding='utf-8')

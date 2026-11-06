@@ -27,6 +27,7 @@ from functools import partial
 from collections import deque
 
 from ..rfmesh.rfmesh_wrapper import RFVert, RFEdge, RFFace
+from ..rfmesh import selection as selection_ops
 
 from ...addon_common.common import gpustate
 from ...addon_common.cookiecutter.cookiecutter import CookieCutter
@@ -246,6 +247,12 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             if self.actions.pressed('select linked'):
                 self.undo_push('select linked')
                 self.select_linked()
+                return
+            if self.actions.pressed({'select loop', 'select loop add', 'select ring', 'select ring add'}, unpress=False):
+                ring = self.actions.pressed({'select ring', 'select ring add'}, unpress=False)
+                add = self.actions.pressed({'select loop add', 'select ring add'}, unpress=False)
+                self.actions.unpress()
+                self.select_loop_under_mouse(ring=ring, add=add)
                 return
             if self.actions.pressed({'select linked mouse', 'deselect linked mouse'}, unpress=False):
                 select = self.actions.pressed('select linked mouse')
@@ -601,6 +608,16 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         self._update_rftool_ui()
 
 
+    def select_loop_under_mouse(self, *, ring=False, add=False):
+        '''Blender-style edge loop (Alt+click) / ring (Ctrl+Alt+click) of the edge under the mouse.'''
+        bme,_ = self.accel_nearest2D_edge(max_dist=options['select dist'])
+        if not bme: return None
+        edges, _ = (selection_ops.edge_ring if ring else selection_ops.edge_loop)(bme)
+        self.undo_push('select ring' if ring else 'select loop')
+        if not add: self.deselect_all()
+        self.select([self.rftarget._wrap_bmedge(e) for e in edges], only=False)
+        return edges
+
     def select_path(self, bmelem_types, fn_filter_bmelem=None, kwargs_select=None, kwargs_filter=None, **kwargs):
         vis_accel = self.get_accel_visible()
         nearest2D_vert = self.accel_nearest2D_vert
@@ -637,45 +654,23 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         # find all other visible elements
         vis_elems = self.accel_vis_verts | self.accel_vis_edges | self.accel_vis_faces
 
-        # walk from bmelem to all other connected visible geometry
-        path = {}
-        working = deque()
-        working.append((bmelem, None))
-        def add(o, bme):
-            nonlocal vis_elems, path, working
-            if o not in vis_elems or o in path: return
-            if not fn_filter(o): return
-            working.append((o, bme))
-        closest = None
-        while working:
-            bme, from_bme = working.popleft()
-            if bme in path: continue
-            path[bme] = from_bme
-            if bme.select:
-                # found closest!
-                closest = bme
-                break
-            if 'vert' in bmelem_types:
-                for c in bme.link_edges:
-                    o = c.other_vert(bme)
-                    add(o, bme)
-            if 'edge' in bmelem_types:
-                for c in bme.verts:
-                    for o in c.link_edges:
-                        add(o, bme)
-            if 'face' in bmelem_types:
-                for c in bme.edges:
-                    for o in c.link_faces:
-                        add(o, bme)
-
-        if not closest:
-            # print('could not find closest element')
+        # shortest path by edge length (Blender's default) through visible, filter-accepted
+        # geometry to the nearest selected element (RF3 used to count hops)
+        # (the tool's filter applies to elements of the path's kind, as before; vertex paths
+        # also need the visible edges between them)
+        kind = type(bmelem)
+        unwrap = lambda e: e.bmelem if hasattr(e, 'bmelem') else e
+        allowed = {unwrap(e) for e in vis_elems if type(e) is kind and fn_filter(e)}
+        if kind is RFVert:
+            allowed |= {unwrap(e) for e in self.accel_vis_edges}
+        path = selection_ops.shortest_path_to_selected(bmelem, allowed=allowed)
+        if not path:
             return
 
         self.undo_push('select path')
-        while closest:
-            self.select(closest, **kwargs)
-            closest = path[closest]
+        wrap = {RFVert: self.rftarget._wrap_bmvert, RFEdge: self.rftarget._wrap_bmedge, RFFace: self.rftarget._wrap_bmface}[type(bmelem)]
+        for e in path:
+            self.select(wrap(e), **kwargs)
 
 
     def setup_smart_selection_painting(self, bmelem_types, *, use_select_tool=False, selecting=True, deselect_all=False, fn_filter_bmelem=None, kwargs_select=None, kwargs_deselect=None, kwargs_filter=None, **kwargs):

@@ -251,7 +251,10 @@ def split_edge(bme, edge, vert=None, fac=0.5):
         raise MeshOpError('split_edge: the reference vertex is not on the edge')
     if not (0.0 < fac < 1.0):
         raise MeshOpError(f'split_edge: factor must be strictly between 0 and 1, got {fac}')
+    was_selected = edge.select
     new_edge, new_vert = bmesh.utils.edge_split(edge, vert, fac)
+    if was_selected:
+        new_vert.select = True          # both halves keep the edge's selection; so must the new vert
     return new_edge, new_vert
 
 
@@ -269,7 +272,10 @@ def split_face(bme, face, v0, v1, coords=()):
         raise MeshOpError('split_face: the vertices are adjacent (already joined by an edge of the face)')
     for c in coords:
         _require_finite('split_face', c)
-    new_face, _ = bmesh.utils.face_split(face, v0, v1, coords=[Vector(c) for c in coords])
+    was_selected = face.select
+    new_face, new_loop = bmesh.utils.face_split(face, v0, v1, coords=[Vector(c) for c in coords])
+    if was_selected:                    # the dividing edge (and its new verts) belong to the selection
+        face.select = True; new_face.select = True
     face.normal_update(); new_face.normal_update()
     return new_face
 

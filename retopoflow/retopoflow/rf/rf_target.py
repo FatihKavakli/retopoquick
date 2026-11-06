@@ -43,6 +43,7 @@ from ..rfmesh.rfmesh import RFMesh, RFVert, RFEdge, RFFace
 from ..rfmesh.rfmesh import RFSource, RFTarget
 from ..rfmesh.rfmesh_render import RFMeshRender
 from ..rfmesh.snapping import SnapKind, SnapSettings, FeatureSettings, PRIORITY_PRESETS
+from ..rfmesh import selection as selection_ops
 
 
 class RetopoFlow_Target:
@@ -1012,9 +1013,9 @@ class RetopoFlow_Target:
             *edges, *(bme for bmf in faces for bme in bmf.edges),      *(bme for bmv in verts for bme in bmv.link_edges),
             *faces, *(bmf for bmv in verts for bmf in bmv.link_faces), *(bmf for bme in edges for bmf in bme.link_faces),
         }
-        for e in hide_elems:
-            e.select = False  # Fix #1265. Hiding part of the mesh breaks orbit around selection.
-            e.hide = True
+        # Fix #1265 (hiding part of the mesh breaks orbit around selection): hidden geometry is
+        # deselected, all of it before anything is hidden (BMesh ignores deselecting hidden elems)
+        selection_ops.hide(hide_elems)
         self.dirty()
 
     def hide_visible(self):
@@ -1025,7 +1026,7 @@ class RetopoFlow_Target:
             *edges, *(bme for bmf in faces for bme in bmf.edges),      *(bme for bmv in verts for bme in bmv.link_edges),
             *faces, *(bmf for bmv in verts for bmf in bmv.link_faces), *(bmf for bme in edges for bmf in bme.link_faces),
         }
-        for e in hide_elems: e.hide = True
+        selection_ops.hide(hide_elems)       # hidden geometry is never left selected
         self.dirty()
 
     def hide_nonvisible(self):
@@ -1036,7 +1037,7 @@ class RetopoFlow_Target:
             *edges, *(bme for bmf in faces for bme in bmf.edges),      *(bme for bmv in verts for bme in bmv.link_edges),
             *faces, *(bmf for bmv in verts for bmf in bmv.link_faces), *(bmf for bme in edges for bmf in bme.link_faces),
         }
-        for e in hide_elems: e.hide = True
+        selection_ops.hide(hide_elems)       # hidden geometry is never left selected
         self.dirty()
 
     def hide_unselected(self):

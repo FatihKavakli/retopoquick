@@ -56,6 +56,7 @@ from ...config.options import options
 
 from .mesh_io import bmesh_from_object, write_bmesh_to_object
 from . import mesh_ops
+from . import selection as sel_ops
 
 from .rfmesh_wrapper import (
     BMElemWrapper, RFVert, RFEdge, RFFace, RFEdgeSequence
@@ -1041,9 +1042,7 @@ class RFMesh():
         return BBox(from_coords=coords)
 
     def deselect_all(self):
-        for bmv in self.bme.verts: bmv.select = False
-        for bme in self.bme.edges: bme.select = False
-        for bmf in self.bme.faces: bmf.select = False
+        sel_ops.deselect_all(self.bme)      # also clears geometry that was hidden while selected
         self.dirty(selectionOnly=True)
 
     def deselect(self, elems, supparts=True, subparts=True):
@@ -1336,9 +1335,7 @@ class RFMesh():
         return (edges, False)
 
     def select_all(self):
-        for bmv in self.bme.verts: bmv.select = True
-        for bme in self.bme.edges: bme.select = True
-        for bmf in self.bme.faces: bmf.select = True
+        sel_ops.select_all(self.bme)        # hidden geometry is not selected (Blender convention)
         self.dirty(selectionOnly=True)
 
     def select_toggle(self):
@@ -1347,16 +1344,8 @@ class RFMesh():
         else:   self.select_all()
 
     def select_invert(self):
-        if True:
-            sel_verts = [bmv for bmv in self.bme.verts if not bmv.select]
-            for bmf in self.bme.faces: bmf.select = all(bmv in sel_verts for bmv in bmf.verts)
-            for bme in self.bme.edges: bme.select = all(bmv in sel_verts for bmv in bme.verts)
-            for bmv in self.bme.verts: bmv.select = (bmv in sel_verts)
-        else:
-            for bmv in self.bme.verts: bmv.select = not bmv.select
-            for bme in self.bme.edges: bme.select = not bme.select
-            for bmf in self.bme.faces: bmf.select = not bmf.select
-        self.dirty()
+        sel_ops.invert(self.bme)            # hidden geometry stays unselected
+        self.dirty(selectionOnly=True)
 
     def select_linked(self, *, select=True, connected_to=None):
         if connected_to is None:
@@ -1375,21 +1364,9 @@ class RFMesh():
             else:
                 for v in e.verts:
                     working.add(v)
-        linked_verts = set(working)
-        while working:
-            bmv = working.pop()
-            for bme in bmv.link_edges:
-                bmvo = bme.other_vert(bmv)
-                if bmvo in linked_verts: continue
-                working.add(bmvo)
-                linked_verts.add(bmvo)
-        for bmv in linked_verts:
-            bmv.select = select
-            for bme in bmv.link_edges:
-                bme.select = select
-            for bmf in bmv.link_faces:
-                bmf.select = select
-        self.dirty()
+        # walks visible geometry only (hidden elements are neither crossed nor selected)
+        sel_ops.select_linked(working, select=select)
+        self.dirty(selectionOnly=True)
 
 
 class RFSource(RFMesh):
