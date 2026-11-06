@@ -42,6 +42,7 @@ from ...addon_common.common.text import fix_string
 from ..rfmesh.rfmesh import RFMesh, RFVert, RFEdge, RFFace
 from ..rfmesh.rfmesh import RFSource, RFTarget
 from ..rfmesh.rfmesh_render import RFMeshRender
+from ..rfmesh.snapping import SnapKind, SnapSettings, FeatureSettings, PRIORITY_PRESETS
 
 
 class RetopoFlow_Target:
@@ -712,9 +713,51 @@ class RetopoFlow_Target:
         vert.co = xyz
         vert.normal = norm
 
+    ##########################################
+    # feature / source-vertex snapping (optional, see Options > Snapping)
+
+    def snap_settings(self):
+        '''None when only plain surface snapping is enabled (the fast, default path).'''
+        kinds = []
+        if options['snap features']:
+            kinds += [SnapKind.FEATURE_VERTEX, SnapKind.FEATURE_EDGE, SnapKind.FEATURE_MIDPOINT]
+        if options['snap source verts']:
+            kinds += [SnapKind.SOURCE_VERTEX]
+        if not kinds:
+            return None
+        return SnapSettings(
+            kinds=tuple(kinds),
+            priority=PRIORITY_PRESETS.get(options['snap priority'], PRIORITY_PRESETS['VERTEX_FIRST']),
+            pixel_tolerance=float(options['snap dist']),
+            features=FeatureSettings(
+                sharp_angle_deg=float(options['snap feature angle']),
+                crease=options['snap feature crease'],
+                seam=options['snap feature seam'],
+                marked_sharp=options['snap feature sharp'],
+            ),
+            ignore_backface=self.ray_ignore_backface_sources(),
+        )
+
+    def snap2D(self, xy:Point2D):
+        '''(location, normal) of a feature/vertex snap under the screen point, or None.'''
+        st = self.snap_settings() if hasattr(self, 'snapper') else None
+        if st is None or xy is None:
+            self._last_snap = None
+            return None
+        res = self.snapper.snap_screen(xy, st)
+        self._last_snap = (res, time.time()) if res else None
+        if res is None:
+            return None
+        _, norm, _, _ = self.nearest_sources_Point(Point(res.location))
+        return Point(res.location), norm
+
     def set2D_vert(self, vert:RFVert, xy:Point2D, snap_to_symmetry=None):
         if not vert or  not vert.is_valid: return
-        xyz,norm,_,_ = self.raycast_sources_Point2D(xy)
+        snapped = self.snap2D(xy)
+        if snapped:
+            xyz, norm = snapped
+        else:
+            xyz,norm,_,_ = self.raycast_sources_Point2D(xy)
         if xyz is None: return
         if snap_to_symmetry:
             xyz = self.snap_to_symmetry(xyz, snap_to_symmetry)
@@ -746,7 +789,11 @@ class RetopoFlow_Target:
         return rfvert
 
     def new2D_vert_point(self, xy:Point2D, *, ignore_backface=None):
-        xyz, norm, _, _ = self.raycast_sources_Point2D(xy, ignore_backface=ignore_backface)
+        snapped = self.snap2D(xy)
+        if snapped:
+            xyz, norm = snapped
+        else:
+            xyz, norm, _, _ = self.raycast_sources_Point2D(xy, ignore_backface=ignore_backface)
         if not xyz or not norm: return None
         rfvert = self.rftarget.new_vert(xyz, norm)
         if rfvert.normal.dot(self.Point2D_to_Direction(xy)) >= 0 and self.is_visible(rfvert.co):

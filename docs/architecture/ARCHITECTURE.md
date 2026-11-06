@@ -31,6 +31,7 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 | World-space element access (`RFVert/RFEdge/RFFace`) | `retopoflow/rfmesh/rfmesh_wrapper.py` | Class-level target binding (`BMElemWrapper.wrap`) is known debt (Section 5). |
 | Symmetry storage (Mirror modifier) | `addon_common/common/blender.py`, `ModifierWrapper_Mirror` | **M03:** the modifier is created only when an axis is first enabled (`get_or_defer`). |
 | Source geometry queries (identify/filter sources, evaluated geometry, raycast, nearest, face info, coordinate conversion, cache) | `retopoflow/rfmesh/source_query.py` | **New in M06.** World-space API. Object-space BVHs are cached per object and invalidated by depsgraph geometry updates, identity or data-block changes, and undo/redo/load. Transforms are read at query time. Depends on bpy/mathutils only. |
+| Snapping (surface, nearest, source vertices, CAD feature edges/corners/midpoints, retopology targets; screen and world space; priority; projection strategy) | `retopoflow/rfmesh/snapping.py` | **New in M07.** Features are detected (vectorized) on the evaluated mesh and cached on the `SourceGeometry`, sharing its invalidation. Depends only on `source_query`. In RF3, `set2D_vert` and `new2D_vert_point` use it when Options → Snapping enables it; otherwise the plain ray-cast path is unchanged. |
 | Source discovery, raycast against sources, visibility tests (RF3 session) | `retopoflow/rf/rf_sources.py`, `rf_blender_objects.py` | **M06:** queries go through `SourceIndex`, and discovery uses the shared rules plus the user's source filter. `RFSource` BMeshes remain for drawing and Contours crawling. |
 | Snapping and target geometry operations (snap, merge, bridge, cleanup ops, symmetry utils) | `retopoflow/rf/rf_target.py` | |
 | 2D/3D projections | `retopoflow/rf/rf_spaces.py` | |
@@ -54,7 +55,7 @@ L0  Library               addon_common/common/* (maths, bezier, maths_accel, fsm
 2. `addon_common` imports nothing from `config` or `retopoflow`.
 3. `config` imports nothing from `retopoflow`.
 4. The mesh data layer (`rfmesh/*` except `rfmesh_render.py`) imports no RF context, tools, widgets, operator, registration, UI or GPU module.
-5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py` and `rfmesh/source_query.py` import no add-on module at all.
+5. `rfmesh/mesh_io.py`, `rfmesh/mesh_ops.py` and `rfmesh/source_query.py` import no add-on module at all; `rfmesh/snapping.py` imports only `source_query`.
 6. Tools do not import the operator (`retopoflow.retopoflow`) or registration.
 7. Within the RF context (`retopoflow/rf/`), only `rf_tools.py` imports concrete tools.
 8. Tools do not import other tools.

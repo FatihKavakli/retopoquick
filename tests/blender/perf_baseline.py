@@ -55,13 +55,9 @@ def _timeit(fn, repeat=3):
 
 
 def _uv_sphere(name, u, v):
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=1.0)
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me); bm.free()
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(obj)
-    return obj
+    # same topology as bmesh.ops.create_uvsphere, which takes minutes at 1024 x 512 in Blender 5.2
+    from tests.fixtures.generate import fast_uv_sphere
+    return fast_uv_sphere(name, u, v)
 
 
 def _quad_grid(name, n):

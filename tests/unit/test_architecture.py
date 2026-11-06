@@ -63,6 +63,10 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/source_query.py (source geometry query engine) depends on bpy/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.source_query']), [])
 
+    def test_snapping_depends_only_on_source_query(self):
+        """rfmesh/snapping.py builds on the source query engine and nothing else in the add-on."""
+        self.assertEqual(sorted(self.g['retopoflow.rfmesh.snapping']), ['retopoflow.rfmesh.source_query'])
+
     def test_mesh_ops_has_no_addon_dependencies(self):
         """rfmesh/mesh_ops.py (shared topology operations) depends on bpy/bmesh/mathutils only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.mesh_ops']), [])

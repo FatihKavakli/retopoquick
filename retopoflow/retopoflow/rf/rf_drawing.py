@@ -262,6 +262,24 @@ class RetopoFlow_Drawing:
         # if self.fsm.state == 'pie menu': return
         self.rftool._draw_post3d()
 
+    SNAP_MARKER_COLORS = {
+        'FEATURE_VERTEX':   (1.00, 0.55, 0.10, 1.0),     # corners: orange
+        'SOURCE_VERTEX':    (1.00, 0.55, 0.10, 1.0),
+        'FEATURE_EDGE':     (0.15, 0.85, 1.00, 1.0),     # on an edge: cyan
+        'FEATURE_MIDPOINT': (1.00, 0.95, 0.20, 1.0),     # midpoint: yellow
+    }
+
+    @DrawCallbacks.on_draw('post2d')
+    def draw_snap_marker(self):
+        '''Where the last feature/vertex snap put the point (shown briefly).'''
+        snap = getattr(self, '_last_snap', None)
+        if not snap or time.time() - snap[1] > 0.75: return
+        res = snap[0]
+        p = self.Point_to_Point2D(Point(res.location))
+        if p is None: return
+        color = self.SNAP_MARKER_COLORS.get(res.kind, (1, 1, 1, 1))
+        self.drawing.draw2D_point(p, color, radius=6, border=2, borderColor=(0, 0, 0, 0.8))
+
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate({'main', 'quick switch'})
     def draw_tool_post2d(self):

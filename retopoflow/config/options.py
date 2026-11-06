@@ -242,6 +242,16 @@ class Options:
 
         'select dist':              10,         # pixels away to select
 
+        # SNAPPING (CAD-style feature snapping is optional; off = plain surface ray casts)
+        'snap features':            False,      # snap new/moved verts to source feature edges and corners
+        'snap feature angle':       30.0,       # dihedral angle (degrees) that makes an edge a feature
+        'snap feature crease':      True,       # creased edges are features
+        'snap feature seam':        True,       # UV seams are features
+        'snap feature sharp':       True,       # edges marked sharp are features
+        'snap source verts':        False,      # snap to source mesh vertices
+        'snap dist':                10,         # pixels
+        'snap priority':            'VERTEX_FIRST',   # VERTEX_FIRST or EDGE_FIRST
+
         # SOURCE OBJECTS
         'source filter mode':       'ALL',      # ALL, OBJECT, COLLECTION, SELECTED, SELECTABLE
         'source filter name':       '',         # object or collection name for OBJECT / COLLECTION

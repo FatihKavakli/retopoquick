@@ -49,6 +49,18 @@ class TestFixtures(unittest.TestCase):
         finally:
             remove_object(obj)
 
+    def test_fast_uv_sphere_matches_bmesh_sphere(self):
+        """The numpy sphere used for dense tests has create_uvsphere's counts and is clean and outward."""
+        from tests.fixtures.generate import fast_uv_sphere
+        obj = fast_uv_sphere('fast_sphere_check', 32, 16)
+        try:
+            rep = bl_mesh.report(obj)
+            self.assertEqual((rep.verts, rep.faces, rep.tris, rep.quads), (482, 512, 64, 448))
+            self.assertEqual(rep.problems(), [])
+            self.assertGreater(rep.signed_volume, 4.0)
+        finally:
+            remove_object(obj)
+
     def test_fixtures_leave_no_orphan_data(self):
         before = (len(bpy.data.objects), len(bpy.data.meshes))
         for name in FIXTURES:

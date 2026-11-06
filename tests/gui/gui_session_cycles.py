@@ -27,7 +27,7 @@ import bpy  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_results.json'
-CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter']
+CYCLES = ['commit', 'cancel', 'bail', 'commit', 'load_error', 'cancel', 'blender_undo', 'source_filter', 'cad_snap']
 STEP_TIMEOUT = 60.0
 
 results = {'meta': {'blender': bpy.app.version_string, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')},
@@ -209,13 +209,15 @@ def driver():
                 rec['steps'].append(f'operation cancelled: verts {verts_before} -> {len(rf.rftarget.bme.verts)}')
                 rec['mesh_ops_ok'] = check_mesh_ops_and_undo(rf, rec)
                 rec['source_queries_ok'] = check_source_queries(rf, rec, kind)
+                if kind == 'cad_snap':
+                    rec['cad_snap_ok'] = check_cad_snapping(rf, rec)
                 if kind == 'blender_undo':
                     # leave a committed face so Blender's undo has something to revert
                     rf.undo_push('gui test: committed face')
                     make_face(rf.rftarget, x=4.0)
                     rf.rftarget.dirty()
                 yield 0.2
-                if kind in {'commit', 'blender_undo', 'source_filter'}: rf.done()
+                if kind in {'commit', 'blender_undo', 'source_filter', 'cad_snap'}: rf.done()
                 elif kind == 'cancel': rf.done(cancel=True)
                 elif kind == 'bail': rf.done(emergency_bail=True)
                 t0 = time.time()
@@ -238,7 +240,7 @@ def driver():
         rec['ok'] = (not rec['state_diff'] and not CC.is_running and RF.instance is None
                      and rec['draw_handlers']['added'] == rec['draw_handlers']['removed']
                      and rec.get('mesh_ops_ok', True) and rec.get('blender_undo_ok', True)
-                     and rec.get('source_queries_ok', True))
+                     and rec.get('source_queries_ok', True) and rec.get('cad_snap_ok', True))
     finish()
 
 
@@ -313,6 +315,56 @@ def check_source_queries(rf, rec, kind):
     ok &= worst < 1e-4
     rec['steps'].append(f'source queries: sources={names} worst deviation from reference={worst:.2e}')
     return bool(ok)
+
+
+def check_cad_snapping(rf, rec):
+    """Placing a vertex a few pixels off the cylinder's sharp top rim: snapped onto it only with CAD snapping on."""
+    import math
+    from mathutils import Vector
+    opts = sys.modules['retopoflow.config.options'].options
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    child = bpy.data.objects['gui_source_child']
+    M = child.matrix_world
+    rim = [M @ Vector((0.5 * math.cos(a), 0.5 * math.sin(a), 1.0)) for a in (2 * math.pi * k / 32 for k in range(32))]
+    centre = M @ Vector((0, 0, 1.0))
+    def dist_to_rim(p):
+        best = 1e9
+        for a, b in zip(rim, rim[1:] + rim[:1]):
+            ab = b - a
+            t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+            best = min(best, (p - (a + ab * t)).length)
+        return best
+    # pick a rim point that is visible from the view (RF's own ray cast lands on it)
+    chosen = None
+    for k in range(0, 32, 2):
+        p = (rim[k] + rim[(k + 1) % 32]) * 0.5
+        xy = rf.Point_to_Point2D(maths.Point(p))
+        if xy is None: continue
+        hit = rf.raycast_sources_Point2D(xy, correct_mirror=False)[0]
+        if hit is not None and (Vector(hit) - p).length < 0.02 * (M.to_3x3() @ Vector((1, 0, 0))).length:
+            chosen = (p, xy); break
+    if chosen is None:
+        rec['steps'].append('cad snapping: no visible rim point from this view (not tested)')
+        return False
+    p, xy = chosen
+    c_xy = rf.Point_to_Point2D(maths.Point(centre))
+    off = (maths.Vec2D(c_xy) - maths.Vec2D(xy)).normalized() * 4.0      # 4 px inside the top cap
+    cursor = maths.Point2D(maths.Vec2D(xy) + off)
+    results = {}
+    for enabled in (False, True):
+        opts['snap features'] = enabled
+        rf.undo_push('gui test: snapped vert')
+        v = rf.new2D_vert_point(cursor)
+        results[enabled] = (dist_to_rim(Vector(v.co)) if v else None,
+                            rf._last_snap[0].kind if getattr(rf, '_last_snap', None) else None)
+        rf.undo_pop()
+    opts['snap features'] = False
+    opts.clean(force=True)
+    scale = (M.to_3x3() @ Vector((1, 0, 0))).length
+    off_d, on_d = results[False][0], results[True][0]
+    rec['steps'].append(f'cad snapping: rim distance off={off_d:.2e} on={on_d:.2e} (kind {results[True][1]}), object scale {scale:.3f}')
+    return (on_d is not None and off_d is not None and on_d < 1e-4 * max(scale, 1)
+            and off_d > 10 * on_d and results[True][1] in {'FEATURE_EDGE', 'FEATURE_MIDPOINT'})
 
 
 def check_blender_undo(rec):

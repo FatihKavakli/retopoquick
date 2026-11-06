@@ -269,6 +269,39 @@ FIXTURES = {
 }
 
 
+def fast_uv_sphere(name, u, v, radius=1.0):
+    """
+    UV sphere with the same topology as bmesh.ops.create_uvsphere (u segments, v rings,
+    triangle fans at the poles), built with numpy. bmesh.ops.create_uvsphere is very slow at
+    high resolution in Blender 5.2 (1024 x 512: about 3 minutes), this takes well under a second.
+    """
+    import numpy as np
+    rings = np.arange(1, v) * np.pi / v                       # v-1 vertex rings
+    seg = np.arange(u) * 2 * np.pi / u
+    th, ph = np.meshgrid(rings, seg, indexing='ij')
+    ring_co = np.stack([np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), np.cos(th)], -1).reshape(-1, 3) * radius
+    co = np.vstack([[0, 0, radius], ring_co, [0, 0, -radius]])
+    top, bottom = 0, len(co) - 1
+    idx = (np.arange(v - 1)[:, None] * u + np.arange(u)[None, :]) + 1     # ring vertex indices
+    nxt = np.roll(idx, -1, axis=1)
+    # winding chosen so normals point outward (positive volume)
+    quads = np.stack([idx[:-1], idx[1:], nxt[1:], nxt[:-1]], -1).reshape(-1, 4)
+    tri_top = np.stack([np.full(u, top), idx[0], nxt[0]], -1)
+    tri_bot = np.stack([np.full(u, bottom), nxt[-1], idx[-1]], -1)
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel())
+    loops = np.concatenate([tri_top.ravel(), quads.ravel(), tri_bot.ravel()])
+    sizes = np.concatenate([np.full(u, 3), np.full(len(quads), 4), np.full(u, 3)])
+    me.loops.add(len(loops)); me.loops.foreach_set('vertex_index', loops)
+    me.polygons.add(len(sizes))
+    me.polygons.foreach_set('loop_start', np.concatenate([[0], np.cumsum(sizes)[:-1]]))
+    me.update(calc_edges=True)
+    me.validate()
+    obj = bpy.data.objects.new(name, me)
+    _collection().objects.link(obj)
+    return obj
+
+
 def build_fixture(name, *, obj_name=None, collection=None):
     spec = FIXTURES[name]
     obj = spec['build'](obj_name or f'fx_{name}')

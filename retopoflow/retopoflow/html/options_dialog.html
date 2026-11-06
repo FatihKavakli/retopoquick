@@ -486,6 +486,57 @@ def mirror_changed(self):
                 </div>
             </div>
         </details>
+        <details id='snapping-options'>
+            <summary title="Optional CAD-style snapping to hard edges and corners of the sources. Off: points go to the surface under the cursor.">Snapping</summary>
+            <div class="contents">
+                <label>
+                    <input type="checkbox" checked="BoundBool('''options['snap features']''')" title="Snap new and moved vertices to source feature edges, their midpoints and corners">
+                    Feature edges and corners (CAD)
+                </label>
+                <div class="collection">
+                    <h1>Features</h1>
+                    <div class="contents">
+                        <div class="labeled-input-text">
+                            <label for="snap-feature-angle">Sharp angle</label>
+                            <input id="snap-feature-angle" type="number" value="BoundFloat('''options['snap feature angle']''', min_value=0, max_value=180)" title="Edges whose faces meet at more than this angle (degrees) are features. 0 turns angle detection off.">
+                        </div>
+                        <label>
+                            <input type="checkbox" checked="BoundBool('''options['snap feature crease']''')" title="Creased edges are features">
+                            Creases
+                        </label>
+                        <label>
+                            <input type="checkbox" checked="BoundBool('''options['snap feature seam']''')" title="UV seams are features">
+                            UV seams
+                        </label>
+                        <label>
+                            <input type="checkbox" checked="BoundBool('''options['snap feature sharp']''')" title="Edges marked sharp are features">
+                            Marked sharp
+                        </label>
+                    </div>
+                </div>
+                <label>
+                    <input type="checkbox" checked="BoundBool('''options['snap source verts']''')" title="Snap to vertices of the source meshes">
+                    Source vertices
+                </label>
+                <div class="labeled-input-text">
+                    <label for="snap-dist">Distance (px)</label>
+                    <input id="snap-dist" type="number" value="BoundInt('''options['snap dist']''', min_value=1, max_value=100)" title="Screen distance in pixels within which snapping takes effect">
+                </div>
+                <div class="collection">
+                    <h1>Priority</h1>
+                    <div class="contents">
+                        <label class='half-size'>
+                            <input type="radio" name="snap-priority" value="VERTEX_FIRST" checked="BoundString('''options['snap priority']''')" title="Corners and vertices win over edges">
+                            Corners first
+                        </label>
+                        <label class='half-size'>
+                            <input type="radio" name="snap-priority" value="EDGE_FIRST" checked="BoundString('''options['snap priority']''')" title="Slide along edges; corners only when exactly on them">
+                            Edges first
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </details>
         <details id='source-options'>
             <summary title="Which visible objects RetopoFlow snaps to. A change applies the next time RetopoFlow starts.">Sources</summary>
             <div class="contents">

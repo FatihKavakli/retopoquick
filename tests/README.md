@@ -109,6 +109,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/m04_baseline.json` | After M04 (Edit Mode session state); includes the 6 G cycles |
 | `baseline/m05_baseline.json` | After M05 (shared mesh operations); 7 G cycles, including Blender undo/redo |
 | `baseline/m06_baseline.json` | After M06 (source query engine); 8 G cycles, including the source filter |
+| `baseline/m07_baseline.json` | After M07 (snapping); 9 G cycles, including CAD snapping. The dense perf spheres are now built with `fast_uv_sphere` (same topology), and the B suite takes about 35 s instead of 260 s. |
 
 Compare new work against the latest baseline.
 

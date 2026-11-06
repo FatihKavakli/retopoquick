@@ -35,6 +35,7 @@ from ...addon_common.common.timerhandler import CallGovernor
 from ..rfmesh.rfmesh import RFSource
 from ..rfmesh.rfmesh_render import RFMeshRender
 from ..rfmesh.source_query import SourceIndex
+from ..rfmesh.snapping import Snapper
 
 
 class RetopoFlow_Sources:
@@ -51,6 +52,11 @@ class RetopoFlow_Sources:
         # RFSource BMeshes remain for drawing and for Contours' face crawling
         print('  source query index...')
         self.source_index = SourceIndex([rfs.obj for rfs in self.rfsources], context=bpy.context)
+        def ray(xy):
+            r = self.Point2D_to_Ray(xy, min_dist=self.drawing.space.clip_start)
+            return r.o, r.d
+        self.snapper = Snapper(self.source_index, to_screen=self.Point_to_Point2D, ray=ray)
+        self._last_snap = None
         print('  bboxes...')
         self.sources_bbox = BBox.merge(rfs.get_bbox() for rfs in self.rfsources)
         dprint('%d sources found' % len(self.rfsources))
@@ -63,6 +69,7 @@ class RetopoFlow_Sources:
         self._warned_bad_normals = False
 
     def done_sources(self):
+        if hasattr(self, 'snapper'): del self.snapper
         if hasattr(self, 'source_index'): del self.source_index
         for rfs in self.rfsources:
             rfs.obj.to_mesh_clear()
