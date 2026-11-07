@@ -48,6 +48,9 @@ from ...addon_common.common.boundvar import BoundInt
 from ...addon_common.common.drawing import DrawCallbacks
 
 from ...config.options import options, themes, visualization
+from ...addon_common.common.debug import dprint
+from ..rfmesh import patch_solver, mesh_ops, topology_check
+from mathutils import Vector
 
 class Patches(RFTool):
     name        = 'Patches'
@@ -74,10 +77,34 @@ class Patches(RFTool):
         self.crosses = None
         self._var_angle = BoundInt('''options['patches angle']''', min_value=0, max_value=180)
         self._var_crosses = BoundInt('''self.var_crosses''', min_value=1, max_value=500)
+        # M15 Patch Solver: parameters that only change the solutions (the selection analysis
+        # is cached separately and rebuilt only when the selection / corners / split angle change)
+        self.ps_params = {'solution': 0, 'offset': 0, 'segments': 0, 'twist': 0, 'steps': 1, 'smooth': 0,
+                          'interpolation': 'COONS'}
+        self.ps_input = None
+        self.ps_input_key = None
+        self.ps_solutions = []
+        self.ps_message = ''
+        self.ps_timing = {}
 
     @RFTool.on_reset
     def reset(self):
         self.defer_recomputing = False
+
+    def _ps_param(name, lo, hi):
+        def get(self): return self.ps_params[name]
+        def set(self, v):
+            v = max(lo, min(hi, int(v)))
+            if self.ps_params[name] == v: return
+            self.ps_params[name] = v
+            self._ps_solve()
+        return property(get, set)
+    var_solution = _ps_param('solution', 0, 999)
+    var_offset   = _ps_param('offset', -999, 999)
+    var_segments = _ps_param('segments', 0, 500)
+    var_twist    = _ps_param('twist', -999, 999)
+    var_steps    = _ps_param('steps', 1, 100)
+    var_smooth   = _ps_param('smooth', 0, 50)
 
     @property
     def var_crosses(self):
@@ -92,6 +119,9 @@ class Patches(RFTool):
 
     def update_ui(self):
         self._var_crosses.disabled = (self.crosses is None)
+        el = self.document.body.getElementById('patches-solution-info') if getattr(self, 'document', None) else None
+        if el:
+            el.innerText = self.ps_status_text()
 
     def filter_edge_selection(self, bme, no_verts_select=True, ratio=0.33):
         if bme.select:
@@ -152,7 +182,7 @@ class Patches(RFTool):
         if self.rfcontext.actions.pressed('action alt1'):
             vert,_ = self.rfcontext.accel_nearest2D_vert(max_dist=10)
             if not vert or not vert.select: return
-            if vert in self.shapes['corners']:
+            if mesh_ops.unwrap(vert) in self.shapes['corners']:
                 self.corners[vert] = False
             else:
                 self.corners[vert] = not self.corners.get(vert, False)
@@ -170,14 +200,14 @@ class Patches(RFTool):
             return 'move'
 
         if self.rfcontext.actions.pressed('increase count'):
-            if self.crosses is not None:
-                self.crosses += 1
-                self._recompute()
+            self.ps_adjust_count(+1)
 
         if self.rfcontext.actions.pressed('decrease count'):
-            if self.crosses is not None and self.crosses > 2:
-                self.crosses -= 1
-                self._recompute()
+            self.ps_adjust_count(-1)
+
+        if self.rfcontext.actions.pressed('cancel') and self.corners:
+            self.reset_corners()
+            return
 
         if self.actions.pressed({'select path add'}):
             return self.rfcontext.select_path(
@@ -290,503 +320,235 @@ class Patches(RFTool):
         self._timer.done()
         self.rfcontext.set_accel_defer(False)
 
-    @RFTool.dirty_when_done
-    def fill_patch(self):
-        if not self.previz: return
+    # ------------------------------------------------------------------ M15 Patch Solver
 
-        new_vert = self.rfcontext.new_vert_point
-        new_face = self.rfcontext.new_face
+    def _ps_space(self):
+        rf = self.rfcontext
+        xform = rf.rftarget.xform
+        mm = rf.rftarget.mirror_mod
+        to_world = lambda co: Vector(xform.l2w_point(Point(co)))
+        if mm and (mm.x or mm.y or mm.z):
+            to_local = lambda p: Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
+        else:
+            to_local = lambda p: Vector(xform.w2l_point(Point(p)))
+        def project(p):
+            q = rf.nearest_sources_Point(Point(p))[0]
+            return Vector(q) if q is not None else None
+        axes, th = topology_check.mirror_spec(rf.rftarget)
+        return to_world, to_local, project, axes, th
 
-        self.rfcontext.undo_push('fill')
-        for previz in self.previz:
-            verts,faces = previz['verts'],previz['faces']
-            verts = [(new_vert(v) if type(v) is Point else v) for v in verts]
-            for face in faces: new_face([verts[iv] for iv in face])
+    def _ps_settings(self):
+        p = self.ps_params
+        side = self.rfcontext.actions.hit_pos if self.rfcontext.actions.hit_pos else None
+        return patch_solver.Settings(
+            split_angle=options['patches angle'], solution=p['solution'], offset=p['offset'],
+            segments=p['segments'], twist=p['twist'], steps=p['steps'], smooth=p['smooth'],
+            interpolation=p['interpolation'],
+            corner_overrides={mesh_ops.unwrap(v): c for v, c in self.corners.items() if v.is_valid},
+            side_hint=Vector(side) if side else None,
+        )
 
+    def _ps_selection(self):
+        rf = self.rfcontext
+        edges = [mesh_ops.unwrap(e) for e in rf.get_selected_edges()]
+        bedges = [e for e in edges if len(e.link_faces) <= 1]
+        faces = [mesh_ops.unwrap(f) for f in rf.get_selected_faces()]
+        ngons = [f for f in faces if len(f.verts) > 4]
+        verts = [mesh_ops.unwrap(v) for v in rf.get_selected_verts()]
+        if bedges: return {'edges': bedges}
+        if ngons: return {'faces': ngons}
+        if len(verts) == 1: return {'verts': verts}
+        return {}
+
+    def _ps_analyse(self):
+        '''Selection -> PatchInput, cached by selection, corners and split angle.'''
+        sel = self._ps_selection()
+        key = (tuple(sorted(id(x) for k in ('edges', 'faces', 'verts') for x in sel.get(k, ()))),
+               tuple(sorted((id(mesh_ops.unwrap(v)), c) for v, c in self.corners.items() if v.is_valid)),
+               options['patches angle'], id(self.rfcontext.rftarget.bme))
+        if key == self.ps_input_key and self.ps_input is not None: return self.ps_input
+        import time
+        t = time.perf_counter()
+        to_world = self._ps_space()[0]
+        self.ps_input = patch_solver.extract(self.rfcontext.rftarget.bme, to_world=to_world,
+                                             settings=self._ps_settings(), **sel) if sel else None
+        self.ps_input_key = key
+        self.ps_timing['analyse ms'] = (time.perf_counter() - t) * 1000
+        return self.ps_input
+
+    def _ps_solve(self):
+        '''Solutions for the cached input and the current parameters (preview only).'''
+        import time
+        pin = self.ps_input
+        self.ps_solutions = []
+        self.ps_message = ''
+        if pin is None:
+            pass
+        elif pin.kind in (None, 'NONE'):
+            self.ps_message = pin.message
+        else:
+            t = time.perf_counter()
+            to_world, to_local, project, axes, th = self._ps_space()
+            try:
+                self.ps_solutions = patch_solver.solve(self.rfcontext.rftarget.bme, pin, self._ps_settings(),
+                                                       to_world=to_world, to_local=to_local, project=project,
+                                                       mirror_axes=axes, mirror_threshold=th)
+            except mesh_ops.MeshOpError as e:
+                self.ps_message = str(e)
+            if not self.ps_solutions and not self.ps_message:
+                self.ps_message = f'no solution for this selection ({patch_solver.classify(pin)})'
+            self.ps_timing['solve ms'] = (time.perf_counter() - t) * 1000
+        tag_redraw_all('Patches solve')
+        try: self.update_ui()
+        except Exception: pass
+
+    def ps_current(self):
+        if not self.ps_solutions: return None
+        return self.ps_solutions[self.ps_params['solution'] % len(self.ps_solutions)]
+
+    def ps_status_text(self):
+        pin = self.ps_input
+        if pin is None: return 'Select boundary edges, a corner vertex or an n-gon'
+        if self.ps_message: return self.ps_message
+        sol = self.ps_current()
+        if sol is None: return ''
+        n = len(self.ps_solutions)
+        txt = f'{patch_solver.classify(pin)} | solution {self.ps_params["solution"] % n + 1}/{n}: {sol.describe()}'
+        if not sol.valid: txt += ' | INVALID: ' + '; '.join(sol.problems)
+        return txt
+
+    def ps_adjust_count(self, d):
+        pin = self.ps_input
+        if pin is None: return
+        if pin.kind == 'OPEN':
+            self.var_steps = self.ps_params['steps'] + d
+        else:
+            cur = self.ps_params['segments']
+            if cur == 0:
+                sol = self.ps_current()
+                segs = (sol.info.get('segments') if sol else 0) or 1
+                cur = segs[0] - 1 if isinstance(segs, list) else segs
+            self.var_segments = max(1, cur + d)
+
+    def next_solution(self, d=1): self.var_solution = (self.ps_params['solution'] + d) % max(1, len(self.ps_solutions))
+    def next_offset(self, d=1): self.var_offset = self.ps_params['offset'] + d
+    def next_twist(self, d=1): self.var_twist = self.ps_params['twist'] + d
+
+    def toggle_interpolation(self):
+        self.ps_params['interpolation'] = 'LINEAR' if self.ps_params['interpolation'] == 'COONS' else 'COONS'
+        self._ps_solve()
+
+    def reset_corners(self):
+        self.corners = {}
         self.update()
 
+    @RFTool.dirty_when_done
+    def fill_patch(self):
+        '''Commit the previewed solution (only a valid one), as one undo step.'''
+        rf = self.rfcontext
+        sol = self.ps_current()
+        if sol is None or not sol.valid:
+            if hasattr(rf, 'show_overlay'):
+                rf.show_overlay('error', 'Patches: ' + (('invalid solution: ' + '; '.join(sol.problems)) if sol else (self.ps_message or 'nothing to fill')),
+                                rf.ERROR_MESSAGE_DURATION)
+            return
+        to_world, to_local, project, axes, th = self._ps_space()
+        rf.undo_push('patch')
+        try:
+            new = patch_solver.commit(rf.rftarget.bme, sol, self.ps_input, to_local=to_local)
+        except mesh_ops.MeshOpError as e:
+            rf.undo_cancel()
+            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patches: {e}', rf.ERROR_MESSAGE_DURATION)
+            return
+        problems = topology_check.check(rf.rftarget.bme, new, to_world=to_world, mirror_axes=axes, mirror_threshold=th)
+        if problems:
+            rf.undo_cancel()
+            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patches: not created: {problems[0]}', rf.ERROR_MESSAGE_DURATION)
+            return
+        rf.deselect_all()
+        rf.select([rf.rftarget._wrap_bmface(f) for f in new], supparts=False)
+        self.corners = {}
+        self.ps_params.update(solution=0, offset=0, twist=0)
+        self.update()
 
+    @RFTool.dirty_when_done
+    def autofill(self):
+        '''AutoFill: the Patch Solver's best valid solution for the selection, committed directly.'''
+        self.ps_params['solution'] = 0
+        self.ps_input_key = None
+        self._ps_analyse()
+        self._ps_solve()
+        self.fill_patch()
 
-    def draw_previz(self, previz, poly_alpha=0.2):
-        point_to_point2D = self.rfcontext.Point_to_Point2D
-        line_color = themes['new']
-        poly_color = [line_color[0], line_color[1], line_color[2], line_color[3] * poly_alpha]
-
-        verts = [point_to_point2D(v if type(v) is Point else (v.co if v.is_valid else None)) for v in previz['verts']]
-
+    def draw_solution(self, sol, alpha=0.2):
+        P2 = self.rfcontext.Point_to_Point2D
+        pv = sol.preview()
+        pts = [P2(Point(p)) for p in pv['points']]
+        line = themes['new'] if pv['valid'] else (1.0, 0.2, 0.2, 1.0)
+        fill = (line[0], line[1], line[2], line[3] * alpha)
+        odd = (1.0, 0.55, 0.1, 0.45)                 # triangles / n-gons: obvious
         with Globals.drawing.draw(CC_2D_LINES) as draw:
-            draw.color(line_color)
-            for i0,i1 in previz['edges']:
-                v0,v1 = verts[i0],verts[i1]
-                if v0 and v1:
-                    draw.vertex(v0)
-                    draw.vertex(v1)
-
+            draw.color(line)
+            for f in pv['faces']:
+                for k in range(len(f)):
+                    a, b = pts[f[k]], pts[f[(k + 1) % len(f)]]
+                    if a and b:
+                        draw.vertex(a); draw.vertex(b)
         with Globals.drawing.draw(CC_2D_TRIANGLES) as draw:
-            draw.color(poly_color)
-            for f in previz['faces']:
-                coords = [verts[i] for i in f]
-                if all(coords):
-                    co0 = coords[0]
-                    for i in range(1, len(coords)-1):
-                        draw.vertex(co0)
-                        draw.vertex(coords[i])
-                        draw.vertex(coords[i+1])
+            for f in pv['faces']:
+                co = [pts[i] for i in f]
+                if not all(co): continue
+                draw.color(fill if len(f) == 4 else odd)
+                for k in range(1, len(co) - 1):
+                    draw.vertex(co[0]); draw.vertex(co[k]); draw.vertex(co[k + 1])
+        CC_DRAW.point_size(7)
+        with Globals.drawing.draw(CC_2D_POINTS) as draw:
+            draw.color((1.0, 0.2, 1.0, 1.0))         # poles (3 / 5 edges)
+            for i in pv['poles']:
+                if pts[i]: draw.vertex(pts[i])
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('main')
     def draw_postpixel(self):
-        point_to_point2D = self.rfcontext.Point_to_Point2D
+        P2 = self.rfcontext.Point_to_Point2D
         self.rfcontext.drawing.set_font_size(12)
-
-        def get_pos(strips):
-            #xy = max((point_to_point2D(bmv.co) for strip in strips for bme in strip for bmv in bme.verts), key=lambda xy:xy.y+xy.x/2)
-            bmvs = [bmv for strip in strips for bme in strip for bmv in bme.verts]
-            vs = [point_to_point2D(bmv.co) for bmv in bmvs]
-            vs = [Vec2D(v) for v in vs if v]
-            if not vs: return None
-            xy = sum(vs, Vec2D((0,0))) / len(vs)
-            return xy+Vec2D((2,14))
-        def text_draw2D(s, strips):
-            if not strips: return
-            xy = get_pos(strips)
-            if not xy: return
-            self.rfcontext.drawing.text_draw2D(s, xy, color=(1,1,0,1), dropshadow=(0,0,0,0.5))
-
-        for rect_strips in self.shapes['rect']:
-            c0,c1,c2,c3 = map(len, rect_strips)
-            if c0==c2 and c1==c3:
-                s = 'rect: %dx%d' % (c0,c1)
-                text_draw2D(s, rect_strips)
-            else:
-                for strip in rect_strips:
-                    s = 'bad rect: %d' % len(strip)
-                    text_draw2D(s, [strip])
-
-        for I_strips in self.shapes['I']:
-            c = len(I_strips[0])
-            s = 'I: %d' % (c,)
-            text_draw2D(s, I_strips)
-        for L_strips in self.shapes['L']:
-            c0,c1 = map(len, L_strips)
-            s = 'L: %dx%d' % (c0,c1)
-            text_draw2D(s, L_strips)
-        for C_strips in self.shapes['C']:
-            c0,c1,c2 = map(len, C_strips)
-            if c0==c2:
-                s = 'C: %dx%d' % (c0,c1)
-                text_draw2D(s, C_strips)
-            else:
-                for strip in C_strips:
-                    s = 'bad C: %d' % len(strip)
-                    text_draw2D(s, [strip])
-
         gpustate.blend('ALPHA')
-        CC_DRAW.stipple(pattern=[4,4])
-        CC_DRAW.point_size(4)
+        CC_DRAW.stipple(pattern=[4, 4])
         CC_DRAW.line_width(2)
-
-        for previz in self.previz: self.draw_previz(previz)
-
-        gpustate.blend('ALPHA')
+        sol = self.ps_current()
+        if sol is not None: self.draw_solution(sol)
         CC_DRAW.stipple()
-        CC_DRAW.point_size(visualization['point size highlight'])
-        with Globals.drawing.draw(CC_2D_POINTS) as draw:
-            draw.color(visualization['point color highlight'])
-            for corner in self.shapes['corners']:
-                p = point_to_point2D(corner.co)
-                if p: draw.vertex(p)
-
-
+        # corners (yellow): Ctrl+click toggles, Esc resets
+        pin = self.ps_input
+        if pin is not None and pin.boundaries:
+            CC_DRAW.point_size(visualization['point size highlight'])
+            with Globals.drawing.draw(CC_2D_POINTS) as draw:
+                draw.color((1.0, 0.9, 0.1, 1.0))
+                for b in pin.boundaries:
+                    for i in b.corners:
+                        p = P2(Point(b.pos[i]))
+                        if p: draw.vertex(p)
+        txt = self.ps_status_text() if (sol is not None or self.ps_message) else ''
+        if txt:
+            xy = None
+            if sol is not None:
+                ps = [P2(Point(p)) for p in sol.preview()['points']]
+                ps = [Vec2D(p) for p in ps if p]
+                if ps: xy = sum(ps, Vec2D((0, 0))) / len(ps) + Vec2D((2, 14))
+            if xy is None: xy = Vec2D((20, 40))
+            color = (1, 1, 0, 1) if (sol is not None and sol.valid) else (1, 0.4, 0.4, 1)
+            self.rfcontext.drawing.text_draw2D(txt, xy, color=color, dropshadow=(0, 0, 0, 0.5))
 
     def _clear_shapes(self):
-        self.shapes = {
-            'O':    [],     # special loop
-            'eye':  [],     # loops
-            'tri':  [],
-            'rect': [],
-            'ngon': [],
-            'C':    [],     # strings
-            'L':    [],
-            'I':    [],
-            'else': [],
-            'corners': [],
-        }
+        self.shapes = {'corners': []}
         self.previz = []
 
     def _recompute(self):
-        min_angle = options['patches angle']
-        def nearest_sources_Point(p):
-            p,n,i,d = self.rfcontext.nearest_sources_Point(p)
-            return self.rfcontext.clamp_point_to_symmetry(p)
-
+        '''(RF3 entry point) analysis when the selection changed, then solutions; nothing is created.'''
         self._clear_shapes()
-        # remove old corners that are no longer valid or selected
-        self.corners = {v:corner for (v, corner) in self.corners.items() if v.is_valid and v.select}
-
-        ##############################################
-        # find edges that could be part of a strip
-        edges = set(e for e in self.rfcontext.get_selected_edges() if len(e.link_faces) < 2)
-
-
-        ###################
-        # find strips
-        remaining_edges = set(edges)
-        strips = []
-        neighbors = { e:[] for e in edges }
-        while remaining_edges:
-            strip = set()
-            working = { next(iter(remaining_edges)) }
-            while working:
-                edge = working.pop()
-                strip.add(edge)
-                remaining_edges.remove(edge)
-                v0,v1 = edge.verts
-                for e in chain(v0.link_edges, v1.link_edges):
-                    if e not in remaining_edges: continue
-                    bmv1 = edge.shared_vert(e)
-                    if self.corners.get(bmv1, False): continue
-                    bmv0 = edge.other_vert(bmv1)
-                    bmv2 = e.other_vert(bmv1)
-                    d10 = Direction(bmv0.co-bmv1.co)
-                    d12 = Direction(bmv2.co-bmv1.co)
-                    angle = math.degrees(math.acos(mid(-1,1,d10.dot(d12))))
-                    if self.corners.get(bmv1, True) and angle < min_angle: continue
-                    neighbors[edge].append(e)
-                    neighbors[e].append(edge)
-                    working.add(e)
-            strips += [strip]
-
-
-        ##############################################
-        # order strips to find corners and O-shapes
-        nstrips = []
-        corners = dict()
-        for edges in strips:
-            if len(edges) == 1:
-                # single edge in strip
-                edge = next(iter(edges))
-                strip = [edge]
-                v0,v1 = edge.verts
-                nstrips.append(strip)
-                corners[v0] = corners.get(v0, []) + [strip]
-                corners[v1] = corners.get(v1, []) + [strip]
-                continue
-            end_edges = [edge for edge in edges if len(neighbors[edge])==1]
-            if not end_edges:
-                # could not find corners: O-shaped!
-                strip = [next(iter(edges))]
-                strip.append(next(iter(neighbors[strip[0]])))
-                remaining_edges = set(edges) - set(strip)
-                isbad = False
-                while remaining_edges:
-                    next_edges = [edge for edge in neighbors[strip[-1]] if edge in remaining_edges]
-                    if len(next_edges) != 1:
-                        # unexpected number of edges found!
-                        isbad = True
-                        break
-                    strip.append(next_edges[0])
-                    remaining_edges.remove(next_edges[0])
-                if isbad: continue
-                self.shapes['O'].append(strip)
-                continue
-            strip = [end_edges[0]]
-            remaining_edges = set(edges) - set(strip)
-            isbad = False
-            while remaining_edges:
-                next_edges = [edge for edge in neighbors[strip[-1]] if edge in remaining_edges]
-                if len(next_edges) != 1:
-                    # unexpected number of edges found
-                    # see GitHub issue #481 (https://github.com/CGCookie/retopoflow/issues/481)
-                    isbad = True
-                    break
-                strip.append(next_edges[0])
-                remaining_edges.remove(next_edges[0])
-            if isbad: continue
-            v0 = strip[0].other_vert(strip[0].shared_vert(strip[1]))
-            v1 = strip[-1].other_vert(strip[-1].shared_vert(strip[-2]))
-            corners[v0] = corners.get(v0, []) + [strip]
-            corners[v1] = corners.get(v1, []) + [strip]
-            nstrips.append(strip)
-        strips = nstrips
-
-
-        ##################################################################
-        # find all strings (I,L,C,else) and loops (cat,tri,rect,ngon)
-        # note: all corner verts with one strip are *not* in a loop
-
-        # ignore corners with 3+ strips
-        ignore_corners = {c for c in corners if len(corners[c]) > 2}
-
-        def align_strips(strips):
-            ''' make sure that the edges at the end of adjacent strips share a vertex '''
-            if len(strips) == 1: return strips
-            strip0,strip1 = strips[:2]
-            if strip0[0].share_vert(strip1[0]) or strip0[0].share_vert(strip1[-1]): strip0.reverse()
-            assert strip0[-1].share_vert(strip1[0]) or strip0[-1].share_vert(strip1[-1])
-            for strip0,strip1 in zip(strips[:-1],strips[1:]):
-                if strip1[-1].share_vert(strip0[-1]): strip1.reverse()
-                assert strip1[0].share_vert(strip0[-1])
-            return strips
-
-        remaining_corners = set(corners.keys())
-        string_corners = set()
-        loop_corners = set()
-        strings_strips = list()
-        loops_strips = list(self.shapes['O'])
-
-        # find strips
-        while remaining_corners:
-            c = next((c for c in remaining_corners if len(corners[c]) == 1), None)
-            if not c: break
-            remaining_corners.remove(c)
-            string_corners.add(c)
-            string_strips = [corners[c][0]]
-            ignore = c in ignore_corners
-            while True:
-                s = string_strips[-1]
-                c = next((c for c in remaining_corners if s in corners[c]), None)
-                if not c: break
-                ignore |= c in ignore_corners
-                remaining_corners.remove(c)
-                string_corners.add(c)
-                if len(corners[c]) != 2: break
-                ns = next(ns for ns in corners[c] if ns != s)
-                string_strips.append(ns)
-            string_strips = align_strips(string_strips)
-            if ignore: continue
-            strings_strips.append(string_strips)
-            if len(string_strips) == 1:
-                self.shapes['I'].append(string_strips)
-            elif len(string_strips) == 2:
-                self.shapes['L'].append(string_strips)
-            elif len(string_strips) == 3:
-                self.shapes['C'].append(string_strips)
-            else:
-                self.shapes['else'].append(string_strips)
-
-        # find loops
-        while remaining_corners:
-            c = next(iter(remaining_corners))
-            remaining_corners.remove(c)
-            loop_corners.add(c)
-            loop_strips = [corners[c][0]]
-            ignore = c in ignore_corners
-            while True:
-                s = loop_strips[-1]
-                c = next((c for c in remaining_corners if s in corners[c]), None)
-                if not c: break
-                ignore |= c in ignore_corners
-                remaining_corners.remove(c)
-                loop_corners.add(c)
-                ns = next((ns for ns in corners[c] if ns != s), None)
-                if not ns: break
-                loop_strips.append(ns)
-            loop_strips = align_strips(loop_strips)
-            if ignore: continue
-            # make sure loop is actually closed
-            s0,s1 = loop_strips[0],loop_strips[-1]
-            shared_verts = sum(1 if e0.share_vert(e1) else 0 for e0 in s0 for e1 in s1)
-            if len(loop_strips) == 2 and shared_verts != 2: continue
-            if len(loop_strips) > 2 and shared_verts != 1: continue
-            loops_strips.append(loop_strips)
-            if len(loop_strips) == 2:
-                self.shapes['eye'].append(loop_strips)
-            elif len(loop_strips) == 3:
-                self.shapes['tri'].append(loop_strips)
-            elif len(loop_strips) == 4:
-                self.shapes['rect'].append(loop_strips)
-            else:
-                self.shapes['ngon'].append(loop_strips)
-
-        self.shapes['corners'] = (string_corners | loop_corners)
-
-        ###################
-        # generate previz
-
-        def get_verts(strip, rev=False):
-            if len(strip) == 1: return list(strip[0].verts)
-            bmvs = [strip[0].nonshared_vert(strip[1])]
-            bmvs += [e0.shared_vert(e1) for e0,e1 in zip(strip[:-1], strip[1:])]
-            bmvs += [strip[-1].nonshared_vert(strip[-2])]
-            if rev: bmvs.reverse()
-            return bmvs
-
-        # rect
-        for shape in self.shapes['rect']:
-            s0,s1,s2,s3 = shape
-            if len(s0) != len(s2) or len(s1) != len(s3): continue   # invalid rect
-            sv0,sv1,sv2,sv3 = get_verts(s0),get_verts(s1),get_verts(s2,True),get_verts(s3,True)
-            l0,l1 = len(sv0),len(sv1)
-
-            # make sure each strip is in the correct order
-            if sv0[-1] not in sv1: sv0.reverse()
-            if sv1[-1] not in sv2: sv1.reverse()
-            if sv2[-1] not in sv1: sv2.reverse()
-            if sv3[-1] not in sv2: sv3.reverse()
-
-            verts,edges,faces = [],[],[]
-            for i in range(l0):
-                l,r = sv0[i],sv2[i]
-                for j in range(l1):
-                    t,b = sv1[j],sv3[j]
-                    if   i == 0:    verts += [b]
-                    elif i == l0-1: verts += [t]
-                    elif j == 0:    verts += [l]
-                    elif j == l1-1: verts += [r]
-                    else:
-                        pi,pj = i / (l0-1), j / (l1-1)
-                        lr = Vec(l.co)*(1-pj) + Vec(r.co)*pj
-                        tb = Vec(b.co)*(1-pi) + Vec(t.co)*pi
-                        verts += [nearest_sources_Point((lr+tb)/2.0)]
-            edges += [(i*l1+(j+0), i*l1+(j+1)) for i in range(1,l0-1) for j in range(l1-1)]
-            edges += [((i+0)*l1+j, (i+1)*l1+j) for j in range(1,l1-1) for i in range(l0-1)]
-            faces += [( (i+0)*l1+(j+0), (i+1)*l1+(j+0), (i+1)*l1+(j+1), (i+0)*l1+(j+1) ) for i in range(l0-1) for j in range(l1-1)]
-
-            self.previz += [{ 'type': 'rect', 'data': shape, 'verts': verts, 'edges': edges, 'faces': faces }]
-
-        for shape in self.shapes['L']:
-            s0,s1 = shape
-            sv0,sv1 = get_verts(s0),get_verts(s1)
-            l0,l1 = len(sv0),len(sv1)
-
-            # make sure each strip is in the correct order
-            if sv0[-1] not in sv1: sv0.reverse()
-            if sv1[0] not in sv0: sv1.reverse()
-
-            symmetry0 = self.rfcontext.get_point_symmetry(sv0[0].co)
-            symmetry1 = self.rfcontext.get_point_symmetry(sv1[-1].co)
-            if symmetry0 and symmetry1:
-                # both are at symmetry... artist is trying to fill a triangle
-                # we cannot do that, yet, so bail!
-                continue
-
-            off0,off1 = sv0[-1].co-sv0[0].co, sv1[-1].co-sv1[0].co
-
-            verts,edges,faces = [],[],[]
-            for i in range(l0):
-                for j in range(l1):
-                    if   i == l0-1: verts += [sv1[j]]
-                    elif j == 0:    verts += [sv0[i]]
-                    else:
-                        l,r = sv0[i].co,sv0[i].co+off1
-                        t,b = sv1[j].co,sv1[j].co-off0
-                        pi,pj = i / (l0-1), j / (l1-1)
-                        lr = Vec(l)*(1-pj) + Vec(r)*pj
-                        tb = Vec(b)*(1-pi) + Vec(t)*pi
-                        point = nearest_sources_Point((lr+tb)/2.0)
-                        if i == 0: point = self.rfcontext.snap_to_symmetry(point, symmetry0)
-                        if j == l1-1: point = self.rfcontext.snap_to_symmetry(point, symmetry1)
-                        verts += [point]
-            edges += [(i*l1+(j+0), i*l1+(j+1)) for i in range(l0-1) for j in range(l1-1)]
-            edges += [((i+0)*l1+j, (i+1)*l1+j) for j in range(1,l1) for i in range(l0-1)]
-            faces += [( (i+0)*l1+(j+0), (i+1)*l1+(j+0), (i+1)*l1+(j+1), (i+0)*l1+(j+1) ) for i in range(l0-1) for j in range(l1-1)]
-
-            self.previz += [{ 'type': 'L', 'data': shape, 'verts': verts, 'edges': edges, 'faces': faces }]
-
-        for shape in self.shapes['C']:
-            s0,s1,s2 = shape
-            if len(s0) != len(s2): continue     # invalid C-shape
-            sv0,sv1,sv2 = get_verts(s0),get_verts(s1),get_verts(s2,True)
-            l0,l1 = len(sv0),len(sv1)
-
-            # make sure each strip is in the correct order
-            if sv0[-1] not in sv1: sv0.reverse()
-            if sv1[-1] not in sv2: sv1.reverse()
-            if sv2[-1] not in sv1: sv2.reverse()
-
-            symmetry0 = self.rfcontext.get_point_symmetry(sv0[0].co)
-            symmetry2 = self.rfcontext.get_point_symmetry(sv2[0].co)
-            use_symmetry = (symmetry0 == symmetry2)
-            #print([v.co for v in sv0])
-            #print([v.co for v in sv2])
-            #print(symmetry0, symmetry2, use_symmetry)
-
-            off0,off2 = sv0[0].co-sv0[-1].co, sv2[0].co-sv2[-1].co
-
-            verts,edges,faces = [],[],[]
-            for i in range(l0):
-                for j in range(l1):
-                    if   i == l0-1: verts += [sv1[j]]
-                    elif j == 0:    verts += [sv0[i]]
-                    elif j == l1-1: verts += [sv2[i]]
-                    else:
-                        pi,pj = i / (l0-1), j / (l1-1)
-                        off = off0*(1-pj)+off2*pj
-                        l,r = sv0[i].co,sv2[i].co
-                        t,b = sv1[j].co,sv1[j].co+off
-                        lr = Vec(l)*(1-pj) + Vec(r)*pj
-                        tb = Vec(b)*(1-pi) + Vec(t)*pi
-                        point = nearest_sources_Point((lr+tb)/2.0)
-                        if use_symmetry and i == 0: point = self.rfcontext.snap_to_symmetry(point, symmetry0)
-                        verts += [point]
-            edges += [(i*l1+(j+0), i*l1+(j+1)) for i in range(l0-1) for j in range(l1-1)]
-            edges += [((i+0)*l1+j, (i+1)*l1+j) for j in range(1,l1-1) for i in range(l0-1)]
-            faces += [( (i+0)*l1+(j+0), (i+1)*l1+(j+0), (i+1)*l1+(j+1), (i+0)*l1+(j+1) ) for i in range(l0-1) for j in range(l1-1)]
-
-            self.previz += [{ 'type': 'C', 'data': shape, 'verts': verts, 'edges': edges, 'faces': faces }]
-
-        # TODO: check sides to make sure that we aren't creating geometry
-        #       on a side that already has geometry!
-        for i0,shape0 in enumerate(self.shapes['I']):
-            sv0 = get_verts(shape0[0])
-            dir0 = Direction(sv0[0].co-sv0[-1].co)
-            best_sv1,best_dist = None,0
-            for i1,shape1 in enumerate(self.shapes['I']):
-                if i1 <= i0: continue
-                sv1 = get_verts(shape1[0])
-                dir1 = Direction(sv1[0].co-sv1[-1].co)
-                if len(sv0) != len(sv1): continue
-                if dir0.dot(dir1) < 0:
-                    sv1 = list(reversed(sv1))
-                    dir1.reverse()
-                # make sure the I strip are good candidates for bridging
-                # if math.degrees(dir0.angleBetween(dir1)) > 80: continue     # make sure strips are parallel enough
-                if math.degrees(dir0.angleBetween(Direction(sv1[0].co-sv0[0].co))) < 45: continue
-                if math.degrees(dir1.angleBetween(Direction(sv0[0].co-sv1[0].co))) < 45: continue
-                dist = min((v0.co-v1.co).length for v0 in sv0 for v1 in sv1)
-                if best_sv1 and best_dist < dist: continue
-                best_sv1 = sv1
-                best_dist = dist
-            if not best_sv1: continue
-            sv1,dist = best_sv1,best_dist
-            avg0 = (sv0[0].co-sv0[-1].co).length / (len(sv0)-1)
-            avg1 = (sv1[0].co-sv1[-1].co).length / (len(sv1)-1)
-
-            l0 = len(sv0)
-            if getattr(self, 'crosses', None) is None:
-                self.crosses = max(2, math.floor(dist / max(avg0,avg1)))
-            l1 = self.crosses
-
-            verts,edges,faces = [],[],[]
-            for i in range(l0):
-                for j in range(l1):
-                    if   j == 0:    verts += [sv0[i]]
-                    elif j == l1-1: verts += [sv1[i]]
-                    else:
-                        pi,pj = i / (l0-1), j / (l1-1)
-                        l,r = sv0[i].co,sv1[i].co
-                        lr = Vec(l)*(1-pj) + Vec(r)*pj
-                        verts += [nearest_sources_Point(lr)]
-            edges += [(i*l1+(j+0), i*l1+(j+1)) for i in range(l0) for j in range(l1-1)]
-            edges += [((i+0)*l1+j, (i+1)*l1+j) for j in range(1,l1-1) for i in range(l0-1)]
-            faces += [( (i+0)*l1+(j+0), (i+1)*l1+(j+0), (i+1)*l1+(j+1), (i+0)*l1+(j+1) ) for i in range(l0-1) for j in range(l1-1)]
-
-            self.previz += [{ 'type': 'I', 'data': shape0, 'verts': verts, 'edges': edges, 'faces': faces }]
-
-
-        if False:
-            print('')
-            print('patches info:')
-            print('  %d edges' % len(edges))
-            print('  %d strips' % len(strips))
-            print('  %d corners' % len(corners))
-            print('  %d string corners' % len(string_corners))
-            print('  %d loop corners' % len(loop_corners))
-            print('  %d strings' % len(strings_strips))
-            print('  %d loops' % len(loops_strips))
-            for d,k in [('loop','O'),('loop','eye'),('loop','tri'),('loop','rect'),('loop','ngon'),('string','I'),('string','L'),('string','C'),('string','else')]:
-                print('  %d %s-shaped %s' % (len(self.shapes[k]), k, d))
-
-        tag_redraw_all('Patches recompute')
-        self.update_ui()
+        self.corners = {v: c for (v, c) in self.corners.items() if v.is_valid and v.select}
+        self._ps_analyse()
+        self._ps_solve()
+        pin = self.ps_input
+        if pin is not None:
+            self.shapes['corners'] = [b.verts[i] for b in pin.boundaries for i in b.corners]

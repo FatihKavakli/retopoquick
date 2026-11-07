@@ -2,12 +2,45 @@
     <summary>Patches</summary>
     <div class="contents">
         <div class="labeled-input-text">
-            <label for="patches-angle">Angle</label>
+            <label for="patches-angle">Split Angle</label>
             <input id="patches-angle" type="number" value="BoundInt('''options['patches angle']''', min_value=0, max_value=180)" title="A vertex between connected edges that form an angles below this threshold is a corner">
         </div>
+        <div id="patches-solution-info" title="What the preview shows: the selection's classification, the solution and its quality"></div>
+        <div>
+            <button title="Previous solution (ranked best first)" on_mouseclick="self.next_solution(-1)">&lt; Solution</button>
+            <button title="Next solution" on_mouseclick="self.next_solution(1)">Solution &gt;</button>
+        </div>
         <div class="labeled-input-text">
-            <label for="patches-crosses">Crosses</label>
-            <input id="patches-crosses" type="number" value="BoundInt('''self.var_crosses''', min_value=1, max_value=500)" title="Number of crosses">
+            <label for="patches-solution">Solution</label>
+            <input id="patches-solution" type="number" value="BoundInt('''self.var_solution''', min_value=0, max_value=999)" title="Index of the previewed solution (0 = best ranked valid one)">
+        </div>
+        <div class="labeled-input-text">
+            <label for="patches-offset">Offset</label>
+            <input id="patches-offset" type="number" value="BoundInt('''self.var_offset''', min_value=-999, max_value=999)" title="Variant of the solution: where count changes (poles / triangles) or virtual corners sit">
+        </div>
+        <div class="labeled-input-text">
+            <label for="patches-segments">Segments</label>
+            <input id="patches-segments" type="number" value="BoundInt('''self.var_segments''', min_value=0, max_value=500)" title="Rows of a bridge / cuts of a loft (0 = automatic, also Ctrl+Scroll / Shift+Wheel)">
+        </div>
+        <div class="labeled-input-text">
+            <label for="patches-twist">Twist</label>
+            <input id="patches-twist" type="number" value="BoundInt('''self.var_twist''', min_value=-999, max_value=999)" title="Loft: vertex correspondence between the loops">
+        </div>
+        <div class="labeled-input-text">
+            <label for="patches-steps">Steps</label>
+            <input id="patches-steps" type="number" value="BoundInt('''self.var_steps''', min_value=1, max_value=100)" title="Face steps for straight edges">
+        </div>
+        <div class="labeled-input-text">
+            <label for="patches-smooth">Smooth</label>
+            <input id="patches-smooth" type="number" value="BoundInt('''self.var_smooth''', min_value=0, max_value=50)" title="Relax the new vertices (boundary and corners never move)">
+        </div>
+        <div>
+            <button title="Coons (boundary blended) or linear interpolation of the inside" on_mouseclick="self.toggle_interpolation()">Interpolation</button>
+            <button title="Reset the corners to the automatic ones (also Esc)" on_mouseclick="self.reset_corners()">Reset Corners</button>
+        </div>
+        <div>
+            <button title="Create the previewed patch (also F / Enter)" on_mouseclick="self.fill_patch()">Fill</button>
+            <button title="AutoFill: the best valid solution for the selection, created at once" on_mouseclick="self.autofill()">AutoFill</button>
         </div>
     </div>
 </details>

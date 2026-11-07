@@ -31,7 +31,7 @@ from pathlib import Path
 import bpy
 
 from bpy.types import Menu, Operator, Panel
-from bpy.props import BoolProperty
+from bpy.props import BoolProperty, IntProperty, FloatProperty
 from bpy_extras import object_utils
 from bpy.app.handlers import persistent
 
@@ -343,6 +343,90 @@ if import_succeeded:
 
 
 if import_succeeded:
+    '''
+    M15: Patch AutoFill as a normal Blender Edit Mode operator (outside RetopoFlow too): the same
+    Patch Solver as the Patches tool, one Blender undo step, its settings in the redo panel.
+    '''
+
+    def _autofill_space(context, obj):
+        from mathutils import Vector
+        M = obj.matrix_world.copy()
+        Mi = M.inverted_safe()
+        mirror = next((m for m in obj.modifiers if m.type == 'MIRROR' and m.show_viewport), None)
+        axes = tuple(a for a, on in zip('xyz', mirror.use_axis) if on) if mirror else ()
+        clip = bool(mirror and mirror.use_clip)
+        side = {'x': (0, -1.0), 'y': (1, 1.0), 'z': (2, -1.0)}       # RetopoFlow's mirrored sides
+        def to_world(co): return M @ Vector(co)
+        def to_local(p):
+            q = Mi @ Vector(p)
+            if clip:
+                for a in axes:
+                    i, s = side[a]
+                    if q[i] * s > 0: q[i] = 0.0
+            return q
+        project = None
+        try:
+            from .rfmesh.source_query import SourceIndex
+            index = SourceIndex.from_context(context, exclude=[obj], mesh_only=True)
+            if index.objects:
+                def project(p):
+                    h = index.nearest(p)
+                    return h.location if h is not None else None
+        except Exception as e:
+            print(f'RetopoFlow AutoFill: no source projection ({e})')
+        th = (mirror.merge_threshold if mirror else 0.0) * 1.01 + 1e-9
+        return to_world, to_local, project, (axes if clip else ()), th
+
+    @add_to_registry
+    class MESH_OT_RetopoFlow_AutoFill(Operator):
+        """Fill the selected boundary (hole, edges, loops, n-gon, corner) with the RetopoFlow Patch Solver's best valid solution"""
+        bl_idname = 'cgcookie.retopoflow_autofill'
+        bl_label = 'Patch AutoFill'
+        bl_description = 'Fill the selection with the RetopoFlow Patch Solver (does nothing if the boundary is unsupported or ambiguous)'
+        bl_options = {'REGISTER', 'UNDO'}
+
+        solution: IntProperty(name='Solution', description='Valid solution, best ranked first', min=0, default=0)
+        offset: IntProperty(name='Offset', description='Variant of the solution', default=0)
+        segments: IntProperty(name='Segments', description='Bridge rows / loft cuts (0 = automatic)', min=0, default=0)
+        twist: IntProperty(name='Twist', description='Loft vertex correspondence', default=0)
+        steps: IntProperty(name='Steps', description='Face steps for straight edges', min=1, default=1)
+        split_angle: FloatProperty(name='Split Angle', description='Corner threshold (degrees)', min=0.0, max=180.0, default=120.0)
+        smooth: IntProperty(name='Smooth', description='Relax the new vertices', min=0, max=50, default=0)
+
+        @classmethod
+        def poll(cls, context):
+            return context.mode == 'EDIT_MESH' and context.edit_object is not None
+
+        def execute(self, context):
+            import bmesh
+            from .rfmesh import patch_solver, mesh_ops
+            obj = context.edit_object
+            bm = bmesh.from_edit_mesh(obj.data)
+            edges = [e for e in bm.edges if e.select and len(e.link_faces) <= 1]
+            ngons = [f for f in bm.faces if f.select and len(f.verts) > 4]
+            verts = [v for v in bm.verts if v.select]
+            sel = {'edges': edges} if edges else ({'faces': ngons} if ngons else ({'verts': verts} if len(verts) == 1 else {}))
+            if not sel:
+                self.report({'WARNING'}, 'Patch AutoFill: select boundary edges, a corner vertex or an n-gon')
+                return {'CANCELLED'}
+            to_world, to_local, project, axes, th = _autofill_space(context, obj)
+            st = patch_solver.Settings(split_angle=self.split_angle, solution=self.solution, offset=self.offset,
+                                       segments=self.segments, twist=self.twist, steps=self.steps, smooth=self.smooth)
+            try:
+                new, sol, pin = patch_solver.autofill(bm, settings=st, to_world=to_world, to_local=to_local,
+                                                      project=project, mirror_axes=axes, mirror_threshold=th, **sel)
+            except mesh_ops.MeshOpError as e:
+                self.report({'WARNING'}, f'Patch AutoFill: {e}')
+                return {'CANCELLED'}
+            for e in edges: e.select_set(False)
+            for f in new: f.select_set(True)
+            bmesh.update_edit_mesh(obj.data)
+            self.report({'INFO'}, f'Patch AutoFill: {sol.describe()}')
+            return {'FINISHED'}
+
+    def _autofill_menu(self, context):
+        self.layout.operator('cgcookie.retopoflow_autofill', text='Patch AutoFill (RetopoFlow)')
+
     '''
     create operators to start RetopoFlow
     '''
@@ -1246,8 +1330,15 @@ if not import_succeeded:
 def register():
     for cls in RF_classes: bpy.utils.register_class(cls)
     bpy.types.VIEW3D_MT_editor_menus.append(VIEW3D_PT_RetopoFlow.draw_popover)
+    if import_succeeded:
+        bpy.types.VIEW3D_MT_edit_mesh_faces.append(_autofill_menu)
+        bpy.types.VIEW3D_MT_edit_mesh_edges.append(_autofill_menu)
 
 def unregister():
+    if import_succeeded:
+        for menu in (bpy.types.VIEW3D_MT_edit_mesh_faces, bpy.types.VIEW3D_MT_edit_mesh_edges):
+            try: menu.remove(_autofill_menu)
+            except Exception: pass
     if import_succeeded: ImagePreloader.quit()
     if import_succeeded:
         try:

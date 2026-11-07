@@ -91,7 +91,21 @@ def check(bme, faces, *, to_world=None, mirror_axes=(), mirror_threshold=0.0, ep
             break
 
     # duplicate vertices: a vertex of a new face on top of another vertex
-    allv = list(bme.verts)
+    # only the neighbourhood of the new faces matters: existing verts / faces in their bounding
+    # box grown by the longest new edge (keeps the check local on dense meshes)
+    nw = [_world(to_world, v.co) for v in verts]
+    grow = max(lengths) if lengths else 0.0
+    lo = Vector((min(p.x for p in nw), min(p.y for p in nw), min(p.z for p in nw))) - Vector((grow, grow, grow))
+    hi = Vector((max(p.x for p in nw), max(p.y for p in nw), max(p.z for p in nw))) + Vector((grow, grow, grow))
+    wcache = {}
+    def Wv(v):
+        w = wcache.get(v)
+        if w is None: w = wcache[v] = _world(to_world, v.co)
+        return w
+    def near(v):
+        w = Wv(v)
+        return lo.x <= w.x <= hi.x and lo.y <= w.y <= hi.y and lo.z <= w.z <= hi.z
+    allv = [v for v in bme.verts if v in verts or near(v)]
     kd = KDTree(len(allv))
     for i, v in enumerate(allv): kd.insert(_world(to_world, v.co), i)
     kd.balance()
@@ -126,7 +140,7 @@ def check(bme, faces, *, to_world=None, mirror_axes=(), mirror_threshold=0.0, ep
 
     # overlap: points inside each new face that lie on an existing face it shares no vertex with
     if overlap:
-        old = [f for f in bme.faces if f not in new and not f.hide]
+        old = list({f for v in allv for f in v.link_faces if f not in new and not f.hide})
         if old:
             ws = {}
             def W(v):
