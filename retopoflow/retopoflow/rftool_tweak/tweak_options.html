@@ -1,8 +1,34 @@
 <details id='tweak-options'>
     <summary>Tweak</summary>
     <div class="contents">
+        <div class="collection" id="tweak-brush-type">
+            <h1>Brush Type</h1>
+            <div class="contents">
+                <label class="third-size"><input type="radio" title="Moves the vertices under the brush like G, with falloff" value="GRAB" checked="BoundString('''options['tweak brush mode']''')" name='tweak-brush-mode'>Grab</label>
+                <label class="third-size"><input type="radio" title="Pushes vertices around (less overlapping than Grab); hold Alt for Loops" value="NUDGE" checked="BoundString('''options['tweak brush mode']''')" name='tweak-brush-mode'>Nudge</label>
+                <label class="third-size"><input type="radio" title="Pushes whole edge loops along their rings" value="NUDGE_LOOPS" checked="BoundString('''options['tweak brush mode']''')" name='tweak-brush-mode'>Loops</label>
+                <label class="half-size"><input type="radio" title="Pulls vertices towards the brush centre" value="PINCH" checked="BoundString('''options['tweak brush mode']''')" name='tweak-brush-mode'>Pinch</label>
+                <label class="half-size"><input type="radio" title="Pushes vertices away from the brush centre" value="MAGNIFY" checked="BoundString('''options['tweak brush mode']''')" name='tweak-brush-mode'>Magnify</label>
+            </div>
+        </div>
+        <div class="collection" id="tweak-transform-mask">
+            <h1>Transform</h1>
+            <div class="contents">
+                <label class="third-size"><input type="checkbox" title="Allow moving boundary vertices at inner / outer corners" checked="BoundBool('''options['tweak mask corners']''')">Corners</label>
+                <label class="third-size"><input type="checkbox" title="Allow moving vertices on seams" checked="BoundBool('''options['tweak mask seams']''')">Seams</label>
+                <label class="third-size"><input type="checkbox" title="Allow moving vertices on sharp edges" checked="BoundBool('''options['tweak mask sharps']''')">Sharps</label>
+                <label class="third-size"><input type="checkbox" title="Allow moving creased vertices / vertices on creased edges" checked="BoundBool('''options['tweak mask creases']''')">Creases</label>
+                <label class="third-size"><input type="checkbox" title="Allow moving pinned vertices" checked="BoundBool('''options['tweak mask pinned']''')">Pinned</label>
+                <label class="third-size"><input type="checkbox" title="Only the mesh island under the brush" checked="BoundBool('''options['tweak mask island']''')">One Island</label>
+                <label class="half-size"><input type="checkbox" title="Pen pressure scales the strength" checked="BoundBool('''options['tweak pressure']''')">Pressure</label>
+            </div>
+            <div class="contents">
+                <button title="Pin the selected vertices (brushes do not move them)" on_mouseclick="self.rfcontext.pin_selected()">Pin Selected</button>
+                <button title="Unpin the selected vertices" on_mouseclick="self.rfcontext.unpin_selected()">Unpin Selected</button>
+            </div>
+        </div>
         <div class="collection" id="tweak-mode">
-            <h1>Mode</h1>
+            <h1>Surface</h1>
             <div class="contents">
                 <label class="half-size">
                     <input type="radio" title="Raycast tweaked vertices to sources (tweak in screen space)" value="raycast" checked="BoundString('''options['tweak mode']''')" name='tweak-mode'>

@@ -72,6 +72,12 @@ Patches / Patch Solver / AutoFill (M15), real tool + standalone operator, with s
 blender --factory-startup --python tests/gui/gui_patches.py -- --out tests/_out/gui_patches.json
 ```
 
+Tweak brush (M16), real tool: modes, masks, pins, occlusion, scaled / rotated target, mirror and dense-mesh timing (1k / 5k / 10k, per component). Drawings in `_out/tweak_visual/`. `RF_TW_PHASES=modes,masks,...` runs selected phases; `RF_TW_PROF=1` also prints a cProfile of the 10k Grab stroke:
+
+```bash
+blender --factory-startup --python tests/gui/gui_tweak.py -- --out tests/_out/gui_tweak.json
+```
+
 Mirror display profiling (informational, not pass/fail; prints ms per redraw for every mode):
 
 ```bash
@@ -150,6 +156,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/hotfix13a_baseline.json` | After HOTFIX 13A; the 19 G cycles plus the G scripts below (picking probe, PolyStrips and Strokes scenarios), one G test per setup / scenario. |
 | `baseline/m14_baseline.json` | After M14 (Contours); adds the Contours G scenarios (`gui_contours.py`) and the B method comparison (`test_contour_ops.py`, metrics in `_out/contours_methods.json`). |
 | `baseline/m15_baseline.json` | After M15 (Patch Solver); adds `test_patch_solver.py` (acceptance matrix 01-20) and the Patches G scenarios (`gui_patches.py`, also drawings in `_out/patches_visual/`). |
+| `baseline/m16_baseline.json` | After M16 (Tweak); adds `test_tweak_brush.py` (brush core) and the Tweak G scenarios (`gui_tweak.py`, drawings in `_out/tweak_visual/`, dense-mesh timing in the `profile` section of `_out/gui_tweak.json`). |
 
 Compare new work against the latest baseline.
 

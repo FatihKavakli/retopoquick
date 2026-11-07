@@ -413,6 +413,7 @@ class Actions:
             self.mouse_select = bprefs.mouse_select()
             self.mouse        = None    # current mouse position
         self.mouse_prev       = None    # previous mouse position
+        self.pressure         = 1.0     # tablet pen pressure (1.0 for a mouse / when not provided)
         self.mouse_lastb      = None    # last button pressed on mouse
         self.mousemove        = False   # is the current action a mouse move?
         self.mousemove_prev   = False   # was the previous action a mouse move?
@@ -501,6 +502,8 @@ class Actions:
         if self.mousemove:
             self.mouse_prev = self.mouse
             self.mouse = Point2D((float(event.mouse_region_x), float(event.mouse_region_y)))
+            p = getattr(event, 'pressure', 1.0)
+            self.pressure = float(p) if p and p > 0 else 1.0
 
             if not self.mousedown:
                 self.mousedown_drag = False

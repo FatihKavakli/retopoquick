@@ -178,6 +178,10 @@ class RetopoFlow(
             # first: unfinished operations end (cancelled unless committing) and every tool
             # timer stops, before the target is written and anything is torn down
             ('tools',            lambda: self.shutdown_tools(commit=commit)),
+            # the target is written to the mesh while drawing; a change made after the last
+            # redraw (e.g. pinning, then leaving at once) was lost. Write it one last time, while
+            # the object is still out of Edit Mode (before the Blender state is restored) (M16)
+            ('flush target',     lambda: self.rftarget.clean()),
             ('normal check',     lambda: self.normal_check.stop()),
             ('option callbacks', options.clear_callbacks),
             ('blender state',    lambda: failures_ui.update(self.blender_ui_reset() or {})),

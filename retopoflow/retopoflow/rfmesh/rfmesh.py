@@ -1463,6 +1463,9 @@ class RFTarget(RFMesh):
         xz_symmetry_accel = rftarget_copy.xz_symmetry_accel if rftarget_copy else None
         yz_symmetry_accel = rftarget_copy.yz_symmetry_accel if rftarget_copy else None
 
+        # M16: remember whether the user's mesh already had RF's 'pin' attribute; the layer RF
+        # adds for the session is removed again on write when nothing is pinned
+        self._pin_attr_existed = rftarget_copy._pin_attr_existed if rftarget_copy else ('pin' in obj.data.attributes)
         super().__setup__(obj, bme=bme, deform=False)
         # create the pin layer now: adding a BMesh custom-data layer invalidates every existing
         # element reference, so creating it lazily (on the first `pinned` access, e.g. inside
@@ -1602,8 +1605,14 @@ class RFTarget(RFMesh):
         self.restore_state()
 
 
+    # M16: while a brush stroke runs, the (hidden) target object is not rewritten on every
+    # redraw -- a full to_mesh + selection copy per frame was the main cost of a dense stroke.
+    # The stroke end (and the session end) writes it once.
+    write_deferred = False
+
     def clean(self):
         super().clean()
+        if self.write_deferred: return
 
         version = self.get_version()
         if self.editmesh_version == version: return
@@ -1615,13 +1624,27 @@ class RFTarget(RFMesh):
             self._clean_mirror()
             self._clean_displace()
         except Exception as e:
+            # (RF3 called a handle_exception that RFTarget does not have, hiding the real error)
+            import traceback
             print(f'Caught Exception while trying to clean RFTarget: {e}')
-            self.handle_exception(e)
+            traceback.print_exc()
+            self.editmesh_version = None          # not written: try again next time
+            raise
 
     def _clean_mesh(self):
         # write in place: the previous copy-and-remove approach deleted the Mesh datablock,
         # and with it every other object sharing that mesh (RF3-001)
         write_bmesh_to_object(self.bme, self.obj)
+        self._drop_unused_pin_attribute()
+
+    def _drop_unused_pin_attribute(self):
+        '''The 'pin' attribute is RF's own; if the mesh did not have it and nothing is pinned,
+        it must not stay on the user's mesh (M16 data integrity). Crease data is never used.'''
+        if getattr(self, '_pin_attr_existed', True): return
+        layer = self.bme.verts.layers.int.get('pin')
+        if layer is not None and any(v[layer] for v in self.bme.verts): return
+        attrs = self.obj.data.attributes
+        if 'pin' in attrs: attrs.remove(attrs['pin'])
 
     def _clean_selection(self):
         for bmv,emv in zip(self.bme.verts, self.obj.data.vertices):

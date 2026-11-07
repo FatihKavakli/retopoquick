@@ -84,6 +84,11 @@ class TestArchitecture(unittest.TestCase):
         """rfmesh/topology_check.py (HOTFIX 13A shared validation) builds on mesh_ops only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.topology_check']), ['retopoflow.rfmesh.mesh_ops'])
 
+    def test_tweak_brush_dependencies(self):
+        """rfmesh/tweak_brush.py (M16 Tweak brush core) builds on mesh_ops and selection only."""
+        deps = sorted(self.g['retopoflow.rfmesh.tweak_brush'])
+        self.assertTrue(set(deps) <= {'retopoflow.rfmesh.mesh_ops', 'retopoflow.rfmesh.selection'}, deps)
+
     def test_patch_solver_dependencies(self):
         """rfmesh/patch_solver.py (M15 Patch Solver) builds on mesh_ops and topology_check only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.patch_solver']),

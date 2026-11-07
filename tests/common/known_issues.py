@@ -25,7 +25,6 @@ KNOWN_ISSUES = {
     'RF3-011': 'select_rftool sets rftool_return (typo); quick_restore_rftool never clears _rftool_return',
     'RF3-012': 'RetopoFlow_Sources.get/set_source_snap reference undefined RFContext_Sources',
     'RF3-013': 'UndoStack.break_repeatable mutates an immutable namedtuple',
-    'RF3-014': 'Tweak.move_doit overwrites opt_mask_boundary with the symmetry option (symmetry mask unused)',
     'RF3-015': 'Strokes.extrude_t is a stub (only alerts "not handled, yet")',
     'RF3-016': 'Relax relax_2d() is an empty stub',
     'RF3-017': 'Add-on register() is a no-op in background mode (add-on cannot be registered headless)',
@@ -37,6 +36,7 @@ KNOWN_ISSUES = {
 # Defects fixed so far: id -> milestone. Their tests no longer carry @known_issue and now
 # guard against regression as ordinary tests.
 FIXED = {
+    'RF3-014': 'M16 (Tweak rewritten on rfmesh/tweak_brush.py; the symmetry mask is applied through to_local / exclude)',
     'RF3-001': 'M03 (target written in place via rfmesh/mesh_io.py)',
     'RF3-003': 'M03 (classproperty descriptor)',
     'RF3-005': 'M03 (Mirror modifier created on demand; no Displace modifier)',

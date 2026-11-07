@@ -490,6 +490,14 @@ class Options:
         'tweak mask symmetry':          'maintain',
         'tweak mask occluded':          'exclude',
         'tweak mask selected':          'all',
+        'tweak brush mode':             'NUDGE',    # GRAB / NUDGE / NUDGE_LOOPS / PINCH / MAGNIFY (RF4 default: Nudge)
+        'tweak mask corners':           True,       # Transform toggles (RF4): may the brush move ...
+        'tweak mask seams':             True,
+        'tweak mask sharps':            True,
+        'tweak mask creases':           True,
+        'tweak mask pinned':            False,
+        'tweak mask island':            True,       # only the mesh island under the brush (RF4 default)
+        'tweak pressure':               True,       # pen pressure scales the strength (mouse: 1)
         'tweak preset 1 name':         'Preset 1',
         'tweak preset 1 radius':        50,
         'tweak preset 1 falloff':       1.5,

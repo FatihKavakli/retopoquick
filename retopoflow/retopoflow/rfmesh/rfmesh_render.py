@@ -330,8 +330,13 @@ class RFMeshRender():
                 raise e
 
         # self.bmesh.verts.ensure_lookup_table()
-        for bmv in self.bmesh.verts:
-            if bmv.link_faces:
+        # only the geometry about to be gathered needs fresh normals (a split's static part is already buffered)
+        if self.split and self.split['gathered static']:
+            normal_verts = self.split['dynamic verts']
+        else:
+            normal_verts = self.bmesh.verts
+        for bmv in normal_verts:
+            if bmv.is_valid and bmv.link_faces:
                 bmv.normal_update()
         # for bmelem in chain(self.bmesh.faces, self.bmesh.edges):
         #     bmelem.normal_update()

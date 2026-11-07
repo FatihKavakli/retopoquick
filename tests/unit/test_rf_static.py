@@ -109,8 +109,7 @@ class TestKnownIssuesStatic(unittest.TestCase):
         lines = [i + 1 for i, line in enumerate(src.splitlines()) if 'RFContext_Sources' in line]
         self.assertEqual(lines, [], 'RFContext_Sources referenced on these lines')
 
-    @known_issue('RF3-014')
-    def test_tweak_move_uses_symmetry_mask(self):
+    def test_tweak_move_uses_symmetry_mask(self):        # RF3-014, fixed in M16
         """Tweak.move_doit reads the symmetry mask into its own variable (not overwritten)."""
         cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'rftool_tweak' / 'tweak.py'), 'Tweak')
         fn = find_method(cls, 'move_doit')[0]

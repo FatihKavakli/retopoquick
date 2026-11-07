@@ -164,7 +164,8 @@ def main():
                 ('gui_polystrips_hotfix.py', 'polystrips', 'PolyStrips stroke scenario (start position, duplicates, mirror, width)'),
                 ('gui_strokes_hotfix.py', 'strokes', 'Strokes neighbour connection scenario'),
                 ('gui_contours.py', 'contours', 'Contours (M14) method / extension / twist / count scenario'),
-                ('gui_patches.py', 'patches', 'Patches / Patch Solver / AutoFill (M15) scenario')):
+                ('gui_patches.py', 'patches', 'Patches / Patch Solver / AutoFill (M15) scenario'),
+                ('gui_tweak.py', 'tweak', 'Tweak brush (M16) modes / masks / pins / occlusion / transform / mirror / dense scenario')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
