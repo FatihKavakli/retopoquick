@@ -266,17 +266,19 @@ class RetopoFlow_UI_Alert:
             self.save_emergency()  # make an emergency save!
 
             if level == 'assert':
-                title = 'Assert Error' + (f': {title}' if title else '!')
-                desc = 'An internal assertion has failed.'
+                title = 'Internal Check Failed' + (f': {title}' if title else '')
+                desc = 'RetopoFlow found an internal inconsistency and stopped the current action.'
             else:
-                title = 'Unhandled Exception Caught' + (f': {title}' if title else '!')
-                desc = 'An unhandled exception was thrown.'
+                title = 'Unexpected Error' + (f': {title}' if title else '')
+                desc = 'RetopoFlow hit an unexpected error and stopped the current action.'
 
             message = '\n'.join([
                 desc,
-                'This was unexpected.',
                 '',
-                'If this happens again, please report as bug so we can fix it.',
+                'The unfinished action was rolled back, the tool was reset and an emergency save was made. '
+                'You can keep working, or exit RetopoFlow.',
+                '',
+                'If this happens again, open *Technical details* below and report it so we can fix it.',
                 ])
 
             undo_stack_actions = self.undo_stack_actions() if hasattr(self, 'undo_stack_actions') else []

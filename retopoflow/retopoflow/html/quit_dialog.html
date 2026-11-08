@@ -2,11 +2,11 @@
     <h1>Quit RetopoFlow?</h1>
     <div class="contents">
         <div>
-            <button class="half-size" on_mouseclick="self.done()">Yes (Enter)</button>
-            <button class="half-size" on_mouseclick="hide_ui_quit()">No (Esc)</button>
+            <button class="half-size" title="Quit RetopoFlow and return to Edit Mode (the target mesh is kept)" on_mouseclick="self.done()">Yes (Enter)</button>
+            <button class="half-size" title="Keep working in RetopoFlow" on_mouseclick="hide_ui_quit()">No (Esc)</button>
         </div>
         <label title="Check to confirm quitting when pressing Tab">
-            <input type="checkbox" checked="BoundBool('''options['confirm tab quit']''')">
+            <input type="checkbox" checked="BoundBool('''options['confirm tab quit']''')" title="Ask before quitting when Tab is pressed (also in Options > General)">
             Confirm quit on Tab
         </label>
     </div>

@@ -88,13 +88,9 @@ class RetopoFlow_Tools:
         self.ui_main.dirty(cause='changed tools', children=True)
         self.ui_tiny.dirty(cause='changed tools', children=True)
 
-        statusbar_keymap = self.substitute_keymaps(rftool.statusbar, wrap='', pre='', post=':', separator='/', onlyfirst=2)
-        statusbar_keymap = statusbar_keymap.replace('\t', '    ')
-        if self._rftool_return and self._rftool_return != rftool:
-            statusbar = f'{self._rftool_return.name} → {rftool.name}: {statusbar_keymap}'
-        else:
-            statusbar = f'{rftool.name}: {statusbar_keymap}'
-        self.context.workspace.status_text_set(statusbar)
+        self.update_statusbar(force=True)       # M21: contextual status bar (rf_statusbar.py)
+        ret = self._rftool_return
+        self.header_text_set(f'RetopoFlow: {ret.name} → {rftool.name} (quick switch)' if ret and ret != rftool else f'RetopoFlow: {rftool.name}')
 
     def select_rftool(self, rftool, *, reset=True):
         self._rftool_return = None          # was `self.rftool_return` (typo, RF3-011)

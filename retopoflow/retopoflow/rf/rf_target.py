@@ -1299,7 +1299,7 @@ class RetopoFlow_Target:
             self.dirty()
         except RuntimeError as e:
             self.undo_cancel()
-            self.alert_user('Error while dissolving:\n' + '\n'.join(e.args))
+            self.alert_user(f'Dissolve could not be completed, nothing was changed.\n\nReason: ' + '; '.join(map(str, e.args)) + '\n\nTry a smaller or different selection.', title='Dissolve', level='warning')
 
     def delete_option(self, opt):
         del_empty_edges=True
@@ -1330,7 +1330,7 @@ class RetopoFlow_Target:
             self.dirty()
         except RuntimeError as e:
             self.undo_cancel()
-            self.alert_user('Error while deleting:\n' + '\n'.join(e.args))
+            self.alert_user(f'Delete could not be completed, nothing was changed.\n\nReason: ' + '; '.join(map(str, e.args)) + '\n\nTry a smaller or different selection.', title='Delete', level='warning')
 
     def collapse_option(self, opt):
         del_empty_edges=True
@@ -1350,7 +1350,7 @@ class RetopoFlow_Target:
             self.dirty()
         except RuntimeError as e:
             self.undo_cancel()
-            self.alert_user('Error while collapsing:\n' + '\n'.join(e.args))
+            self.alert_user(f'Collapse could not be completed, nothing was changed.\n\nReason: ' + '; '.join(map(str, e.args)) + '\n\nTry a smaller or different selection.', title='Collapse', level='warning')
 
     def merge_option(self, opt):
         if opt == 'At Center':
@@ -1369,7 +1369,7 @@ class RetopoFlow_Target:
             self.dirty()
         except RuntimeError as e:
             self.undo_cancel()
-            self.alert_user('Error while merging:\n' + '\n'.join(e.args))
+            self.alert_user(f'Merge could not be completed, nothing was changed.\n\nReason: ' + '; '.join(map(str, e.args)) + '\n\nTry a smaller or different selection.', title='Merge', level='warning')
 
     def merge_at_center(self):
         self.rftarget.merge_at_center(self.nearest_sources_Point)

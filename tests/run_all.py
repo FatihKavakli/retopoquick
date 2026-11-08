@@ -179,6 +179,7 @@ def main():
                 ('gui_helper_operators.py', 'helper_ops', 'Standalone helper operators (M18): registration, poll, run, undo / redo, inside RetopoFlow'),
                 ('gui_cleanup.py', 'cleanup', 'Mesh cleanup operators + Topology Health panel (M20): analyze, select, repairs, undo / redo, scope, scale, preview'),
                 ('gui_curve_handles.py', 'curve_handles', 'Shared curve handles in RetopoFlow (M19): edge paths, face strips, patches, drag / cancel / undo, types, mirror, scale, dense'),
+                ('gui_ui_ux.py', 'ui_ux', 'UI / UX (M21): contextual status bar, header, settings persistence, panels, messages, pie menu, Blender menus / tooltips'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')

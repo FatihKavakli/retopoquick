@@ -308,6 +308,7 @@ keymap_details = [
         ('done', 'Quit RetopoFlow'),
         ('done alt0', 'Quit RetopoFlow (alternative)'),
         ('toggle ui', 'Toggle UI visibility'),
+        ('toggle full area', 'Toggle full area (maximize the 3D view)'),
         ('blender passthrough', 'Blender passthrough'),
     ]),
     ('Insert, Move, Rotate, Scale', [
@@ -331,7 +332,7 @@ keymap_details = [
         ('scale', 'Scale'),
         ('delete', 'Show delete menu'),
         ('delete pie menu', 'Show delete/dissolve/merge pie menu'),
-        # ('merge', 'Show merge menu'),
+        ('merge', 'Show merge menu'),
         ('smooth edge flow', 'Smooth edge flow of selected geometry'),
         ('rotate plane', 'Contours: rotate plane'),
         ('rotate screen', 'Contours: rotate screen'),
@@ -359,6 +360,9 @@ keymap_details = [
         ('select paint', 'Selection painting (default depends on Blender selection setting)'),
         ('select paint add', 'Paint to add to selection (default depends on Blender selection setting)'),
         ('select path add', 'Select along shortest path (default depends on Blender selection setting)'),
+        ('select box', 'Select tool: box select'),
+        ('select box add', 'Select tool: box add to selection'),
+        ('select box del', 'Select tool: box remove from selection'),
     ]),
     ('Geometry Attributes', [
         ('hide selected', 'Hide selected geometry'),
@@ -412,10 +416,7 @@ ignored_keys = {
     'autosave',
     'grease clear', 'grease pencil tool',
     'stretch tool',
-    'toggle full area',
     'reload css',
-    'select box', 'select box del', 'select box add',
-    'merge',
 }
 
 # check that all keymaps are able to be edited

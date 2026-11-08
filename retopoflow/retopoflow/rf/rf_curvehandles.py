@@ -241,6 +241,7 @@ class RetopoFlow_CurveHandles:
         self._ch_mousedown = Vector(m) if m is not None else Vector(self._ch_origin2D)
         self._ch_dragging = True
         self.undo_push('curve handle')
+        self.update_statusbar()
         self.split_target_visualization(verts=[self.rftarget._wrap_bmvert(v) for v in hs.start if v.is_valid])
         self.set_accel_defer(True)
 

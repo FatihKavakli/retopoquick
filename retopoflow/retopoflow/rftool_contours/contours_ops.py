@@ -292,7 +292,7 @@ class Contours_Ops:
                         nonlocal new_edges
                         f0 = next(iter(v0.shared_faces(v1)), None)
                         if not f0:
-                            self.rfcontext.alert_user('Something unexpected happened in trying to create a new cut', level='warning')
+                            self.rfcontext.alert_user('The new cut could not be connected: two of its vertices do not share a face. The cut was undone; try cutting the loop at a different place.', title='Contours', level='warning')
                             self.rfcontext.undo_cancel()
                             return
                         f1 = f0.split(v0, v1)

@@ -58,7 +58,7 @@ class Patches(RFTool):
     icon        = 'patches-icon.png'
     help        = 'patches.md'
     shortcut    = 'patches tool'
-    statusbar   = '{{action alt1}} Toggle vertex as a corner\t{{strategy next}} Next strategy\t{{increase width}} Move transition\t{{increase count}} Increase segments\t{{decrease count}} Decrease Segments\t{{fill}} Create patch'
+    statusbar   = '{{action alt1}} Toggle vertex as a corner\t{{strategy next}} Next strategy\t{{increase width}} Move transition\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments\t{{fill}} Create patch'
     ui_config   = 'patches_options.html'
 
     RFWidget_Default = RFWidget_Default_Factory.create()

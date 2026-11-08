@@ -53,6 +53,7 @@ class Relax(RFTool):
     help        = 'relax.md'
     shortcut    = 'relax tool'
     quick_shortcut = 'relax quick'
+    statusbar_states = {'relax': 'Relaxing: release to finish\t{{cancel}} Cancel the stroke'}
     statusbar   = '{{brush}} Relax\t{{brush alt}} Relax selection\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
     ui_config   = 'relax_options.html'
 

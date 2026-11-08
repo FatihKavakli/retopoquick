@@ -63,6 +63,10 @@ class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
     icon        = 'contours-icon.png'
     help        = 'contours.md'
     shortcut    = 'contours tool'
+    statusbar_states = {
+        'rotate plane':  'Rotating in the contour plane: {{confirm}} Confirm\t{{cancel}} Cancel\t{{rotate screen}} Rotate in screen space',
+        'rotate screen': 'Rotating in screen space: {{confirm}} Confirm\t{{cancel}} Cancel\t{{rotate plane}} Rotate in the contour plane',
+    }
     statusbar   = '{{insert}} Insert contour\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments\t{{fill}} Bridge'
     ui_config   = 'contours_options.html'
 

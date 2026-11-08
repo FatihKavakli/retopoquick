@@ -99,6 +99,11 @@ class TestArchitecture(unittest.TestCase):
         deps = set(self.g['retopoflow.rfmesh.curve_handles'])
         self.assertTrue(deps <= {'retopoflow.rfmesh.helper_ops'}, sorted(deps))
 
+    def test_statusbar_dependencies(self):
+        """rf/rf_statusbar.py (M21 contextual status bar) reads options only; it never touches the mesh."""
+        deps = set(self.g['retopoflow.rf.rf_statusbar'])
+        self.assertTrue(deps <= {'config.options'}, sorted(deps))
+
     def test_cleanup_dependencies(self):
         """rfmesh/cleanup.py (M20 cleanup / repair core) builds on the shared mesh, relax and patch cores only."""
         deps = set(self.g['retopoflow.rfmesh.cleanup'])

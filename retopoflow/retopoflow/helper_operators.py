@@ -681,6 +681,11 @@ class VIEW3D_PT_retopoflow_health(bpy.types.Panel):
     bl_label = 'Topology Health'
     bl_context = 'mesh_edit'
 
+    @classmethod
+    def poll(cls, context):
+        # its buttons cannot run during a RetopoFlow session (operator poll): hide it then
+        return HelperOperator.poll.__func__(cls, context)
+
     def draw(self, context):
         layout = self.layout
         obj = context.edit_object
@@ -725,6 +730,9 @@ class VIEW3D_MT_retopoflow_helpers(Menu):
                    MESH_OT_RetopoFlow_DiamondBevel, MESH_OT_RetopoFlow_RotateTopology, MESH_OT_RetopoFlow_EditAsCurve):
             layout.operator(op.bl_idname, text=op.bl_label.replace(' (RetopoFlow)', ''))
         layout.operator('cgcookie.retopoflow_autofill', text='AutoFill')
+        layout.separator()
+        layout.operator(MESH_OT_RetopoFlow_CleanupAnalyze.bl_idname, text='Analyze Topology', icon='VIEWZOOM')
+        layout.operator_menu_enum(MESH_OT_RetopoFlow_CleanupRepair.bl_idname, 'operation', text='Repair Topology')
 
 
 def menu_func(self, context):

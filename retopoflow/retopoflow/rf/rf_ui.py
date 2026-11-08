@@ -67,7 +67,7 @@ class RetopoFlow_UI:
             self.undo_rollback_failed_action(e)
         except Exception as e2:
             print(f'RetopoFlow: rolling back the failed action failed: {e2}')
-        self.alert_user(title='Exception caught', message=message, level='exception', msghash=h)
+        self.alert_user(title=self.rftool.name if self.rftool else None, message=message, level='exception', msghash=h)
         self.rftool._reset()
 
 
@@ -387,9 +387,7 @@ class RetopoFlow_UI:
                 ret = rftool._callback('ui setup')
                 add_elem(ret)
 
-                self.rftools_ui[rftool] = ui_elems
-                for ui_elem in ui_elems:
-                    self.ui_options.getElementById('options-contents').append_child(ui_elem)
+                self.rftools_ui[rftool] = ui_elems      # (already appended by add_elem)
 
             # if options['show options window']:
             #     self.show_options_window()

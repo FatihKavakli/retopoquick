@@ -67,6 +67,9 @@ default_rf_keymaps = {
     'select paint': [],
     'select paint add': [],
     'select path add': [],
+    'select box': [],                  # Select tool (filled in later)
+    'select box del': [],
+    'select box add': [],
     'select loop': [],
     'select loop add': [],
     'select ring': [],

@@ -165,7 +165,7 @@ class Loops_Insert():
             nonlocal new_edges
             f0 = next(iter(v0.shared_faces(v1)), None)
             if not f0:
-                self.rfcontext.alert_user('Something unexpected happened', level='warning')
+                self.rfcontext.alert_user('The edge loop could not be inserted: two of its vertices do not share a face. The insert was undone; try a different quad strip.', title='Loops', level='warning')
                 self.rfcontext.undo_cancel()
                 return
             f1 = f0.split(v0, v1)

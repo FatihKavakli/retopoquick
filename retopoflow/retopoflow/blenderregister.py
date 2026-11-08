@@ -514,19 +514,39 @@ if import_succeeded:
         bl_region_type = "TOOLS"
         bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
 
+    def tool_description(rftool):
+        '''Start-operator tooltip: what the tool does, and its keys inside RetopoFlow (current keymap).'''
+        text = f'Start RetopoFlow with {rftool.name}: {rftool.description}'
+        try:
+            from ..config.keymaps import get_keymaps
+            from ..addon_common.common.human_readable import convert_actions_to_human_readable
+            km = get_keymaps()
+            keys = convert_actions_to_human_readable(km.get(rftool.shortcut, []), sep=' / ', onlyfirst=2)
+            if keys: text += f'.\nIn RetopoFlow: {keys} switches to {rftool.name}'
+            quick = getattr(rftool, 'quick_shortcut', None)
+            qkeys = convert_actions_to_human_readable(km.get(quick, []), sep=' / ', onlyfirst=1) if quick else ''
+            if qkeys: text += f' ({qkeys}: quick switch, back on release)'
+        except Exception:
+            pass                            # tooltips must never fail; the static text is still right
+        return text
+
     def VIEW3D_OT_RetopoFlow_Tool_Factory(rftool):
         name = rftool.name
-        description = rftool.description
+        tool_desc = rftool.description          # (not `description`: the class defines a description() method)
         class VIEW3D_OT_RetopoFlow_Tool(retopoflow.RetopoFlow):
             """Start RetopoFlow with a specific tool"""
             bl_idname = f'cgcookie.retopoflow_{name.lower()}'
             bl_label = f'RF: {name}'
-            bl_description = f'A suite of retopology tools for Blender through a unified retopology mode.\nStart with {name}: {description}'
+            bl_description = f'Start RetopoFlow with {name}: {tool_desc}'
             bl_space_type = "VIEW_3D"
             bl_region_type = "TOOLS"
             bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
             rf_starting_tool = name
             icon_id = rftool.icon_id
+
+            @classmethod
+            def description(cls, context, properties):
+                return tool_description(rftool)
         # just in case: remove spaces, so that class name is proper
         VIEW3D_OT_RetopoFlow_Tool.__name__ = f'VIEW3D_OT_RetopoFlow_{name.replace(" ", "")}'
         return VIEW3D_OT_RetopoFlow_Tool

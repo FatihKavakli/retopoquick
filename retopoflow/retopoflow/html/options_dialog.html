@@ -298,14 +298,6 @@ def mirror_changed(self):
                             <input type="checkbox" checked="BoundBool('''options['warn non-manifold']''')" title="Visualize non-manifold/detached vertices and edges">
                             Non-manifold Outline
                         </label>
-                        <label>
-                            <input type="checkbox" checked="BoundBool('''options['show pinned']''')" title="Visualize pinned geometry (vertices, edges, polygons).  Note: to avoid confusion, pinning is disabled if not showing pinned geometry">
-                            Pinned Geometry
-                        </label>
-                        <label>
-                            <input type="checkbox" checked="BoundBool('''options['show seam']''')" title="Visualize seam edges.  Note: to avoid confusion, seam pinning is disabled if not showing seam geometry">
-                            Seam Edges
-                        </label>
                         <div class="labeled-input-text">
                             <label for="target-draw-normal-offset">Normal Offset</label>
                             <input id="target-draw-normal-offset" type="number" value="BoundFloat('''options['normal offset multiplier']''', min_value=0.0, max_value=2.0)" title="Sets how far geometry is pushed in visualization">
@@ -684,14 +676,12 @@ def mirror_changed(self):
                         </label>
                         <div class="labeled-input-text">
                             <label for="visualization-source-effect">Source Effect</label>
-                            <input id="visualization-source-effect" type="number" value="BoundFloat('''options['symmetry effect']''', min_value=0.0, max_value=1.0)" title="Effect of mirror source visualization">  <!-- scrub -->
+                            <input id="visualization-source-effect" type="number" value="BoundFloat('''options['symmetry effect']''', min_value=0.0, max_value=1.0)" title="How strongly the mirror plane is shown on the source surface (0: hidden, 1: full). Drag to scrub.">  <!-- scrub -->
                         </div>
-                        <input type="range" value="BoundFloat('''options['symmetry effect']''', min_value=0.0, max_value=1.0)">
                         <div class="labeled-input-text">
                             <label for="visualization-target-effect">Target Effect</label>
-                            <input id="visualization-target-effect" type="number" value="BoundFloat('''options['target alpha mirror']''', min_value=0.0, max_value=1.0)" title="Factor for alpha of mirrored target visualization">  <!-- scrub -->
+                            <input id="visualization-target-effect" type="number" value="BoundFloat('''options['target alpha mirror']''', min_value=0.0, max_value=1.0)" title="Opacity of the mirrored (virtual) half of the target (0: hidden, 1: as opaque as the real half). Drag to scrub.">  <!-- scrub -->
                         </div>
-                        <input type="range" value="BoundFloat('''options['target alpha mirror']''', min_value=0.0, max_value=1.0)">
                     </div>
                 </div>
                 <label>

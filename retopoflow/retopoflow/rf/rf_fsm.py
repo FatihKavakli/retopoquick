@@ -129,6 +129,7 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
 
     @FSM.on_state('main')
     def modal_main(self):
+        self.update_statusbar()                 # M21: only writes when the contextual text changed
         # if self.actions.just_pressed: print('modal_main', self.actions.just_pressed)
         if self.rftool._fsm_in_main() and (not self.rftool.rfwidget or self.rftool.rfwidget._fsm_in_main()):
             # handle exit
@@ -839,24 +840,24 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         sel_verts, sel_edges, sel_faces = self.get_selected_geom()
 
         if sel_faces:
-            self.alert_user('Can only rip a single edge, but a face is selected')
+            self.alert_user('Rip works on one edge, but a face is selected. Select a single edge between two faces and rip again.', title='Rip')
             return
 
         if not sel_edges and not sel_verts:
-            self.alert_user('Can only rip a single edge, but none are selected')
+            self.alert_user('Nothing to rip: no edge is selected. Select a single edge between two faces and rip again.', title='Rip')
             return
 
         if sel_verts and not sel_edges:
-            self.alert_user('Ripping vertices is not supported yet')
+            self.alert_user('Ripping vertices is not supported. Select a single edge between two faces instead.', title='Rip')
             return
 
         if sel_edges and len(sel_edges) > 1:
             # a temporary limitation
-            self.alert_user('Ripping more than one selected edge is not supported yet')
+            self.alert_user('Rip works on one edge at a time, but several are selected. Select a single edge and rip again.', title='Rip')
             return
 
         if not sel_edges:
-            self.alert_user('Must have exactly one edge selected at the moment')
+            self.alert_user('Rip needs exactly one selected edge. Select a single edge between two faces and rip again.', title='Rip')
             return
 
 
@@ -865,7 +866,7 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
 
         adj_faces = set(bme.link_faces)
         if len(adj_faces) < 2:
-            self.alert_user('Edge must have at least two adjacent faces')
+            self.alert_user('This edge cannot be ripped: it has fewer than two faces (a boundary or loose edge). Select an edge between two faces.', title='Rip')
             return
 
         bmv0, bmv1 = bme.verts

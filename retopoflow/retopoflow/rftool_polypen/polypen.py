@@ -60,7 +60,10 @@ class PolyPen(RFTool, PolyPen_Insert):
     icon        = 'polypen-icon.png'
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
-    statusbar   = '{{insert}} Insert'
+    statusbar   = '{{insert}} Insert (hold for preview)\t{{action}} Drag selection\t{{grab}} Move selection'
+    statusbar_states = {
+        'previs insert': lambda tool: '{{insert}} Insert (mode: ' + options['polypen insert mode'] + ')\tRelease the modifier to stop',
+    }
     ui_config   = 'polypen_options.html'
 
     RFWidget_Default   = RFWidget_Default_Factory.create()

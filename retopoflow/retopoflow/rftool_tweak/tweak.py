@@ -54,6 +54,7 @@ class Tweak(RFTool):
     help        = 'tweak.md'
     shortcut    = 'tweak tool'
     quick_shortcut = 'tweak quick'
+    statusbar_states = {'move': 'Tweaking: release to finish\t{{cancel}} Cancel the stroke'}
     statusbar   = '{{brush}} Tweak\t{{brush alt}} Tweak selection\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
     ui_config   = 'tweak_options.html'
 
