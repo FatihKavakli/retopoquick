@@ -177,6 +177,7 @@ def main():
                 ('gui_relax.py', 'relax', 'Relax engine (M17) distribution / masks / curved / occlusion / transform / mirror / dense scenario'),
                 ('gui_selection_move.py', 'selection_move', 'Moving selected vertices / edges / faces; concave quads (M16A)'),
                 ('gui_helper_operators.py', 'helper_ops', 'Standalone helper operators (M18): registration, poll, run, undo / redo, inside RetopoFlow'),
+                ('gui_curve_handles.py', 'curve_handles', 'Shared curve handles in RetopoFlow (M19): edge paths, face strips, patches, drag / cancel / undo, types, mirror, scale, dense'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')

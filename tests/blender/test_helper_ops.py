@@ -315,22 +315,5 @@ class TestRotateTopology(Base):
         bm.free()
 
 
-class TestCurve(Base):
-    def test_curve_round_trip_moves_the_path(self):
-        bm = bmesh.new()
-        vs, es = chain(bm, [(x, 0, 0) for x in (0, 0.5, 2.0, 3.0, 4.0)])
-        pts = [v.co.copy() for v in vs]
-        params = self.H.arc_params(pts, False)
-        # an edited curve: the same line lifted to y = 1 (handles on the line)
-        cp = [Vector((p.x, 1, 0)) for p in pts]
-        hl = [cp[max(k - 1, 0)].lerp(cp[k], 2 / 3) for k in range(5)]
-        hr = [cp[k].lerp(cp[min(k + 1, 4)], 1 / 3) for k in range(5)]
-        poly = self.H.bezier_polyline(cp, hl, hr, False)
-        self.H.apply_curve(vs, False, params, poly, IDENT)
-        self.assertTrue(all(abs(v.co.y - 1) < 1e-6 for v in vs))
-        self.assertEqual([round(v.co.x, 4) for v in vs], [round(p.x, 4) for p in pts])      # spacing kept
-        bm.free()
-
-
 if __name__ == '__main__':
     unittest.main()

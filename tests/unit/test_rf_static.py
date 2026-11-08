@@ -174,6 +174,20 @@ class TestM18Static(unittest.TestCase):
         self.assertFalse(ids & {f'retopoflow_{t}' for t in tools}, ids)
 
 
+class TestM19Static(unittest.TestCase):
+    def test_curve_handles_are_one_shared_layer(self):
+        """The RF main FSM gives curve handles the event before the tool; Edit as Curve uses the same core."""
+        fsm = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_fsm.py').read_text(encoding='utf-8')
+        self.assertIn('self.ch_handle_input()', fsm)
+        ops = (ADDON_DIR / 'retopoflow' / 'helper_operators.py').read_text(encoding='utf-8')
+        self.assertIn('curve_handles.CurveHandleSet', ops)
+        self.assertIn('curve_handles.apply', ops)
+        rf = (ADDON_DIR / 'retopoflow' / 'retopoflow.py').read_text(encoding='utf-8')
+        self.assertIn('RetopoFlow_CurveHandles', rf)
+        tools = list((ADDON_DIR / 'retopoflow').glob('rftool_*/*.py'))
+        self.assertFalse([p.name for p in tools if 'CurveHandleSet' in p.read_text(encoding='utf-8')])   # no per-tool copies
+
+
 class TestUndoStackPure(unittest.TestCase):
     """addon_common/common/undostack.py has no bpy dependency; exercise it directly."""
 

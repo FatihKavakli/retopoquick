@@ -209,6 +209,11 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
                     self.document.debug_print()
                     return
 
+            # M19: shared curve handles (before the tool sees the event; only acts when hovering them)
+            ret = self.ch_handle_input() if hasattr(self, 'ch_handle_input') else None
+            if ret:
+                return ret if isinstance(ret, str) else None
+
             # reload CSS
             if self.actions.pressed('reload css'):
                 print('RetopoFlow: Reloading stylings')

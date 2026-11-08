@@ -187,7 +187,8 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
 
         self.hovering_handles.clear()
         self.hovering_strips.clear()
-        for strip in self.strips:
+        # M19: while the shared curve handles are shown, RF3's own strip handles are off (one handle system at a time)
+        for strip in ([] if self.rfcontext.ch_visible() else self.strips):
             for i,cbpt in enumerate(strip.curve):
                 v = Point_to_Point2D(cbpt)
                 if v is None: continue
@@ -599,6 +600,7 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
     @DrawCallbacks.on_draw('post3d')
     @FSM.onlyinstate({'main', 'move handle', 'rotate', 'scale'})
     def draw_post3d_spline(self):
+        if self.rfcontext.ch_visible(): return             # (M19: the shared curve handles are drawn instead)
         if not self.strips: return
 
         strips = self.strips

@@ -21,7 +21,8 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 
 '''
 Helper operations (M18): the algorithms behind the standalone Edit Mode operators (Relax, Even,
-Twist Loops, Diamond Bevel, Rotate Topology, Edit as Curve; AutoFill is patch_solver.autofill).
+Twist Loops, Diamond Bevel, Rotate Topology; AutoFill is patch_solver.autofill, Edit as Curve is
+rfmesh/curve_handles.py).
 They work on a BMesh + to_world / to_local and reuse the shared cores:
 
     relax_solver  -> Relax, Even (faces)          contour_ops  -> arc-length sampling, loop twist
@@ -36,7 +37,6 @@ result does not validate. Nothing here depends on a RetopoFlow session.
 import math
 
 from mathutils import Vector, Matrix
-from mathutils.geometry import interpolate_bezier
 
 from . import mesh_ops, contour_ops, relax_solver, patch_solver, topology_check
 
@@ -423,35 +423,3 @@ def rotate_topology(bme, faces, *, steps=1, to_world, to_local, project=None):
         why = sols[0].problems[0] if sols and sols[0].problems else 'no grid for these corners'
         raise HelperError(f'Rotate Topology: {why}')
     return patch_solver.commit(bme, valid[0], pin, to_local=to_local)
-
-
-# ----------------------------------------------------------------------------- Edit as Curve
-
-def bezier_polyline(points, handles_l, handles_r, closed, resolution=24):
-    '''Polyline of a Bezier spline (world).'''
-    n = len(points)
-    out = []
-    for k in range(n if closed else n - 1):
-        a, b = k, (k + 1) % n
-        seg = interpolate_bezier(points[a], handles_r[a], handles_l[b], points[b], resolution + 1)
-        out.extend(seg[:-1])
-    if not closed: out.append(points[-1])
-    return [Vector(p) for p in out]
-
-
-def arc_params(pts, closed):
-    '''Normalised arc-length parameter of every point of a polyline (0 .. 1; closed: 0 .. < 1).'''
-    total, segs = contour_ops.polyline_length(pts, closed)
-    acc, out = 0.0, []
-    for k in range(len(pts)):
-        out.append(acc / total if total else 0.0)
-        if k < len(segs): acc += segs[k]
-    return out
-
-
-def apply_curve(path_verts, closed, params, curve_points, to_local):
-    '''Move a path's vertices onto the edited curve at their original arc-length parameters.'''
-    total, _ = contour_ops.polyline_length(curve_points, closed)
-    pos = contour_ops._sample(curve_points, closed, [p * total for p in params])
-    for v, p in zip(path_verts, pos): v.co = to_local(Vector(p))
-    return pos

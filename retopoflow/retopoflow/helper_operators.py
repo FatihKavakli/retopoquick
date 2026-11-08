@@ -293,58 +293,75 @@ class MESH_OT_RetopoFlow_RotateTopology(HelperOperator, Operator):
 
 
 class MESH_OT_RetopoFlow_EditAsCurve(Operator):
-    """Edit the selected edge paths with curve handles: a Bezier curve object linked to them (apply it with Apply Curve)"""
+    """Edit the selection with curve handles (edge paths, face strips, face patches): a Bezier curve object made by the shared Curve Handle System; apply it with Apply Curve"""
     bl_idname = 'cgcookie.retopoflow_helper_edit_as_curve'
     bl_label = 'Edit as Curve (RetopoFlow)'
     bl_options = {'REGISTER', 'UNDO'}
+
+    spacing: IntProperty(name='Spacing', description='A control point every N path points (plus corners and ends)', min=1, max=64, default=4)
+    corner_angle: FloatProperty(name='Corner Angle', description='Turns sharper than this are corner points (degrees)', min=0.0, max=180.0, default=45.0)
 
     @classmethod
     def poll(cls, context):
         return HelperOperator.poll.__func__(cls, context)
 
     def execute(self, context):
-        from .rfmesh import helper_ops
+        from .rfmesh import curve_handles
         obj = context.edit_object
         bm = bmesh.from_edit_mesh(obj.data)
-        bm.verts.index_update()
-        edges = [e for e in bm.edges if e.select]
-        paths = helper_ops.edge_paths(edges)
-        paths = [(p, c) for p, c in paths if len(p) >= (3 if c else 2)]
-        if not paths:
-            self.report({'WARNING'}, 'Edit as Curve: select edge paths or loops')
+        M = obj.matrix_world.copy()
+        to_world = lambda co: M @ Vector(co)
+        sets = []
+        for path in curve_handles.paths_from_selection(bm, to_world, corner_angle=self.corner_angle):
+            try: sets.append(curve_handles.CurveHandleSet(path, spacing=self.spacing))
+            except curve_handles.CurveError: pass
+        if not sets:
+            self.report({'WARNING'}, 'Edit as Curve: select edge paths, face strips or a face patch')
             return {'CANCELLED'}
-        M = obj.matrix_world
+        for seq in (bm.verts, bm.edges, bm.faces): seq.index_update()
         cu = bpy.data.curves.new(f'{obj.name}_EditCurve', 'CURVE')
         cu.dimensions = '3D'
-        stored = []
-        for verts, closed in paths:
+        for hs in sets:
             sp = cu.splines.new('BEZIER')
-            sp.bezier_points.add(len(verts) - 1)
-            for bp, v in zip(sp.bezier_points, verts):
-                bp.co = M @ v.co
-                bp.handle_left_type = bp.handle_right_type = 'AUTO'
-            sp.use_cyclic_u = closed
-            pts = [M @ v.co for v in verts]
-            stored.append({'verts': [v.index for v in verts], 'closed': closed,
-                           'params': helper_ops.arc_params(pts, closed)})
+            sp.bezier_points.add(len(hs.ctrl) - 1)
+            last = len(hs.ctrl) - 1
+            for k, (bp, c) in enumerate(zip(sp.bezier_points, hs.ctrl)):
+                hi, ho = hs.handles(k)
+                end = not hs.path.closed and k in (0, last)
+                # the unused outer handle of an open end mirrors the inner one: Blender rewrites
+                # zero-length handles (and with them the neighbouring one)
+                if end and k == 0: hi = c.pos - (ho - c.pos)
+                if end and k == last: ho = c.pos - (hi - c.pos)
+                bp.co = c.pos
+                # explicit handle positions: the curve is exactly the handle set's (automatic handles
+                # computed by Blender would differ and move the mesh on an unedited Apply)
+                bp.handle_left_type = bp.handle_right_type = 'FREE' if (c.kind == 'CORNER' or end) else 'ALIGNED'
+                bp.handle_left, bp.handle_right = hi, ho
+            sp.use_cyclic_u = hs.path.closed
         cobj = bpy.data.objects.new(cu.name, cu)
         context.collection.objects.link(cobj)
         cobj['rf_edit_target'] = obj.name
-        cobj['rf_edit_paths'] = stored
+        cobj['rf_edit_selection'] = {'verts': [v.index for v in bm.verts if v.select],
+                                     'edges': [e.index for e in bm.edges if e.select],
+                                     'faces': [f.index for f in bm.faces if f.select]}
+        cobj['rf_edit_counts'] = [len(bm.verts), len(bm.edges), len(bm.faces)]
+        cobj['rf_edit_settings'] = [self.spacing, self.corner_angle]
         bpy.ops.object.mode_set(mode='OBJECT')
-        for o in context.view_layer.objects: o.select_set(False)
+        for o in context.selected_objects: o.select_set(False)
         cobj.select_set(True)
         context.view_layer.objects.active = cobj
         bpy.ops.object.mode_set(mode='EDIT')
-        self.report({'INFO'}, f'Edit as Curve: {len(paths)} path(s); edit the curve, then run Apply Curve')
+        self.report({'INFO'}, f'Edit as Curve: {len(sets)} curve(s); edit them, then run Apply Curve')
         return {'FINISHED'}
 
 
 class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
-    """Move the mesh vertices onto the edited curve (keeping their spacing) and remove the curve"""
+    """Move the mesh onto the edited curve (shared Curve Handle System deformation) and remove the curve"""
     bl_idname = 'cgcookie.retopoflow_helper_apply_curve'
     bl_label = 'Apply Curve (RetopoFlow)'
     bl_options = {'REGISTER', 'UNDO'}
+
+    snap: EnumProperty(name='Snap', items=SNAP_ITEMS, default='ORIGINAL')
 
     @classmethod
     def poll(cls, context):
@@ -352,33 +369,58 @@ class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
         return o is not None and o.type == 'CURVE' and 'rf_edit_target' in o
 
     def execute(self, context):
-        from .rfmesh import helper_ops
+        from .rfmesh import curve_handles
         cobj = context.active_object
         target = bpy.data.objects.get(cobj['rf_edit_target'])
         if target is None or target.type != 'MESH':
             self.report({'WARNING'}, 'Apply Curve: the edited mesh no longer exists')
             return {'CANCELLED'}
         if cobj.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
-        paths = [dict(p) for p in cobj['rf_edit_paths']]
-        if len(paths) != len(cobj.data.splines):
-            self.report({'WARNING'}, 'Apply Curve: splines were added or removed; nothing applied')
-            return {'CANCELLED'}
         bm = bmesh.new()
         bm.from_mesh(target.data)
-        bm.verts.ensure_lookup_table()
+        for seq in (bm.verts, bm.edges, bm.faces): seq.ensure_lookup_table()
+        if [len(bm.verts), len(bm.edges), len(bm.faces)] != list(cobj['rf_edit_counts']):
+            bm.free()
+            self.report({'WARNING'}, 'Apply Curve: the mesh changed since Edit as Curve; nothing applied')
+            return {'CANCELLED'}
+        sel = cobj['rf_edit_selection']
+        for x in list(bm.verts) + list(bm.edges) + list(bm.faces): x.select = False
+        for name, seq in (('verts', bm.verts), ('edges', bm.edges), ('faces', bm.faces)):
+            for i in sel[name]: seq[i].select = True
+        spacing, corner_angle = cobj['rf_edit_settings']
+        M = target.matrix_world.copy()
+        Mi = M.inverted_safe()
+        to_world = lambda co: M @ Vector(co)
+        sets = []
+        for path in curve_handles.paths_from_selection(bm, to_world, corner_angle=corner_angle):
+            try: sets.append(curve_handles.CurveHandleSet(path, spacing=int(spacing)))
+            except curve_handles.CurveError: pass
+        splines = list(cobj.data.splines)
+        if len(sets) != len(splines) or any(len(hs.ctrl) != len(sp.bezier_points) for hs, sp in zip(sets, splines)):
+            bm.free()
+            self.report({'WARNING'}, 'Apply Curve: control points or splines were added / removed; nothing applied '
+                                     '(insert / remove points with the RetopoFlow curve handles instead)')
+            return {'CANCELLED'}
         Mc = cobj.matrix_world
-        Mi = target.matrix_world.inverted_safe()
-        for p, sp in zip(paths, cobj.data.splines):
-            idx = list(p['verts'])
-            if max(idx) >= len(bm.verts) or len(sp.bezier_points) < 2:
-                bm.free()
-                self.report({'WARNING'}, 'Apply Curve: the mesh changed since Edit as Curve; nothing applied')
-                return {'CANCELLED'}
-            bps = sp.bezier_points
-            poly = helper_ops.bezier_polyline([Mc @ b.co for b in bps], [Mc @ b.handle_left for b in bps],
-                                              [Mc @ b.handle_right for b in bps], bool(p['closed']))
-            helper_ops.apply_curve([bm.verts[i] for i in idx], bool(p['closed']), list(p['params']), poly,
-                                   lambda q: Mi @ q)
+        surface = None
+        if self.snap == 'ORIGINAL':
+            surface = original_surface(bm, to_world)[1]
+        elif self.snap == 'SOURCES':
+            proj = edit_space(context, target)[2]
+            surface = proj.surface if proj is not None else None
+        for hs, sp in zip(sets, splines):
+            for k, (c, bp) in enumerate(zip(hs.ctrl, sp.bezier_points)):
+                c.pos = Mc @ bp.co
+                c.kind = 'CORNER' if bp.handle_left_type in {'FREE', 'VECTOR'} else 'VECTOR'
+                c.h_in, c.h_out = (Mc @ bp.handle_left) - c.pos, (Mc @ bp.handle_right) - c.pos
+            start = {v: to_world(v.co) for v, _, _ in hs.path.followers}
+            offsets = {}
+            if surface is not None:
+                for v, p in start.items():
+                    r = surface(p)
+                    if r is not None: offsets[v] = (p - r[0]).dot(r[1].normalized())
+            for v, p in curve_handles.apply(hs, start, surface=surface, offsets=offsets).items():
+                v.co = Mi @ p
         bm.to_mesh(target.data)
         bm.free()
         target.data.update()

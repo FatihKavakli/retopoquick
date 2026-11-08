@@ -117,6 +117,10 @@ default_rf_keymaps = {
 
     'increase count': ['EQUAL','SHIFT+EQUAL','SHIFT+UP_ARROW', 'SHIFT+WHEELUPMOUSE', 'PLUS'],
     'decrease count': ['MINUS','SHIFT+DOWN_ARROW','SHIFT+WHEELDOWNMOUSE'],
+    'curve handles toggle': ['ALT+C'],             # M19: show / hide the curve handles of the current tool
+    'curve handle type':    ['V'],                 # (hovering a control point; otherwise V is rip)
+    'curve handle insert':  ['I'],                 # (hovering the curve)
+    'curve handle remove':  ['X', 'DEL'],          # (hovering a control point; otherwise delete)
     'strategy next':  ['SHIFT+WHEELUPMOUSE'],      # Patches: next topology strategy (else increase count)
     'strategy prev':  ['SHIFT+WHEELDOWNMOUSE'],
     'increase width': ['ALT+WHEELUPMOUSE', 'ALT+EQUAL'],

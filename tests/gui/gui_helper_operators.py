@@ -324,14 +324,20 @@ def test_edit_as_curve():
     r = run('retopoflow_helper_edit_as_curve')
     cobj = bpy.context.active_object
     made = r == {'FINISHED'} and cobj.type == 'CURVE' and cobj.mode == 'EDIT' and len(cobj.data.splines) == 1
-    for bp in cobj.data.splines[0].bezier_points:
-        bp.co.y += 1.0; bp.handle_left.y += 1.0; bp.handle_right.y += 1.0
-    r2 = run('retopoflow_helper_apply_curve')
+    # an unedited round trip moves nothing (the curve is exactly the shared handle set)
+    run('retopoflow_helper_apply_curve', snap='NONE')
+    bm0 = bmesh.from_edit_mesh(obj.data)
+    untouched = [round(v.co.x, 5) for v in bm0.verts] == [0, 0.5, 2.0, 3.0, 4.0] and all(abs(v.co.y) < 1e-6 for v in bm0.verts)
+    select(obj, pred_e=lambda e: True)
+    run('retopoflow_helper_edit_as_curve')
+    cobj = bpy.context.active_object
+    cobj.location.y += 1.0                                  # the edit: the whole curve moved by 1
+    r2 = run('retopoflow_helper_apply_curve', snap='NONE')
     bm = bmesh.from_edit_mesh(obj.data)
     ys = [round(v.co.y, 4) for v in bm.verts]
     xs = [round(v.co.x, 4) for v in bm.verts]
     record('Edit as Curve -> edit -> Apply Curve: the path follows the curve, spacing kept, curve removed',
-           made and r2 == {'FINISHED'} and all(y == 1.0 for y in ys) and xs == [0, 0.5, 2.0, 3.0, 4.0]
+           made and untouched and r2 == {'FINISHED'} and all(y == 1.0 for y in ys) and xs == [0, 0.5, 2.0, 3.0, 4.0]
            and bpy.context.active_object is obj and obj.mode == 'EDIT' and not [o for o in bpy.data.objects if o.type == 'CURVE'],
            {'y': ys, 'x': xs})
 
