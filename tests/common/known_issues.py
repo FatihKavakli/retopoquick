@@ -26,7 +26,6 @@ KNOWN_ISSUES = {
     'RF3-012': 'RetopoFlow_Sources.get/set_source_snap reference undefined RFContext_Sources',
     'RF3-013': 'UndoStack.break_repeatable mutates an immutable namedtuple',
     'RF3-015': 'Strokes.extrude_t is a stub (only alerts "not handled, yet")',
-    'RF3-016': 'Relax relax_2d() is an empty stub',
     'RF3-017': 'Add-on register() is a no-op in background mode (add-on cannot be registered headless)',
     'RF3-018': 'Importing config.options requires an initialized GPU module and a Drawing instance',
     'RF3-019': 'Relative imports that point at missing modules (e.g. updater_ops -> .addon_updater; updater fails to initialize)',
@@ -36,6 +35,7 @@ KNOWN_ISSUES = {
 # Defects fixed so far: id -> milestone. Their tests no longer carry @known_issue and now
 # guard against regression as ordinary tests.
 FIXED = {
+    'RF3-016': 'M17 (empty 2D path removed; methods STEPS / RK4 implemented in rfmesh/relax_solver.py)',
     'RF3-014': 'M16 (Tweak rewritten on rfmesh/tweak_brush.py; the symmetry mask is applied through to_local / exclude)',
     'RF3-001': 'M03 (target written in place via rfmesh/mesh_io.py)',
     'RF3-003': 'M03 (classproperty descriptor)',

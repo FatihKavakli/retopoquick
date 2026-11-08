@@ -89,6 +89,11 @@ class TestArchitecture(unittest.TestCase):
         deps = sorted(self.g['retopoflow.rfmesh.tweak_brush'])
         self.assertTrue(set(deps) <= {'retopoflow.rfmesh.mesh_ops', 'retopoflow.rfmesh.selection'}, deps)
 
+    def test_relax_solver_dependencies(self):
+        """rfmesh/relax_solver.py (M17 Relax engine) builds on the shared brush core (tweak_brush) only."""
+        deps = sorted(self.g['retopoflow.rfmesh.relax_solver'])
+        self.assertTrue(set(deps) <= {'retopoflow.rfmesh.tweak_brush'}, deps)
+
     def test_patch_solver_dependencies(self):
         """rfmesh/patch_solver.py (M15 Patch Solver) builds on mesh_ops and topology_check only."""
         self.assertEqual(sorted(self.g['retopoflow.rfmesh.patch_solver']),

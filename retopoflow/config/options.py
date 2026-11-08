@@ -451,18 +451,26 @@ class Options:
         'relax falloff':                1.5,
         'relax strength':               0.5,
         'relax below alpha':            0.6,
-        'relax algorithm':              '3D',
+        'relax algorithm':              '3D',       # unused since M17 (the empty 2D path was removed; see 'relax method')
         'relax mask boundary':          'include',
         'relax mask symmetry':          'maintain',
         'relax mask occluded':          'exclude',
         'relax mask selected':          'all',
+        'relax mask corners':           True,       # Transform toggles (RF4), as Tweak
+        'relax mask seams':             True,
+        'relax mask sharps':            True,
+        'relax mask creases':           True,
+        'relax mask pinned':            False,
+        'relax mask island':            True,
+        'relax pressure':               True,
+        'relax method':                 'STEPS',    # STEPS (explicit Euler) | RK4 (M17 relax_solver)
         'relax steps':                  2,
         'relax force multiplier':       1.5,
         'relax edge length':            True,
         'relax face radius':            True,
         'relax face sides':             False,
         'relax face angles':            True,
-        'relax correct flipped faces':  False,
+        'relax correct flipped faces':  True,       # verified stable in M17 (untangles folds)
         'relax straight edges':         True,
         'relax preset 1 name':         'Preset 1',
         'relax preset 1 radius':        50,

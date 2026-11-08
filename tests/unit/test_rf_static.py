@@ -125,12 +125,17 @@ class TestKnownIssuesStatic(unittest.TestCase):
         self.assertIn('stroke_ops.extrude_t', calls)
         self.assertIn(f'self.{t_fn.name}', ast.unparse(fns['stroke']))
 
-    @known_issue('RF3-016')
     def test_relax_2d_implemented(self):
-        """Relax.relax_2d has a body (is not `pass`)."""
+        """RF3-016: Relax has no empty algorithm path. The stub relax_2d is gone; the methods the
+        option offers (STEPS / RK4) are implemented by rfmesh/relax_solver.py and used by the tool."""
         tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_relax' / 'relax.py')
-        fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'relax_2d')
-        self.assertFalse(len(fn.body) == 1 and isinstance(fn.body[0], ast.Pass))
+        for n in ast.walk(tree):
+            if isinstance(n, ast.FunctionDef):
+                self.assertFalse(len(n.body) == 1 and isinstance(n.body[0], ast.Pass), n.name)
+        self.assertIn('relax_solver.RelaxStroke', ast.unparse(tree))
+        solver = (ADDON_DIR / 'retopoflow' / 'rfmesh' / 'relax_solver.py').read_text(encoding='utf-8')
+        self.assertIn("METHODS = ('STEPS', 'RK4')", solver)
+        self.assertIn("if st.method == 'RK4':", solver)
 
 
 class TestUndoStackPure(unittest.TestCase):

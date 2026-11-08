@@ -67,10 +67,39 @@
                     </label>
                 </div>
             </div>
+            <div class="collection" id="relax-transform-mask">
+                <h1>Transform</h1>
+                <div class="contents">
+                    <label class="third-size"><input type="checkbox" title="Allow moving boundary vertices at inner / outer corners" checked="BoundBool('''options['relax mask corners']''')">Corners</label>
+                    <label class="third-size"><input type="checkbox" title="Allow moving vertices on seams" checked="BoundBool('''options['relax mask seams']''')">Seams</label>
+                    <label class="third-size"><input type="checkbox" title="Allow moving vertices on sharp edges" checked="BoundBool('''options['relax mask sharps']''')">Sharps</label>
+                    <label class="third-size"><input type="checkbox" title="Allow moving creased vertices / vertices on creased edges" checked="BoundBool('''options['relax mask creases']''')">Creases</label>
+                    <label class="third-size"><input type="checkbox" title="Allow moving pinned vertices" checked="BoundBool('''options['relax mask pinned']''')">Pinned</label>
+                    <label class="third-size"><input type="checkbox" title="Only the mesh island under the brush" checked="BoundBool('''options['relax mask island']''')">One Island</label>
+                    <label class="half-size"><input type="checkbox" title="Pen pressure scales the strength" checked="BoundBool('''options['relax pressure']''')">Pressure</label>
+                </div>
+                <div class="contents">
+                    <button title="Pin the selected vertices (brushes do not move them)" on_mouseclick="self.rfcontext.pin_selected()">Pin Selected</button>
+                    <button title="Unpin the selected vertices" on_mouseclick="self.rfcontext.unpin_selected()">Unpin Selected</button>
+                </div>
+            </div>
         </div>
         <details>
             <summary>Algorithm Options</summary>
             <div class="contents">
+                <div class='collection' id='relax-method'>
+                    <h1>Method</h1>
+                    <div class='contents'>
+                        <label class='half-size'>
+                            <input type="radio" title="Explicit steps: each iteration moves every vertex part of the way towards its goals" value='STEPS' checked="BoundString('''options['relax method']''')" name='relax-method'>
+                            Steps
+                        </label>
+                        <label class='half-size'>
+                            <input type="radio" title="Runge-Kutta (RK4): four force evaluations per iteration; more accurate, about 3x slower" value='RK4' checked="BoundString('''options['relax method']''')" name='relax-method'>
+                            RK4
+                        </label>
+                    </div>
+                </div>
                 <div class='collection'>
                     <h1>Iterations</h1>
                     <div class='contents'>
@@ -105,12 +134,12 @@
                             Face radius
                         </label>
                         <label>
-                            <input type="checkbox" title="Squash / stretch face edges so lengths are equal in length (WARNING: can cause faces to flip)" checked="BoundBool('''options['relax face sides']''')">
-                            Average face edge length
-                        </label>
-                        <label>
                             <input type="checkbox" title="Move face vertices so they are equally spread around face center" checked="BoundBool('''options['relax face angles']''')">
                             Face angles
+                        </label>
+                        <label>
+                            <input type="checkbox" title="Untangle faces that are folded or flipped against the source surface" checked="BoundBool('''options['relax correct flipped faces']''')">
+                            Correct flipped faces
                         </label>
                     </div>
                 </div>
@@ -118,8 +147,8 @@
                     <h1>Experimental</h1>
                     <div class='contents'>
                         <label>
-                            <input type="checkbox" title="Try to move vertices so faces are not flipped" checked="BoundBool('''options['relax correct flipped faces']''')">
-                            Correct flipped faces
+                            <input type="checkbox" title="Squash / stretch the edges of each face towards that face's average edge length (EXPERIMENTAL: can cause faces to flip)" checked="BoundBool('''options['relax face sides']''')">
+                            Average face edge length
                         </label>
                     </div>
                 </div>
