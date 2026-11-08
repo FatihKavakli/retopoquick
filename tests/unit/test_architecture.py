@@ -99,6 +99,11 @@ class TestArchitecture(unittest.TestCase):
         deps = set(self.g['retopoflow.rfmesh.curve_handles'])
         self.assertTrue(deps <= {'retopoflow.rfmesh.helper_ops'}, sorted(deps))
 
+    def test_cleanup_dependencies(self):
+        """rfmesh/cleanup.py (M20 cleanup / repair core) builds on the shared mesh, relax and patch cores only."""
+        deps = set(self.g['retopoflow.rfmesh.cleanup'])
+        self.assertTrue(deps <= {'retopoflow.rfmesh.mesh_ops', 'retopoflow.rfmesh.relax_solver', 'retopoflow.rfmesh.patch_solver'}, sorted(deps))
+
     def test_helper_ops_dependencies(self):
         """rfmesh/helper_ops.py (M18 standalone operators) builds on the shared cores only."""
         deps = set(self.g['retopoflow.rfmesh.helper_ops'])

@@ -435,6 +435,286 @@ class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
         return {'FINISHED'}
 
 
+# ----------------------------------------------------------------------------- M20 cleanup / Topology Health
+
+CATEGORY_LABELS = {
+    'DUPLICATE_VERTS': 'Duplicate vertices', 'DEGENERATE_EDGES': 'Degenerate edges', 'DEGENERATE_FACES': 'Degenerate faces',
+    'LOOSE_VERTS': 'Loose vertices', 'LOOSE_EDGES': 'Loose edges', 'SMALL_ISLANDS': 'Small islands',
+    'NON_MANIFOLD_EDGES': 'Non-manifold edges', 'NON_MANIFOLD_VERTS': 'Non-manifold vertices', 'FLIPPED_FACES': 'Flipped faces',
+    'INTERIOR_FACES': 'Interior faces', 'HOLES': 'Holes', 'OPEN_BOUNDARIES': 'Open boundaries', 'NGONS': 'N-gons',
+    'CONCAVE_FACES': 'Concave faces', 'NON_PLANAR_FACES': 'Non-planar faces', 'TRIANGLES': 'Triangles',
+    'SURFACE_DEVIATION': 'Off the source surface',
+}
+SEVERITY_ICONS = {'INFO': 'INFO', 'WARNING': 'ERROR', 'ERROR': 'CANCEL', 'CRITICAL': 'CANCEL'}
+REPAIR_OF = {c: op for op, cats in {
+    'MERGE': ('DUPLICATE_VERTS',), 'DEGENERATE': ('DEGENERATE_EDGES', 'DEGENERATE_FACES'),
+    'LOOSE': ('LOOSE_VERTS', 'LOOSE_EDGES', 'SMALL_ISLANDS'), 'NORMALS': ('FLIPPED_FACES',), 'INTERIOR': ('INTERIOR_FACES',),
+    'HOLES': ('HOLES',), 'TRIANGULATE': ('NGONS', 'NON_PLANAR_FACES', 'CONCAVE_FACES'), 'SNAP': ('SURFACE_DEVIATION',),
+}.items() for c in cats}
+SETTING_KEYS = ('merge_distance', 'planar_tolerance', 'small_island_faces', 'max_deviation')
+HEALTH = {}
+PANEL_TRIANGULATE = {'CONCAVE_FACES': 'INVALID_CONCAVE', 'NON_PLANAR_FACES': 'NON_PLANAR', 'NGONS': 'NGONS'}                 # object name -> {'key', 'scope', 'rows': {category: (count, worst severity)}, 'deviation'}
+
+
+def health_key(bm):
+    '''Changes when the topology changes (the panel then says the analysis is out of date).'''
+    return (len(bm.verts), len(bm.edges), len(bm.faces))
+
+
+def cleanup_settings(op, context, obj):
+    from .rfmesh import cleanup
+    to_world, to_local, project, axes, th = edit_space(context, obj)
+    st = cleanup.Settings(merge_distance=op.merge_distance, planar_tolerance=op.planar_tolerance,
+                          small_island_faces=op.small_island_faces,
+                          max_deviation=(op.max_deviation if op.max_deviation > 0 else None),
+                          mirror_axes=axes, to_local=to_local,
+                          mirror_threshold=th)
+    surface = project.surface if project is not None else None
+    return st, surface, (to_world, to_local, project, axes, th)
+
+
+def cleanup_analyze(op, context, bm, categories=None):
+    from .rfmesh import cleanup
+    obj = context.edit_object
+    st, surface, space = cleanup_settings(op, context, obj)
+    R = cleanup.analyze(bm, to_world=space[0], scope=op.scope, settings=st, surface=surface, categories=categories)
+    return R, st, surface, space
+
+
+def store_health(obj, bm, R, scope, op=None):
+    order = ('CRITICAL', 'ERROR', 'WARNING', 'INFO')
+    rows = {}
+    for cat, issues in R.items():
+        if issues: rows[cat] = (len(issues), min((i.severity for i in issues), key=order.index))
+    settings = {k: getattr(op, k) for k in SETTING_KEYS} if op is not None else {}
+    HEALTH[obj.name] = {'key': health_key(bm), 'scope': scope, 'rows': rows, 'deviation': getattr(R, 'deviation', None),
+                        'settings': settings}
+
+
+class CleanupProps:
+    scope: EnumProperty(name='Scope', items=[('ALL', 'Entire Mesh', 'Analyze / repair all geometry'),
+                                             ('SELECTED', 'Selected', 'Only the selected geometry')], default='ALL')
+    merge_distance: FloatProperty(name='Merge Distance', description='World distance under which vertices are duplicates',
+                                  min=0.0, default=0.0001, precision=6, step=0.001)
+    planar_tolerance: FloatProperty(name='Planar Tolerance', description='Degrees between a face\'s triangles before it counts as non-planar',
+                                    min=0.0, max=90.0, default=5.0)
+    small_island_faces: IntProperty(name='Small Island Faces', description='Islands with at most this many faces are reported', min=0, default=4)
+    max_deviation: FloatProperty(name='Max Surface Deviation', description='World distance from the source surface (0: not checked)',
+                                 min=0.0, default=0.0, precision=5)
+
+
+class MESH_OT_RetopoFlow_CleanupAnalyze(CleanupProps, Operator):
+    """Analyze the mesh for cleanup issues (does not change anything); results in the Topology Health panel"""
+    bl_idname = 'cgcookie.retopoflow_helper_cleanup_analyze'
+    bl_label = 'Analyze Topology (RetopoFlow)'
+    bl_options = {'REGISTER'}                    # read only: no undo step
+
+    @classmethod
+    def poll(cls, context):
+        return HelperOperator.poll.__func__(cls, context)
+
+    def execute(self, context):
+        obj = context.edit_object
+        bm = bmesh.from_edit_mesh(obj.data)
+        R, *_ = cleanup_analyze(self, context, bm)
+        store_health(obj, bm, R, self.scope, self)
+        rows = HEALTH[obj.name]['rows']
+        bad = sum(n for c, (n, s) in rows.items() if s in ('ERROR', 'CRITICAL'))
+        listed = ', '.join(f'{CATEGORY_LABELS[c]} {n}' for c, (n, s) in rows.items() if s != 'INFO')
+        self.report({'INFO'}, f'Topology ({self.scope.lower()}): {bad} error(s); {listed or "no problems"}')
+        for area in context.screen.areas:
+            if area.type == 'VIEW_3D': area.tag_redraw()
+        return {'FINISHED'}
+
+
+class MESH_OT_RetopoFlow_CleanupSelect(CleanupProps, Operator):
+    """Select (and frame) the elements of one cleanup category"""
+    bl_idname = 'cgcookie.retopoflow_helper_cleanup_select'
+    bl_label = 'Select Topology Issue (RetopoFlow)'
+    bl_options = {'REGISTER', 'UNDO'}
+
+    category: EnumProperty(name='Category', items=[(c, CATEGORY_LABELS[c], '') for c in CATEGORY_LABELS])
+    frame: BoolProperty(name='Frame', description='Frame the selection in the view', default=True)
+
+    @classmethod
+    def poll(cls, context):
+        return HelperOperator.poll.__func__(cls, context)
+
+    def execute(self, context):
+        obj = context.edit_object
+        bm = bmesh.from_edit_mesh(obj.data)
+        R, *_ = cleanup_analyze(self, context, bm, categories=[self.category])
+        vs, es, fs = R.elements(self.category)
+        for x in list(bm.verts) + list(bm.edges) + list(bm.faces): x.select = False
+        for f in fs: f.select = True
+        for e in es: e.select = True
+        for v in vs: v.select = True
+        for f in fs:
+            for e in f.edges: e.select = True
+            for v in f.verts: v.select = True
+        for e in es:
+            for v in e.verts: v.select = True
+        bmesh.update_edit_mesh(obj.data)
+        n = R.count(self.category)
+        if n and self.frame and context.area and context.area.type == 'VIEW_3D':
+            try: bpy.ops.view3d.view_selected()
+            except RuntimeError: pass
+        self.report({'INFO'}, f'{CATEGORY_LABELS[self.category]}: {n} selected')
+        return {'FINISHED'}
+
+
+class MESH_OT_RetopoFlow_CleanupRepair(CleanupProps, HelperOperator, Operator):
+    """Repair one kind of cleanup issue (preview and confirm; one undo step; validated afterwards)"""
+    bl_idname = 'cgcookie.retopoflow_helper_cleanup_repair'
+    bl_label = 'Repair Topology (RetopoFlow)'
+
+    operation: EnumProperty(name='Operation', items=[
+        ('MERGE', 'Merge by Distance', 'Merge duplicate vertices'),
+        ('DEGENERATE', 'Remove Degenerate', 'Collapse zero-length edges, remove faces without area'),
+        ('LOOSE', 'Delete Loose', 'Delete loose vertices (and optionally loose edges / small islands)'),
+        ('NORMALS', 'Recalculate Normals', 'Consistent winding on the components with flipped faces'),
+        ('INTERIOR', 'Delete Interior Faces', 'Delete faces whose every edge has more than two faces'),
+        ('HOLES', 'Fill Holes', 'Fill holes with the Patch Solver (AutoFill); ambiguous holes stay open'),
+        ('TRIANGULATE', 'Triangulate', 'Triangulate the chosen kind of faces'),
+        ('SNAP', 'Snap to Source', 'Move vertices off the source surface back onto it')], default='MERGE')
+    preserve_boundaries: BoolProperty(name='Preserve Boundaries', description='Merging onto a boundary vertex keeps the boundary in place', default=True)
+    preserve_seams: BoolProperty(name='Preserve Seams', default=False)
+    preserve_sharp: BoolProperty(name='Preserve Sharp', default=False)
+    loose_edges: BoolProperty(name='Loose Edges', description='Also delete edges without faces (edge-only topology may be intentional)', default=False)
+    loose_islands: BoolProperty(name='Small Islands', description='Also delete small disconnected islands', default=False)
+    inside: BoolProperty(name='Inside', description='Normals point inside', default=False)
+    triangulate: EnumProperty(name='Faces', items=[
+        ('INVALID_CONCAVE', 'Self-intersecting', 'Only faces whose edges cross'),
+        ('NON_PLANAR', 'Non-planar', 'Strongly non-planar faces'),
+        ('NGONS', 'N-gons', 'All n-gons')], default='INVALID_CONCAVE')
+    max_move: FloatProperty(name='Max Move', description='Snap: vertices further than this from the surface are left (0: no limit)', min=0.0, default=0.0)
+
+    def invoke(self, context, event):
+        obj = context.edit_object
+        bm = bmesh.from_edit_mesh(obj.data)
+        from .rfmesh import cleanup
+        if self.operation == 'SNAP' and self.max_deviation <= 0: self.max_deviation = 1e-6
+        R, *_ = cleanup_analyze(self, context, bm, categories=cleanup.OPERATIONS[self.operation])
+        self._preview = [f'{self.operation.title()} ({self.scope.lower()})'] + \
+                        [f'{CATEGORY_LABELS[c]}: {R.count(c)} ({sum(len(i.verts) for i in R.get(c, ()))} verts, '
+                         f'{sum(len(i.faces) for i in R.get(c, ()))} faces)' for c in cleanup.OPERATIONS[self.operation]]
+        if self.operation == 'MERGE':
+            vs = sum(len(i.verts) for i in R.get('DUPLICATE_VERTS', ()))
+            self._preview.append(f'Result: {vs} vertices -> {R.count("DUPLICATE_VERTS")}')
+        return context.window_manager.invoke_props_dialog(self, width=360)
+
+    def draw(self, context):
+        col = self.layout.column()
+        for line in getattr(self, '_preview', []): col.label(text=line)
+        col.separator()
+        col.prop(self, 'scope')
+        if self.operation == 'MERGE':
+            col.prop(self, 'merge_distance'); col.prop(self, 'preserve_boundaries'); col.prop(self, 'preserve_seams'); col.prop(self, 'preserve_sharp')
+        elif self.operation == 'LOOSE':
+            col.prop(self, 'loose_edges'); col.prop(self, 'loose_islands'); col.prop(self, 'small_island_faces')
+        elif self.operation == 'NORMALS':
+            col.prop(self, 'inside')
+        elif self.operation == 'TRIANGULATE':
+            col.prop(self, 'triangulate'); col.prop(self, 'planar_tolerance')
+        elif self.operation == 'SNAP':
+            col.prop(self, 'max_deviation'); col.prop(self, 'max_move')
+
+    def operate(self, context, bm, space):
+        from .rfmesh import cleanup
+        obj = context.edit_object
+        cats = cleanup.OPERATIONS[self.operation]
+        if self.operation == 'SNAP' and self.max_deviation <= 0: self.max_deviation = 1e-6
+        R, st, surface, (to_world, to_local, project, axes, th) = cleanup_analyze(self, context, bm, categories=cats)
+        before = {c: R.count(c) for c in cats}
+        sel = None
+        op = self.operation
+        if op == 'MERGE':
+            merged, skipped, surv = cleanup.merge_duplicates(bm, R, to_world=to_world, preserve_boundaries=self.preserve_boundaries,
+                                                             preserve_seams=self.preserve_seams, preserve_sharp=self.preserve_sharp)
+            self._touched_faces = {f for v in surv for f in v.link_faces}
+            sel = (surv, (), ())
+        elif op == 'DEGENERATE':
+            scale = max(obj.matrix_world.to_scale()) or 1.0
+            cleanup.remove_degenerate(bm, R, to_world=to_world, dist=1e-6 / scale)
+        elif op == 'LOOSE':
+            cleanup.delete_loose(bm, R, verts=True, edges=self.loose_edges, islands=self.loose_islands)
+        elif op == 'NORMALS':
+            cleanup.recalc_normals(bm, R, inside=self.inside)
+        elif op == 'INTERIOR':
+            cleanup.delete_interior(bm, R)
+        elif op == 'HOLES':
+            filled, skipped, new = cleanup.fill_holes(bm, R, to_world=to_world, to_local=to_local, project=project,
+                                                      mirror_axes=axes, mirror_threshold=th)
+            self._touched_faces = set(new)
+            sel = ((), (), new)
+            if skipped: self.report({'WARNING'}, f'{len(skipped)} hole(s) left open: ' + '; '.join(w for _, w in skipped[:3]))
+        elif op == 'TRIANGULATE':
+            if self.triangulate == 'INVALID_CONCAVE':
+                faces = [f for i in R.get('CONCAVE_FACES', ()) if i.info.get('self intersecting') for f in i.faces]
+            elif self.triangulate == 'NON_PLANAR':
+                faces = [f for i in R.get('NON_PLANAR_FACES', ()) if i.info.get('class') == 'strong' for f in i.faces]
+            else:
+                faces = [f for i in R.get('NGONS', ()) for f in i.faces]
+            tris = cleanup.triangulate(bm, faces)
+            sel = ((), (), tris)
+        elif op == 'SNAP':
+            if surface is None: raise cleanup.RepairError('Snap to Source: no source objects (other visible meshes) to snap to')
+            vs = [v for i in R.get('SURFACE_DEVIATION', ()) for v in i.verts]
+            snapped, skipped = cleanup.snap_to_surface(bm, vs, to_world=to_world, to_local=to_local, surface=surface,
+                                                       max_move=self.max_move or None)
+            self._touched_faces = {f for v in snapped for f in v.link_faces}
+            sel = (snapped, (), ())
+            if skipped: self.report({'WARNING'}, f'{len(skipped)} vertex(es) left (too far, or the move would fold a face)')
+        # post validation: the issues this operation repairs are counted again
+        R2, *_ = cleanup_analyze(self, context, bm, categories=cats)
+        after = {c: R2.count(c) for c in cats}
+        full, *_ = cleanup_analyze(self, context, bm)
+        store_health(obj, bm, full, self.scope, self)
+        return 'before ' + ', '.join(f'{CATEGORY_LABELS[c]} {before[c]}' for c in cats) + ' | after ' + \
+               ', '.join(f'{CATEGORY_LABELS[c]} {after[c]}' for c in cats), sel
+
+
+class VIEW3D_PT_retopoflow_health(bpy.types.Panel):
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = 'RetopoFlow'
+    bl_label = 'Topology Health'
+    bl_context = 'mesh_edit'
+
+    def draw(self, context):
+        layout = self.layout
+        obj = context.edit_object
+        row = layout.row(align=True)
+        op = row.operator(MESH_OT_RetopoFlow_CleanupAnalyze.bl_idname, text='Analyze', icon='VIEWZOOM'); op.scope = 'ALL'
+        op = row.operator(MESH_OT_RetopoFlow_CleanupAnalyze.bl_idname, text='Selected'); op.scope = 'SELECTED'
+        data = HEALTH.get(obj.name) if obj else None
+        if not data:
+            layout.label(text='Not analyzed yet')
+            return
+        bm = bmesh.from_edit_mesh(obj.data)
+        if data['key'] != health_key(bm):
+            layout.label(text='Out of date: the mesh changed', icon='ERROR')
+        layout.label(text=f'Scope: {data["scope"].lower()}')
+        if not data['rows']: layout.label(text='No issues', icon='CHECKMARK')
+        for cat in CATEGORY_LABELS:
+            if cat not in data['rows']: continue
+            n, sev = data['rows'][cat]
+            r = layout.row(align=True)
+            s = r.operator(MESH_OT_RetopoFlow_CleanupSelect.bl_idname, text=f'{CATEGORY_LABELS[cat]}  {n}', icon=SEVERITY_ICONS[sev])
+            s.category = cat; s.scope = data['scope']
+            for k, v in data.get('settings', {}).items(): setattr(s, k, v)
+            if cat in REPAIR_OF:
+                f = r.operator(MESH_OT_RetopoFlow_CleanupRepair.bl_idname, text='', icon='TOOL_SETTINGS')
+                f.operation = REPAIR_OF[cat]; f.scope = data['scope']
+                for k, v in data.get('settings', {}).items(): setattr(f, k, v)
+                if cat == 'LOOSE_EDGES': f.loose_edges = True
+                if cat == 'SMALL_ISLANDS': f.loose_islands = True
+                if cat in PANEL_TRIANGULATE: f.triangulate = PANEL_TRIANGULATE[cat]
+        if data.get('deviation'):
+            d = data['deviation']
+            layout.label(text=f'Source deviation: max {d["max"]:.4f}, mean {d["mean"]:.4f}')
+
+
 class VIEW3D_MT_retopoflow_helpers(Menu):
     bl_idname = 'VIEW3D_MT_retopoflow_helpers'
     bl_label = 'RetopoFlow'
@@ -457,7 +737,9 @@ def curve_menu_func(self, context):
 
 CLASSES = [MESH_OT_RetopoFlow_Relax, MESH_OT_RetopoFlow_Even, MESH_OT_RetopoFlow_TwistLoops,
            MESH_OT_RetopoFlow_DiamondBevel, MESH_OT_RetopoFlow_RotateTopology, MESH_OT_RetopoFlow_EditAsCurve,
-           CURVE_OT_RetopoFlow_ApplyCurve, VIEW3D_MT_retopoflow_helpers]
+           CURVE_OT_RetopoFlow_ApplyCurve, VIEW3D_MT_retopoflow_helpers,
+           MESH_OT_RetopoFlow_CleanupAnalyze, MESH_OT_RetopoFlow_CleanupSelect, MESH_OT_RetopoFlow_CleanupRepair,
+           VIEW3D_PT_retopoflow_health]
 MESH_MENUS = ('VIEW3D_MT_edit_mesh_context_menu', 'VIEW3D_MT_edit_mesh_vertices', 'VIEW3D_MT_edit_mesh_edges',
               'VIEW3D_MT_edit_mesh_faces')
 CURVE_MENUS = ('VIEW3D_MT_edit_curve_context_menu', 'VIEW3D_MT_object_context_menu')
