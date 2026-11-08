@@ -162,6 +162,18 @@ class TestM16AStatic(unittest.TestCase):
         self.assertIn("('flush target',     self._flush_target)", end)
 
 
+class TestM18Static(unittest.TestCase):
+    def test_helper_operator_ids_do_not_collide_with_tool_start_operators(self):
+        """RetopoFlow registers cgcookie.retopoflow_<tool> per tool (start with that tool); a helper
+        operator with such an id silently replaced it (found with Relax)."""
+        import re
+        src = (ADDON_DIR / 'retopoflow' / 'helper_operators.py').read_text(encoding='utf-8')
+        ids = set(re.findall(r"bl_idname = 'cgcookie\.([a-z_]+)'", src))
+        tools = {p.name[len('rftool_'):] for p in (ADDON_DIR / 'retopoflow').glob('rftool_*') if p.is_dir()}
+        self.assertTrue(ids)
+        self.assertFalse(ids & {f'retopoflow_{t}' for t in tools}, ids)
+
+
 class TestUndoStackPure(unittest.TestCase):
     """addon_common/common/undostack.py has no bpy dependency; exercise it directly."""
 

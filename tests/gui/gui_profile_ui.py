@@ -96,8 +96,14 @@ def measure(name, fn, prof=False):
     return r
 
 
+SAVED = {}
+
+
 def body(rf):
     opts = sys.modules['retopoflow.config.options'].options
+    for k in ('symmetry view', 'tweak radius', 'relax radius', 'tweak brush mode', 'relax method', 'polystrips max strips',
+              'select geometry', 'target alpha', 'symmetry effect', 'starting tool'):
+        if k in opts.default_options: SAVED[k] = opts[k]
     prof = bool(os.environ.get('RF_UI_PROF'))
     only = os.environ.get('RF_UI_ONLY')
     for _ in range(4): redraw()
@@ -130,7 +136,7 @@ def body(rf):
         if t: actions.append((f'tool {name}', lambda t=t: rf.select_rftool(t)))
     for key, a, b in (('tweak radius', 50, 70), ('relax radius', 50, 70), ('tweak brush mode', 'GRAB', 'NUDGE'),
                       ('relax method', 'RK4', 'STEPS'), ('polystrips max strips', 10, 10),
-                      ('select geometry', 'Edge', 'Vert'), ('target alpha', 0.5, 1.0), ('symmetry effect', 0.3, 0.5)):
+                      ('select geometry', 'Edges', 'Verts'), ('target alpha', 0.5, 1.0), ('symmetry effect', 0.3, 0.5)):
         if key not in opts.default_options: continue
         actions.append((f'option {key} = {a}', lambda key=key, a=a: opts.__setitem__(key, a)))
         actions.append((f'option {key} = {b}', lambda key=key, b=b: opts.__setitem__(key, b)))
@@ -188,8 +194,7 @@ def tick():
         results['errors'].append(traceback.format_exc())
     try:
         o = sys.modules['retopoflow.config.options'].options
-        o['symmetry view'] = 'Edge'; o['tweak radius'] = 50; o['relax radius'] = 50
-        o['tweak brush mode'] = 'NUDGE'; o['relax method'] = 'STEPS'
+        for k, v in SAVED.items(): o[k] = v          # options persist: put back what this script changed
         o.clean(force=True)
     except Exception:
         pass

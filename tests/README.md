@@ -162,6 +162,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/hotfix13a_baseline.json` | After HOTFIX 13A; the 19 G cycles plus the G scripts below (picking probe, PolyStrips and Strokes scenarios), one G test per setup / scenario. |
 | `baseline/m14_baseline.json` | After M14 (Contours); adds the Contours G scenarios (`gui_contours.py`) and the B method comparison (`test_contour_ops.py`, metrics in `_out/contours_methods.json`). |
 | `baseline/m15_baseline.json` | After M15 (Patch Solver); adds `test_patch_solver.py` (acceptance matrix 01-20) and the Patches G scenarios (`gui_patches.py`, also drawings in `_out/patches_visual/`). |
+| `baseline/m18_baseline.json` | After M18 (standalone operators); adds `test_helper_ops.py` and `gui_helper_operators.py` (operators through `bpy.ops`, undo / redo, poll, registration, inside RetopoFlow). |
 | `baseline/m17_baseline.json` | After M17 (Relax); adds `test_relax_solver.py` (acceptance matrix with distribution / deviation metrics) and the Relax G scenarios (`gui_relax.py`). |
 | `baseline/m16_baseline.json` | After M16 (Tweak); adds `test_tweak_brush.py` (brush core) and the Tweak G scenarios (`gui_tweak.py`, drawings in `_out/tweak_visual/`, dense-mesh timing in the `profile` section of `_out/gui_tweak.json`). |
 

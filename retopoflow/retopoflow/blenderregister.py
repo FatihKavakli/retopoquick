@@ -348,34 +348,10 @@ if import_succeeded:
     Patch Solver as the Patches tool, one Blender undo step, its settings in the redo panel.
     '''
 
-    def _autofill_space(context, obj):
-        from mathutils import Vector
-        M = obj.matrix_world.copy()
-        Mi = M.inverted_safe()
-        mirror = next((m for m in obj.modifiers if m.type == 'MIRROR' and m.show_viewport), None)
-        axes = tuple(a for a, on in zip('xyz', mirror.use_axis) if on) if mirror else ()
-        clip = bool(mirror and mirror.use_clip)
-        side = {'x': (0, -1.0), 'y': (1, 1.0), 'z': (2, -1.0)}       # RetopoFlow's mirrored sides
-        def to_world(co): return M @ Vector(co)
-        def to_local(p):
-            q = Mi @ Vector(p)
-            if clip:
-                for a in axes:
-                    i, s = side[a]
-                    if q[i] * s > 0: q[i] = 0.0
-            return q
-        project = None
-        try:
-            from .rfmesh.source_query import SourceIndex
-            index = SourceIndex.from_context(context, exclude=[obj], mesh_only=True)
-            if index.objects:
-                def project(p):
-                    h = index.nearest(p)
-                    return h.location if h is not None else None
-        except Exception as e:
-            print(f'RetopoFlow AutoFill: no source projection ({e})')
-        th = (mirror.merge_threshold if mirror else 0.0) * 1.01 + 1e-9
-        return to_world, to_local, project, (axes if clip else ()), th
+    # M18: one space / projection helper for AutoFill and the other standalone helper operators
+    from . import helper_operators
+    _autofill_space = helper_operators.edit_space
+    add_to_registry(helper_operators.CLASSES)
 
     @add_to_registry
     class MESH_OT_RetopoFlow_AutoFill(Operator):
@@ -418,8 +394,11 @@ if import_succeeded:
             except mesh_ops.MeshOpError as e:
                 self.report({'WARNING'}, f'Patch AutoFill: {e}')
                 return {'CANCELLED'}
-            for e in edges: e.select_set(False)
-            for f in new: f.select_set(True)
+            # M16A / M18: like the Patches tool, the patch's outer edges are selected (not its faces)
+            for x in list(bm.faces) + list(bm.edges) + list(bm.verts): x.select = False
+            for e in patch_solver.patch_border(new):
+                e.select = True
+                for v in e.verts: v.select = True
             bmesh.update_edit_mesh(obj.data)
             self.report({'INFO'}, f'Patch AutoFill: {sol.describe()}')
             return {'FINISHED'}
@@ -1333,9 +1312,11 @@ def register():
     if import_succeeded:
         bpy.types.VIEW3D_MT_edit_mesh_faces.append(_autofill_menu)
         bpy.types.VIEW3D_MT_edit_mesh_edges.append(_autofill_menu)
+        helper_operators.register_menus()
 
 def unregister():
     if import_succeeded:
+        helper_operators.unregister_menus()
         for menu in (bpy.types.VIEW3D_MT_edit_mesh_faces, bpy.types.VIEW3D_MT_edit_mesh_edges):
             try: menu.remove(_autofill_menu)
             except Exception: pass

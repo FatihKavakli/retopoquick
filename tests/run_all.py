@@ -61,6 +61,9 @@ def git_info():
 
 
 def main():
+    # the add-on's persisted options as they are before any test runs (restored at the end)
+    options_file = REPO / 'retopoflow' / 'RetopoFlow_options.json'
+    options_saved = options_file.read_bytes() if options_file.exists() else None
     argv = sys.argv[1:]
     opt = lambda k: argv[argv.index(k) + 1] if k in argv else None
     out = {
@@ -110,13 +113,18 @@ def main():
             print(f'\n*** Blender suite produced no results (exit {proc.returncode}); see {blog}')
 
     # ---- G: GUI acceptance (windowed Blender; opt-in because a window opens) --------------
+    # RetopoFlow persists its options in the add-on folder: every G script starts from the defaults
+    # (tests changed options and the next script inherited them), the user's file is put back after.
+    def gui_run(*args, **kwargs):
+        if options_file.exists(): options_file.unlink()
+        return subprocess.run(*args, **kwargs)
     if '--gui' in argv and blender:
         gjson = OUT_DIR / 'gui_results.json'
         if gjson.exists():
             gjson.unlink()
         glog = OUT_DIR / 'gui_run.log'
         with open(glog, 'w', encoding='utf-8', errors='replace') as log:
-            subprocess.run([blender, '--factory-startup', '--python',
+            gui_run([blender, '--factory-startup', '--python',
                             str(REPO / 'tests' / 'gui' / 'gui_session_cycles.py'), '--', '--out', str(gjson)],
                            stdout=log, stderr=subprocess.STDOUT, timeout=1500)
         if gjson.exists():
@@ -139,7 +147,7 @@ def main():
         if pjson.exists():
             pjson.unlink()
         with open(OUT_DIR / 'picking_probe.log', 'w', encoding='utf-8', errors='replace') as log:
-            subprocess.run([blender, '--factory-startup', '--python',
+            gui_run([blender, '--factory-startup', '--python',
                             str(REPO / 'tests' / 'gui' / 'gui_probe_picking.py'), '--', '--out', str(pjson)],
                            stdout=log, stderr=subprocess.STDOUT, timeout=1200)
         if pjson.exists():
@@ -168,12 +176,13 @@ def main():
                 ('gui_tweak.py', 'tweak', 'Tweak brush (M16) modes / masks / pins / occlusion / transform / mirror / dense scenario'),
                 ('gui_relax.py', 'relax', 'Relax engine (M17) distribution / masks / curved / occlusion / transform / mirror / dense scenario'),
                 ('gui_selection_move.py', 'selection_move', 'Moving selected vertices / edges / faces; concave quads (M16A)'),
+                ('gui_helper_operators.py', 'helper_ops', 'Standalone helper operators (M18): registration, poll, run, undo / redo, inside RetopoFlow'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
-                subprocess.run([blender, '--factory-startup', '--python', str(REPO / 'tests' / 'gui' / script),
+                gui_run([blender, '--factory-startup', '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)
             if not sjson.exists():
                 out['tests'].append({'id': f'tests.gui.{prefix}_script', 'category': 'G', 'status': 'error', 'duration_s': None,
@@ -190,6 +199,9 @@ def main():
                                      'known_issue': None, 'description': desc, 'message': err[:2000]})
     else:
         out['gui'] = {'status': 'not run', 'reason': 'pass --gui to run (opens a Blender window)'}
+
+    if options_saved is not None: options_file.write_bytes(options_saved)
+    elif options_file.exists(): options_file.unlink()
 
     out['summary'] = {cat: summarize([t for t in out['tests'] if t['category'] == cat]) for cat in ('U', 'B', 'G')}
     stamp = time.strftime('%Y%m%d-%H%M%S')
