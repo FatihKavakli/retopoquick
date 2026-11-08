@@ -293,7 +293,6 @@ class Relax(RFTool):
         self._rx_split()
         self._timer = self.start_timer(120)
         rf.set_accel_defer(True)
-        rf.rftarget.write_deferred = True
         rf.undo_push('relax')
 
     def _rx_split(self):
@@ -336,7 +335,6 @@ class Relax(RFTool):
     def relax_exit(self):
         self.rfcontext.clear_split_target_visualization()
         self.rfcontext.set_accel_defer(False)
-        self.rfcontext.rftarget.write_deferred = False       # the next redraw writes the stroke once
         self._timer.done()
 
     @RFTool.on_new_frame

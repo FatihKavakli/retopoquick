@@ -223,8 +223,11 @@ def run_strip_scenarios(S, label, W=0.4):
     # sideways overlap: parallel stroke 0.7 widths beside S1 (its quads would cover half of S1)
     nf = len(rf.rftarget.bme.faces)
     new, msg = S.stroke([(-2, 0.7 * w1), (0, 0.7 * w1)], 'BRUSH')
-    record(f'{label}: overlapping parallel stroke is rejected with feedback',
-           not new and len(rf.rftarget.bme.faces) == nf and msg and not S.whole_mesh_ok(), {'new': len(new), 'msg': msg})
+    # M16A: not refused: the nearest valid strip (beside S1, sharing its boundary) is built instead
+    p = S.problems(new)
+    record(f'{label}: overlapping parallel stroke builds the nearest valid strip beside it (no overlap)',
+           new and not p and not S.whole_mesh_ok() and S.shares_verts_with(new, S1()) >= 2,
+           {'new': len(new), 'problems': p, 'adjusted': getattr(S.tool, 'ps_last_adjustment', None), 'msg': msg})
     reset()
 
     # T junction: from the interior of S1, perpendicular (attaches to a side edge)
@@ -260,8 +263,9 @@ def run_strip_scenarios(S, label, W=0.4):
     # folded start: a strip leaving an end edge parallel to it would fold its first quad -> rejected
     nf = len(rf.rftarget.bme.faces)
     new, msg = S.stroke([(0.0, 0), (0.0, 0.05), (0.0, 1.6)])
-    record(f'{label}: folded start (parallel to the end edge) is rejected with feedback',
-           not new and len(rf.rftarget.bme.faces) == nf and msg and not S.whole_mesh_ok(), {'new': len(new), 'msg': msg})
+    record(f'{label}: folded start (parallel to the end edge): no folded quad (nearest valid strip, or feedback)',
+           not S.whole_mesh_ok() and ((new and not S.problems(new)) or (not new and msg)),
+           {'new': len(new), 'adjusted': getattr(S.tool, 'ps_last_adjustment', None), 'msg': msg})
     reset()
 
 
@@ -271,6 +275,55 @@ def coverage(S, pts):
     mp = S.maths
     return ''.join('#' if S.tool._ps_face_at(mp.Point2D(p)) is not None else ('.' if p is not None else ' ')
                    for p in S.stroke_world(pts, 25))
+
+
+def run_edge_only(S, W=0.4):
+    '''M16A: face-less (edge-only) topology is continued by PolyStrips.'''
+    rf = S.rf
+    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoflow.config.options'].options
+    S.set_width(W)
+    depth = len(rf._undostack._undo)
+    def wire(points):
+        rf.undo_push('wire chain')
+        bm = rf.rftarget.bme
+        vs = [O.create_vert(bm, Vector(rf.rftarget.xform.w2l_point(maths.Point((x * S.k, y * S.k, 0.0))))) for x, y in points]
+        for a, b2 in zip(vs, vs[1:]): O.create_edge(bm, a, b2)
+        rf.dirty()
+        return [tuple(round(c, 5) for c in S.to_world(v.co)) for v in vs]
+    def uses(new, keys):
+        got = {tuple(round(c, 5) for c in S.to_world(v.co)) for f in new for v in f.verts}
+        return len(got & set(keys))
+    def reset():
+        while len(rf._undostack._undo) > depth: rf.undo_pop()
+        rf.deselect_all()
+    # A: a chain of wire edges (no faces at all) continued alongside
+    opts['polystrips alongside'] = True
+    keys = wire([(-2 + 0.5 * i, 1.0) for i in range(5)])
+    new, msg = S.stroke([(-2, 1.25), (0, 1.25)], 'BRUSH')
+    record('edge-only A: a chain of face-less edges is continued (strip alongside it)',
+           len(new) == 4 and not S.problems(new) and uses(new, keys) == 5, {'faces': len(new), 'chain verts used': uses(new, keys), 'msg': msg})
+    reset()
+    # C: an edge chain next to existing faces, continued from either side
+    s1, _ = S.stroke([(-2, 0), (0, 0)], 'BRUSH')
+    keys = wire([(-2 + 0.5 * i, -1.0) for i in range(5)])
+    sides = []
+    for y in (-0.75, -1.25):
+        nf = len(rf.rftarget.bme.faces)
+        new, msg = S.stroke([(-2, y), (0, y)], 'BRUSH')
+        sides.append((len(new), uses(new, keys), not S.problems(new) and not S.whole_mesh_ok()))
+        rf.undo_pop()
+    record('edge-only C: a chain beside existing faces is continued from either side',
+           all(n == 4 and u == 5 and ok for n, u, ok in sides), {'sides (faces, chain verts, valid)': sides})
+    reset()
+    # D: a strip starting at a single face-less edge attaches to it
+    opts['polystrips alongside'] = False
+    keys = wire([(3.0, -W / 2), (3.0, W / 2)])
+    new, msg = S.stroke([(3.0, 0.0), (5.0, 0.0)], 'SNAPPED')
+    record('edge-only D: a strip started on a face-less edge attaches to it',
+           new and not S.problems(new) and uses(new, keys) == 2, {'faces': len(new), 'edge verts used': uses(new, keys), 'msg': msg})
+    reset()
 
 
 def run_uneven(S):
@@ -345,6 +398,7 @@ def driver():
             S = Session(rf)
             if name in ('plain', 'non-uniform transform'):
                 run_strip_scenarios(S, name)
+                if name == 'plain': run_edge_only(S)
             elif name == 'uneven':
                 run_uneven(S)
             else:

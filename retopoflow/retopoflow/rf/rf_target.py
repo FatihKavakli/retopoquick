@@ -186,7 +186,11 @@ class RetopoFlow_Target:
     #########################################
     # acceleration structures
 
-    def set_accel_defer(self, defer): self.accel_defer_recomputing = defer
+    def set_accel_defer(self, defer):
+        self.accel_defer_recomputing = defer
+        # every interactive drag defers: the Blender mesh is then written once when the drag ends,
+        # not on every redraw (a full mesh write per frame was a main redraw cost)
+        self.rftarget.write_deferred = defer
 
     def get_accel_visible(self, **kwargs):
         accel_data = self._generate_accel_data_struct(**kwargs)
@@ -233,12 +237,17 @@ class RetopoFlow_Target:
         if not recompute:
             # if needs_recomputed and any(delay_recompute):
             #     print(f'VIS ACCEL NEEDS RECOMPUTED, BUT DELAYED: {delay_recompute}')
-            if accel_data.verts: accel_data.verts = set(self.filter_is_valid(accel_data.verts))
-            if accel_data.edges: accel_data.edges = set(self.filter_is_valid(accel_data.edges))
-            if accel_data.faces: accel_data.faces = set(self.filter_is_valid(accel_data.faces))
+            # elements can only become invalid when the target changes: filter once per target version
+            # (was: on every call, i.e. a full pass over the mesh for every hover / tool query)
+            if getattr(accel_data, 'filtered_version', None) != target_version:
+                if accel_data.verts: accel_data.verts = set(self.filter_is_valid(accel_data.verts))
+                if accel_data.edges: accel_data.edges = set(self.filter_is_valid(accel_data.edges))
+                if accel_data.faces: accel_data.faces = set(self.filter_is_valid(accel_data.faces))
+                accel_data.filtered_version = target_version
             return accel_data
 
         accel_data.recompute = False
+        accel_data.filtered_version = target_version
 
         match selected_only:
             case None:
@@ -252,17 +261,24 @@ class RetopoFlow_Target:
                 edges = self.get_unselected_edges()
                 faces = self.get_unselected_faces()
 
-        with time_it('getting visible geometry', enabled=False):
-            accel_data.verts = self.visible_verts(verts=verts)
-            accel_data.edges = self.visible_edges(edges=edges, verts=accel_data.verts)
-            accel_data.faces = self.visible_faces(faces=faces, verts=accel_data.verts)
+        # which elements are visible does not depend on the mirror: a mirror change (axis toggle)
+        # only rebuilds the 2D structure, not the per-vertex occlusion raycasts
+        vis_key = (target_version, view_version, options['visible bbox factor'], options['visible dist offset'],
+                   options['selection occlusion test'], options['selection backface test'],
+                   self.ray_ignore_backface_sources())
+        if force or getattr(accel_data, 'vis_key', None) != vis_key or accel_data.verts is None:
+            with time_it('getting visible geometry', enabled=False):
+                accel_data.verts = self.visible_verts(verts=verts)
+                accel_data.edges = self.visible_edges(edges=edges, verts=accel_data.verts)
+                accel_data.faces = self.visible_faces(faces=faces, verts=accel_data.verts)
+            accel_data.vis_key = vis_key
         with time_it('building accel struct', enabled=False):
             accel_data.accel = Accel2D(
                 f'RFTarget visible geometry ({selected_only=})',
                 accel_data.verts,
                 accel_data.edges,
                 accel_data.faces,
-                self.iter_point2D_symmetries
+                self.point2D_symmetries_fast(),
             )
 
         # remember important things that influence accel structure
@@ -304,7 +320,7 @@ class RetopoFlow_Target:
             (verts if include_verts else []),
             (edges if include_edges else []),
             (faces if include_faces else []),
-            self.iter_point2D_symmetries if symmetry else self.iter_point2D_nosymmetry,
+            self.point2D_symmetries_fast() if symmetry else self.iter_point2D_nosymmetry,
         )
 
     def _draw_memo_key(self, name, point, max_dist, vis_accel, selected_only, extra):
@@ -465,6 +481,39 @@ class RetopoFlow_Target:
             pt2D = self.Point_to_Point2D(pt3D)
             ok = pt2D is not None and -sx <= pt2D.x <= 2 * sx and -sy <= pt2D.y <= 2 * sy and no3D.dot(fwd) <= 0
             yield pt2D if ok else None
+    def point2D_symmetries_fast(self):
+        '''
+        iter_point2D_symmetries for building an acceleration structure: same images, same order,
+        same visibility test, but the view (perspective matrix, region size, forward) and the
+        reflections are read ONCE, and each position is projected once (a vertex is shared by
+        ~4 edges and ~4 faces). Profiled: a 10k target with mirror took 20 s, mostly bpy attribute
+        lookups inside Point_to_Point2D for every image of every vertex of every element.
+        '''
+        region, r3d = self.actions.region, self.actions.r3d
+        M = r3d.perspective_matrix.copy()
+        hw, hh = region.width / 2.0, region.height / 2.0
+        sx, sy = self.actions.size.x, self.actions.size.y
+        fwd = Vector(self.Vec_forward())
+        mats = self._symmetry_world_reflections()
+        memo = {}
+        def project(p):
+            v = M @ Vector((p[0], p[1], p[2], 1.0))
+            if v.w <= 0.0: return None
+            return Point2D((hw + hw * (v.x / v.w), hh + hh * (v.y / v.w)))
+        def images(co, normal):
+            key = (co[0], co[1], co[2], normal[0], normal[1], normal[2])
+            r = memo.get(key)
+            if r is not None: return r
+            pc, nc = Vector(co), Vector(normal)
+            out = []
+            for pt3D, no3D in ((pc, nc), *((R @ pc, Rn @ nc) for R, Rn in mats)):
+                pt2D = project(pt3D)
+                ok = pt2D is not None and -sx <= pt2D.x <= 2 * sx and -sy <= pt2D.y <= 2 * sy and no3D.dot(fwd) <= 0
+                out.append(pt2D if ok else None)
+            memo[key] = out
+            return out
+        return images
+
     def iter_point2D_nosymmetry(self, co, normal, *, fwd=None):
         yield self.Point_to_Point2D(co)
 

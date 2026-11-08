@@ -58,7 +58,7 @@ class Patches(RFTool):
     icon        = 'patches-icon.png'
     help        = 'patches.md'
     shortcut    = 'patches tool'
-    statusbar   = '{{action alt1}} Toggle vertex as a corner\t{{increase count}} Increase segments\t{{decrease count}} Decrease Segments\t{{fill}} Create patch'
+    statusbar   = '{{action alt1}} Toggle vertex as a corner\t{{strategy next}} Next strategy\t{{increase width}} Move transition\t{{increase count}} Increase segments\t{{decrease count}} Decrease Segments\t{{fill}} Create patch'
     ui_config   = 'patches_options.html'
 
     RFWidget_Default = RFWidget_Default_Factory.create()
@@ -198,6 +198,23 @@ class Patches(RFTool):
             self.move_done_released = None
             self.move_cancelled = 'cancel'
             return 'move'
+
+        # Shift + Wheel: cycle the topology strategies (the preview updates at once); the same
+        # wheel event also matches 'increase / decrease count', so it is handled first
+        if self.rfcontext.actions.pressed('strategy next'):
+            self.next_solution(+1)
+            return
+        if self.rfcontext.actions.pressed('strategy prev'):
+            self.next_solution(-1)
+            return
+
+        # Alt + Wheel: move where the transitions (triangle / step positions) sit along the boundary
+        if self.rfcontext.actions.pressed('increase width'):
+            self.next_offset(+1)
+            return
+        if self.rfcontext.actions.pressed('decrease width'):
+            self.next_offset(-1)
+            return
 
         if self.rfcontext.actions.pressed('increase count'):
             self.ps_adjust_count(+1)
@@ -360,12 +377,18 @@ class Patches(RFTool):
         if len(verts) == 1: return {'verts': verts}
         return {}
 
+    def _ps_sel_key(self, sel=None):
+        sel = self._ps_selection() if sel is None else sel
+        # hash() of a BMesh element is its C pointer (stable); id() is the transient Python proxy
+        return (tuple(sorted(hash(x) for k in ('edges', 'faces', 'verts') for x in sel.get(k, ()))),
+                tuple(sorted((hash(mesh_ops.unwrap(v)), c) for v, c in self.corners.items() if v.is_valid)))
+
     def _ps_analyse(self):
         '''Selection -> PatchInput, cached by selection, corners and split angle.'''
         sel = self._ps_selection()
-        key = (tuple(sorted(id(x) for k in ('edges', 'faces', 'verts') for x in sel.get(k, ()))),
-               tuple(sorted((id(mesh_ops.unwrap(v)), c) for v, c in self.corners.items() if v.is_valid)),
-               options['patches angle'], id(self.rfcontext.rftarget.bme))
+        key = self._ps_sel_key(sel) + (
+               options['patches angle'], id(self.rfcontext.rftarget.bme),
+               self.rfcontext.rftarget.get_version(selection=True))     # ids are reused after frees / undo
         if key == self.ps_input_key and self.ps_input is not None: return self.ps_input
         import time
         t = time.perf_counter()
@@ -382,8 +405,11 @@ class Patches(RFTool):
         pin = self.ps_input
         self.ps_solutions = []
         self.ps_message = ''
-        if pin is None:
-            pass
+        quiet = getattr(self, '_ps_quiet', None)
+        if quiet is not None and self._ps_sel_key() != quiet:
+            self._ps_quiet = quiet = None             # the selection changed since the commit
+        if pin is None or quiet is not None:
+            pass            # nothing selected, or the selection a commit just left (no new preview)
         elif pin.kind in (None, 'NONE'):
             self.ps_message = pin.message
         else:
@@ -466,10 +492,17 @@ class Patches(RFTool):
             if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patches: not created: {problems[0]}', rf.ERROR_MESSAGE_DURATION)
             return
         rf.deselect_all()
-        rf.select([rf.rftarget._wrap_bmface(f) for f in new], supparts=False)
+        outer = patch_solver.patch_border(new)
+        if outer:       # the patch's outer edges only (faces stay unselected); none -> nothing selected
+            rf.select([rf.rftarget._wrap_bmedge(e) for e in outer], supparts=False, only=False)
         self.corners = {}
         self.ps_params.update(solution=0, offset=0, twist=0)
+        self.ps_input = self.ps_input_key = None
+        self.ps_solutions = []
         self.update()
+        # no preview (ghost topology) on the selection the commit left, until the selection changes
+        self._ps_quiet = self._ps_sel_key()
+        self.ps_solutions, self.ps_message = [], ''
 
     @RFTool.dirty_when_done
     def autofill(self):
@@ -501,6 +534,11 @@ class Patches(RFTool):
                 draw.color(fill if len(f) == 4 else odd)
                 for k in range(1, len(co) - 1):
                     draw.vertex(co[0]); draw.vertex(co[k]); draw.vertex(co[k + 1])
+        CC_DRAW.point_size(4)
+        with Globals.drawing.draw(CC_2D_POINTS) as draw:
+            draw.color(line)                          # the new vertices
+            for i, is_new in enumerate(pv['new']):
+                if is_new and pts[i]: draw.vertex(pts[i])
         CC_DRAW.point_size(7)
         with Globals.drawing.draw(CC_2D_POINTS) as draw:
             draw.color((1.0, 0.2, 1.0, 1.0))         # poles (3 / 5 edges)
@@ -528,7 +566,13 @@ class Patches(RFTool):
                     for i in b.corners:
                         p = P2(Point(b.pos[i]))
                         if p: draw.vertex(p)
-        txt = self.ps_status_text() if (sol is not None or self.ps_message) else ''
+        # viewport feedback is the topology itself; only the strategy (Shift + Wheel) is named here.
+        # The full description stays in the options panel ('patches-solution-info').
+        txt = ''
+        if sol is not None:
+            n = len(self.ps_solutions)
+            txt = f'{sol.name}  ({self.ps_params["solution"] % n + 1}/{n})'
+            if not sol.valid: txt += '  invalid'
         if txt:
             xy = None
             if sol is not None:

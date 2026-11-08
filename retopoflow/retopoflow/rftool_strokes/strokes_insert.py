@@ -233,9 +233,10 @@ class Strokes_Insert():
         # are we extruding or creating a new edge strip/loop?
         extrude = bool(boundary_edges)
 
-        # is the stroke in a circle?  note: circle must have a large enough radius
-        cyclic  = (stroke[0] - stroke[-1]).length < radius
-        cyclic &= any((s - stroke[0]).length > 2.0 * radius for s in stroke)
+        # closed shape? judged relative to the stroke's own size (an imperfect circle / oval / rounded
+        # or irregular loop closes without exact end-to-end contact); Shift held = a precise circle
+        self.strip_force_circle = bool(self.actions.shift)
+        cyclic = stroke_ops.closes(stroke, min_tol=radius) or (self.strip_force_circle and not extrude)
 
         # need to determine shape of extrusion
         # key: |- stroke  (‾_/\)
@@ -419,7 +420,7 @@ class Strokes_Insert():
             res = stroke_ops.edge_strip(self.rfcontext.rftarget.bme, pts, spans=self.strip_crosses, closed=True,
                                         project=project, normal=normal, to_world=to_world, to_local=to_local,
                                         split_angle=options['strokes split angle'],
-                                        circle=1.0 if options['strokes circle'] else 0.0,
+                                        circle=1.0 if (options['strokes circle'] or getattr(self, 'strip_force_circle', False)) else 0.0,
                                         snap_tol=(L / self.strip_crosses) * 0.25)
         except mesh_ops.MeshOpError as e:
             return self._sk_fail(e)
@@ -435,10 +436,15 @@ class Strokes_Insert():
         d = (pts[-1] - pts[0])
         for strip in find_edge_strips(edges):
             verts = get_strip_verts(strip)
-            a, b = to_world(verts[0].co), to_world(verts[-1].co)
+            a, b = to_world(mesh_ops.unwrap(verts[0]).co), to_world(mesh_ops.unwrap(verts[-1]).co)     # (wrapped .co is world already)
             align = abs((b - a).normalized().dot(d.normalized())) if d.length and (b - a).length else 0
             score = min((pts[0] - a).length + (pts[-1] - b).length, (pts[0] - b).length + (pts[-1] - a).length) * (1.1 - align)
             if score < best_score: best, best_score = verts, score
+        if best and len(best) > 2:
+            # the selection is a candidate, not an instruction: only the part of the strip the stroke
+            # runs along is continued (a short stroke next to a long selection extrudes a short piece)
+            i0, i1 = stroke_ops.rail_span([to_world(mesh_ops.unwrap(v).co) for v in best], pts)
+            best = best[i0:i1 + 1]
         return best
 
     @RFTool.dirty_when_done
@@ -532,7 +538,7 @@ class Strokes_Insert():
             res = stroke_ops.extrude_loop(self.rfcontext.rftarget.bme, best, pts, loops=self.strip_loops,
                                           project=project, normal=normal, to_world=to_world, to_local=to_local,
                                           smoothing=options['strokes smoothing'], spacing=options['strokes spacing'],
-                                          circle=1.0 if options['strokes circle'] else 0.0)
+                                          circle=1.0 if (options['strokes circle'] or getattr(self, 'strip_force_circle', False)) else 0.0)
         except mesh_ops.MeshOpError as e:
             return self._sk_fail(e)
         with self.defer_recomputing_while():

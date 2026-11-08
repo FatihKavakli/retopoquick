@@ -80,6 +80,45 @@ def is_closed(points, tolerance):
     return (a - b).length <= tolerance and max((Vector(p) - a).length for p in points) > 2 * tolerance
 
 
+def closes(points, *, min_tol, rel=0.15):
+    '''
+    Is a hand-drawn stroke meant to be closed? Its ends must be near each other relative to its own
+    size (gap <= max(min_tol, rel x length)), and it must go away from its start (extent > 2 x gap,
+    > 2 x min_tol). An imperfect circle, oval or rounded shape closes; a C or an arc does not.
+    '''
+    if len(points) < 4: return False
+    ps = [Vector(p) for p in points]
+    gap = (ps[0] - ps[-1]).length
+    length = sum((b - a).length for a, b in zip(ps, ps[1:]))
+    extent = max((p - ps[0]).length for p in ps)
+    return gap <= max(min_tol, rel * length) and extent > 2 * gap and extent > 2 * min_tol
+
+
+def rail_span(rail, points):
+    '''
+    The part of an ordered rail (vertex positions) a stroke drawn along it covers: the stroke points
+    projected onto the rail polyline give a parameter range (in edge units), rounded to vertex indices.
+    Returns (i0, i1) with i1 > i0, so a short stroke continues only the edges it actually runs along.
+    '''
+    rail = [Vector(p) for p in rail]
+    n = len(rail) - 1
+    if n < 1: return 0, max(0, n)
+    def param(p):
+        best = None
+        for k in range(n):
+            a, b = rail[k], rail[k + 1]
+            ab = b - a
+            t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+            d = (a + ab * t - p).length
+            if best is None or d < best[0]: best = (d, k + t)
+        return best[1]
+    ts = [param(Vector(p)) for p in points]
+    i0, i1 = int(round(min(ts))), int(round(max(ts)))
+    if i1 <= i0:
+        i0, i1 = (i0 - 1, i0) if i0 >= n else (i0, i0 + 1)
+    return max(0, i0), min(n, i1)
+
+
 def span_count(length, method, *, count=1, brush_width=None, average_edge=None, spacing=None):
     '''Number of spans for a stroke of world `length` with the given count method.'''
     if method not in COUNT_METHODS: raise ValueError(f'unknown count method {method!r}')

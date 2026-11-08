@@ -675,6 +675,25 @@ def _loop_candidates(B, loop, corners, normal, settings, offset, depth=0):
                 out.append((f'split at concave corner ({len(l1) - 1} + {len(l2) - 1} edges)', 'SPLIT', D, {'tris': tris}))
         if out: return out
 
+    if depth == 0 and m >= 8 and m % 2 == 0 and not concave:
+        # INSET: a ring of quads along the boundary, then the inner loop filled like the hole itself
+        # (poles move off the boundary; the alternative strategy Shift + Wheel offers next to the grid)
+        C = _clone(B)
+        c = sum(pts, Vector()) / m
+        avg = sum((pts[(k + 1) % m] - pts[k]).length for k in range(m)) / m
+        inner = []
+        for p in pts:
+            d = c - p
+            t = min(0.45, avg / d.length) if d.length > 1e-12 else 0.0
+            inner.append(C.new(p + d * t))
+        for k in range(m):
+            C.face((loop[k], loop[(k + 1) % m], inner[(k + 1) % m], inner[k]))
+        n0 = len(C.faces)
+        cands = _loop_candidates(C, inner, corners, normal, settings, offset, depth + 1)
+        if cands:
+            cands.sort(key=lambda cd: (cd[3].get('tris', 0), _quick_cost(cd[2], cd[2].faces[n0:])))
+            out.append(('inset ring + ' + cands[0][0], 'INSET', cands[0][2], {'tris': cands[0][3].get('tris', 0)}))
+
     if len(corners) == 4 and not concave:
         try4(corners, 'grid on the corners')
         if not out:
@@ -948,17 +967,53 @@ def quality(B, faces=None, project=None):
     # poles: new interior vertices without 4 edges, new rim vertices (patch border) without 3
     poles = [i for i, k in val.items() if B.is_new(i) and k != (3 if i in on_rim else 4)]
     mean_area = sum(areas) / len(areas) if areas else 0
+    flow = flow_error(B, faces)
     area_cv = (math.sqrt(sum((x - mean_area) ** 2 for x in areas) / len(areas)) / mean_area) if mean_area else 0
     return {'faces': len(faces), 'tris': tris, 'ngons': ngons, 'poles': len(poles), 'pole_points': poles,
             'aspect_mean': sum(aspects) / len(aspects) if aspects else 0, 'aspect_max': max(aspects) if aspects else 0,
             'angle_min': min(angles) if angles else 0, 'area_cv': area_cv,
-            'surface_dev': max(devs) if devs else 0.0}
+            'surface_dev': max(devs) if devs else 0.0, 'flow': flow}
+
+
+def flow_error(B, faces=None):
+    '''
+    How well the patch follows the surrounding topology: at each border vertex that has edges into
+    the existing mesh, the new interior edge should continue one of them straight across the border.
+    Per vertex (1 + cos) / 2 of the best pair (0 = straight continuation, 1 = folded back);
+    returns the mean (0 when there is nothing to follow).
+    '''
+    faces = B.faces if faces is None else faces
+    nbr = {}
+    for f in faces:
+        for k in range(len(f)):
+            a, b = f[k], f[(k + 1) % len(f)]
+            nbr.setdefault(a, set()).add(b); nbr.setdefault(b, set()).add(a)
+    old_items = {B.items[i] for i in nbr if not B.is_new(i)}
+    errs = []
+    for i, js in nbr.items():
+        if B.is_new(i): continue
+        v = B.items[i]
+        news = [j for j in js if B.is_new(j)]
+        ext = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) not in old_items]
+        if not news or not ext: continue
+        p = B.pos(i)
+        best = 1.0
+        for w in ext:
+            de = Vector(B.to_world(w.co)) - p
+            if de.length < 1e-12: continue
+            for j in news:
+                dn = B.pos(j) - p
+                if dn.length < 1e-12: continue
+                best = min(best, (1 + de.normalized().dot(dn.normalized())) / 2)
+        errs.append(best)
+    return sum(errs) / len(errs) if errs else 0.0
 
 
 def score(q):
     '''Lower is better.'''
     return ((q['aspect_mean'] - 1) * 1.0 + max(0, q['aspect_max'] - 3) * 0.5 + q['tris'] * 1.5 + q['ngons'] * 3.0
-            + q['poles'] * 0.15 + q['area_cv'] * 1.0 + max(0, 30 - q['angle_min']) * 0.05 + q['surface_dev'] * 2.0)
+            + q['poles'] * 0.15 + q['area_cv'] * 1.0 + max(0, 30 - q['angle_min']) * 0.05 + q['surface_dev'] * 2.0
+            + q.get('flow', 0.0) * 2.0)
 
 
 def _faces_world(B, faces):
@@ -1131,6 +1186,12 @@ def solve(bme, pin, settings, *, to_world, to_local, project=None, mirror_axes=(
     for s in sols[settings.validate_top:]:
         s.problems = ['not validated (lower ranked)']
     return sorted(sols, key=lambda s: (not s.valid, s.score))
+
+
+def patch_border(faces):
+    '''The outermost edges of a set of faces (edges used by exactly one of them).'''
+    fs = set(faces)
+    return [e for e in {e for f in fs if f.is_valid for e in f.edges} if sum(1 for g in e.link_faces if g in fs) == 1]
 
 
 def commit(bme, solution, pin, *, to_local):

@@ -164,6 +164,11 @@ class RetopoFlow(
         print(f'RetopoFlow: Starting Total: {sw.total_elapsed():0.2f}')
 
 
+    def _flush_target(self):
+        '''Final write of the target; never skipped by a deferral left on by an interrupted drag.'''
+        self.rftarget.write_deferred = False
+        self.rftarget.clean()
+
     def end(self):
         # Runs on commit, cancel, emergency bail and Blender-initiated cancel. Steps are
         # isolated: a failure (e.g. setup never finished, an object was deleted) is reported
@@ -181,7 +186,7 @@ class RetopoFlow(
             # the target is written to the mesh while drawing; a change made after the last
             # redraw (e.g. pinning, then leaving at once) was lost. Write it one last time, while
             # the object is still out of Edit Mode (before the Blender state is restored) (M16)
-            ('flush target',     lambda: self.rftarget.clean()),
+            ('flush target',     self._flush_target),
             ('normal check',     lambda: self.normal_check.stop()),
             ('option callbacks', options.clear_callbacks),
             ('blender state',    lambda: failures_ui.update(self.blender_ui_reset() or {})),

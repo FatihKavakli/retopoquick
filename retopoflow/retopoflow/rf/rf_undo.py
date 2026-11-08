@@ -44,6 +44,8 @@ class RetopoFlow_Undo:
             nonlocal self
 
             self.rftarget = state['rftarget']
+            # the stored copy may carry the write deferral of the drag it was taken in
+            self.rftarget.write_deferred = bool(getattr(self, 'accel_defer_recomputing', False))
             self.rftarget.rewrap()
             self.rftarget.dirty()
             self.rftarget_draw.replace_rfmesh(self.rftarget)

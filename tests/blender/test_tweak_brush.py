@@ -267,6 +267,32 @@ class TestModes(Base):
         safe = st.guard({v: Vector((2.6, 1.0, 0))}, surface_normal=Vector((0, 0, 1)))   # over its neighbours
         self.assertNotIn(v, safe)
 
+    def test_concave_quad_is_allowed_bow_tie_is_not(self):
+        '''M16A: pushing one quad corner inward gives a valid concave quad (kept); crossing the
+        opposite edge would fold it (refused).'''
+        K = self.K
+        bm = bmesh.new()
+        a, b, c, d = (bm.verts.new(p) for p in ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)))
+        bm.faces.new((a, b, c, d))
+        to_world = lambda co: Vector(co)
+        st = K.Stroke('NUDGE', ortho_view(), to_world=to_world, radius_px=100, falloff_exp=1.0, strength=1.0)
+        st.remember([a, b, c, d])
+        n = Vector((0, 0, 1))
+        self.assertIn(c, st.guard({c: Vector((0.35, 0.35, 0))}, surface_normal=n), 'concave quad refused')
+        self.assertNotIn(c, st.guard({c: Vector((-0.4, -0.4, 0))}, surface_normal=n), 'folded quad accepted')
+        bm.free()
+
+    def test_concave_quad_triangulation(self):
+        '''Drawing: a concave quad is split through its reflex corner (both triangles inside).'''
+        R = rf_headless.module('addon_common.common.bmesh_render')
+        bm = bmesh.new()
+        vs = [bm.verts.new(p) for p in ((0, 0, 0), (1, 0, 0), (0.3, 0.3, 0), (0, 1, 0))]   # reflex at index 2
+        for order in (vs, vs[1:] + vs[:1], vs[2:] + vs[:2], vs[3:] + vs[:3]):
+            tris = list(R.triangulateFace(order))
+            ns = [(t[1].co - t[0].co).cross(t[2].co - t[0].co).z for t in tris]
+            self.assertTrue(all(z > 0 for z in ns), f'triangle outside the face for start {order[0].co[:]}')
+        bm.free()
+
     def test_validate_region(self):
         bm, vs, tw = grid(2)
         self.assertEqual(self.K.validate_region(bm.faces, tw), [])

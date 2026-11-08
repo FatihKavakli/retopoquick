@@ -138,6 +138,30 @@ class TestKnownIssuesStatic(unittest.TestCase):
         self.assertIn("if st.method == 'RK4':", solver)
 
 
+class TestM16AStatic(unittest.TestCase):
+    """M16A wiring that background tests cannot reach (UI input / drawing paths)."""
+
+    def test_patches_shift_wheel_cycles_strategies_first(self):
+        src = (ADDON_DIR / 'retopoflow' / 'rftool_patches' / 'patches.py').read_text(encoding='utf-8')
+        main = src[src.index('def main(self)'):src.index("@FSM.on_state('move', 'enter')")]
+        self.assertLess(main.index("pressed('strategy next')"), main.index("pressed('increase count')"))
+        self.assertIn("pressed('increase width')", main)                    # Alt + Wheel moves transitions
+        keymaps = (ADDON_DIR / 'config' / 'keymaps.py').read_text(encoding='utf-8')
+        self.assertIn("'strategy next':  ['SHIFT+WHEELUPMOUSE']", keymaps)
+
+    def test_stroke_line_ends_at_the_cursor(self):
+        src = (ADDON_DIR / 'retopoflow' / 'rfwidgets' / 'rfwidget_brushstroke.py').read_text(encoding='utf-8')
+        draw = src[src.index('def draw_line(self)'):]
+        self.assertIn('pts.append(self.actions.mouse)', draw[:600])
+
+    def test_drags_defer_the_target_write(self):
+        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_target.py').read_text(encoding='utf-8')
+        fn = src[src.index('def set_accel_defer'):src.index('def get_accel_visible')]
+        self.assertIn('self.rftarget.write_deferred = defer', fn)
+        end = (ADDON_DIR / 'retopoflow' / 'retopoflow.py').read_text(encoding='utf-8')
+        self.assertIn("('flush target',     self._flush_target)", end)
+
+
 class TestUndoStackPure(unittest.TestCase):
     """addon_common/common/undostack.py has no bpy dependency; exercise it directly."""
 

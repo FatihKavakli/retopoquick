@@ -117,6 +117,8 @@ default_rf_keymaps = {
 
     'increase count': ['EQUAL','SHIFT+EQUAL','SHIFT+UP_ARROW', 'SHIFT+WHEELUPMOUSE', 'PLUS'],
     'decrease count': ['MINUS','SHIFT+DOWN_ARROW','SHIFT+WHEELDOWNMOUSE'],
+    'strategy next':  ['SHIFT+WHEELUPMOUSE'],      # Patches: next topology strategy (else increase count)
+    'strategy prev':  ['SHIFT+WHEELDOWNMOUSE'],
     'increase width': ['ALT+WHEELUPMOUSE', 'ALT+EQUAL'],
     'decrease width': ['ALT+WHEELDOWNMOUSE', 'ALT+MINUS'],
 

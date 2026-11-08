@@ -321,11 +321,12 @@ def rails(sections, project):
 
 # ----------------------------------------------------------------------------- attachment helpers
 
-def boundary_edge_near(edges, p, max_dist, to_world):
-    '''Nearest boundary edge (world distance from p to the segment) within max_dist, or None.'''
+def boundary_edge_near(edges, p, max_dist, to_world, *, wire=False):
+    '''Nearest boundary edge (world distance from p to the segment) within max_dist, or None.
+    wire=True also accepts face-less (wire) edges: edge-only topology can be continued.'''
     best = None
     for e in edges:
-        if len(e.link_faces) != 1: continue
+        if len(e.link_faces) != 1 and not (wire and not e.link_faces): continue
         a, b = to_world(e.verts[0].co), to_world(e.verts[1].co)
         ab = b - a
         t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))

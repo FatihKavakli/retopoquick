@@ -152,6 +152,97 @@ def scenario(rf, name, *, hole, connect=True):
     for kk, vv in saved.items(): opts[kk] = vv
 
 
+def shape_scenarios(rf):
+    '''M16A: closed shapes close by their own size (not only exact circles), Shift = precise circle,
+    and a short stroke beside a long selection continues only the edges it runs along.'''
+    tool = next(t for t in rf.rftools if t.name == 'Strokes')
+    rf.select_rftool(tool)
+    opts = sys.modules['retopoflow.config.options'].options
+    maths = sys.modules['retopoflow.addon_common.common.maths']
+    saved = {k: opts[k] for k in ('strokes snap stroke', 'strokes connect neighbors', 'strokes automerge', 'strokes circle')}
+    opts['strokes snap stroke'] = False; opts['strokes connect neighbors'] = False
+    opts['strokes automerge'] = False; opts['strokes circle'] = False
+    rgn, r3d = rf.actions.region, rf.actions.r3d
+    w = tool.rfwidgets['brush']
+    w.radius = 8
+    to_world = lambda co: Vector(rf.rftarget.xform.l2w_point(maths.Point(co)))
+    def scr_w(x, y): return location_3d_to_region_2d(rgn, r3d, Vector((x, y, 0.0)) * rf.unit_scaling_factor)
+    def draw(world_pts, shift=False):
+        bm = rf.rftarget.bme
+        before = set(bm.verts)
+        rf.deselect_all()
+        rf._draw_count += 1
+        rf.get_accel_visible(force=True)
+        w.stroke2D = [maths.Point2D(scr_w(*p)) for p in world_pts]
+        tool.connection_pre = tool.connection_post = None
+        tool.strip_crosses = None; tool.strip_loops = None
+        rf.actions.shift = shift
+        try:
+            tool.stroke()
+        finally:
+            rf.actions.shift = False
+        rf.dirty()
+        bm = rf.rftarget.bme
+        new = [v for v in bm.verts if v not in before]
+        return new
+    def closed_loop(new):
+        s = set(new)
+        return len(new) >= 3 and all(sum(1 for e in v.link_edges if e.other_vert(v) in s) == 2 for v in new)
+    cx, cy = 0.0, 3.0
+    def ring(fx, fy, gap, n=90):
+        return [(cx + fx(k / n * (1 - gap)), cy + fy(k / n * (1 - gap))) for k in range(n + 1)]
+    T = 2 * math.pi
+    shapes = {
+        'imperfect circle (6 % gap)': ring(lambda t: 0.8 * math.cos(T * t), lambda t: 0.8 * math.sin(T * t), 0.06),
+        'oval': ring(lambda t: 1.6 * math.cos(T * t), lambda t: 0.5 * math.sin(T * t), 0.04),
+        'rounded rectangle': ring(lambda t: 1.4 * math.copysign(abs(math.cos(T * t)) ** 0.3, math.cos(T * t)),
+                                  lambda t: 0.6 * math.copysign(abs(math.sin(T * t)) ** 0.3, math.sin(T * t)), 0.05),
+        'irregular loop': ring(lambda t: (0.8 + 0.2 * math.sin(3 * T * t)) * math.cos(T * t),
+                               lambda t: 1.2 * (0.8 + 0.2 * math.sin(3 * T * t)) * math.sin(T * t), 0.05),
+    }
+    for name, pts in shapes.items():
+        new = draw(pts)
+        ws = [to_world(v.co) for v in new]
+        xs, ys = [p.x for p in ws] or [0], [p.y for p in ws] or [0]
+        aspect = (max(xs) - min(xs)) / max(max(ys) - min(ys), 1e-9)
+        exp = {'oval': 3.2, 'rounded rectangle': 2.33}.get(name)
+        ok = closed_loop(new) and (exp is None or abs(aspect - exp) < 0.5)
+        record(f'closed stroke: {name} becomes a closed loop of its own shape', ok, {'verts': len(new), 'aspect': round(aspect, 2)})
+        if new: rf.undo_pop()
+    new = draw(shapes['oval'], shift=True)
+    ws = [to_world(v.co) for v in new]
+    c = sum(ws, Vector()) / max(len(ws), 1)
+    rs = [(p - c).length for p in ws]
+    cv = (sum((r - sum(rs) / len(rs)) ** 2 for r in rs) / len(rs)) ** 0.5 / (sum(rs) / len(rs)) if rs else 1
+    record('Shift + stroke: a precise circle (even the oval stroke)', closed_loop(new) and cv < 0.01, {'radius cv': round(cv, 5)})
+    if new: rf.undo_pop()
+    record('C-shaped stroke stays open', not closed_loop(draw(ring(lambda t: 0.8 * math.cos(T * t), lambda t: 0.8 * math.sin(T * t), 0.3))), {})
+    rf.undo_pop()
+    # short stroke beside the 4 selected edges (x 0..2, local): only the 2 edges it runs along continue
+    bm = rf.rftarget.bme
+    for e in bm.edges:
+        e.select = all(abs(v.co.y) < 1e-9 and -1e-9 <= v.co.x <= 2 + 1e-9 for v in e.verts)
+    for v in bm.verts: v.select = any(e.select for e in v.link_edges)
+    rf.dirty()
+    nf0 = len(bm.faces)
+    pts = [rf.rftarget.xform.l2w_point(maths.Point((0.5 + 1.0 * i / 20, 2 * S, 0.0))) for i in range(21)]
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    w.stroke2D = [maths.Point2D(location_3d_to_region_2d(rgn, r3d, p)) for p in pts]
+    tool.connection_pre = tool.connection_post = None
+    tool.strip_crosses = None; tool.strip_loops = None
+    tool.stroke()
+    rf.dirty()
+    bm = rf.rftarget.bme
+    newf = [f for f in bm.faces][nf0:]
+    rows = tool.strip_loops
+    xs = sorted({round(v.co.x, 3) for f in newf for v in f.verts})
+    record('short stroke beside a long selection continues only the edges it runs along',
+           rows and len(newf) == 2 * rows and xs and xs[0] >= 0.5 - 1e-3 and xs[-1] <= 1.5 + 1e-3,
+           {'new faces': len(newf), 'rows': rows, 'x range': xs[:1] + xs[-1:]})
+    for kk, vv in saved.items(): opts[kk] = vv
+
+
 def driver():
     RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     phases = [
@@ -161,8 +252,11 @@ def driver():
         ('rotated + scaled object, rotated viewport, hole fill', dict(hole=True, rotz=35.0, scale=(1.3, 0.8, 1.0), view_rot=-50.0), True),
         ('option off: no neighbour connection, nothing broken created', dict(hole=False), False),
     ]
+    phases.append(('M16A shapes', dict(hole=False), None))
     for name, kw, connect in phases:
         make_scene(**kw)
+        if connect is None:
+            view3d()[1].spaces.active.region_3d.view_distance = 14.0
         yield 0.3
         win, area, region = view3d()
         with bpy.context.temp_override(window=win, area=area, region=region):
@@ -174,7 +268,8 @@ def driver():
         rf = RF.instance
         yield 0.5
         try:
-            scenario(rf, name, hole=kw['hole'], connect=connect)
+            if connect is None: shape_scenarios(rf)
+            else: scenario(rf, name, hole=kw['hole'], connect=connect)
         except Exception:
             results['errors'].append(f'{name}: ' + traceback.format_exc())
         rf.done(cancel=True)

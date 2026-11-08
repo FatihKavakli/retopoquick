@@ -416,10 +416,14 @@ def _face_ok(f, moves, pos, surface_normal):
         return [s.dot((ps[(i + 1) % m] - ps[i]).cross(ps[i - 1] - ps[i])) for i in range(m)]
     t0, t1 = turns(old), turns(new)
     scale = max((a - b).length for a, b in zip(old, old[1:] + old[:1])) ** 2 or 1.0
-    for a, b in zip(t0, t1):
-        if a > 1e-9 * scale and b <= 1e-6 * scale: return False         # a corner folded
-        if a < -1e-9 * scale and b >= -1e-6 * scale: return False
-    return True
+    # area orientation about the surface normal (twice the signed area): must stay positive
+    area = lambda ps: sum(s.dot(ps[k].cross(ps[(k + 1) % len(ps)])) for k in range(len(ps)))
+    if area(old) > 0 and area(new) <= 1e-9 * scale: return False         # flipped / collapsed
+    # a concave quad (one reflex corner) is a valid face: only more reflex corners than the face
+    # can have without folding (bow-tie, twisted) are refused
+    reflex = lambda ts: sum(1 for t in ts if t <= 1e-6 * scale)
+    allowed = 1 if len(new) == 4 else max(0, len(new) - 3)
+    return reflex(t1) <= max(reflex(t0), allowed)
 
 
 def boundary_chains(verts, to_world, depth=3):

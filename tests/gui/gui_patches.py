@@ -290,11 +290,43 @@ def run_case(rf, tool, name, edges=(), faces=(), params=None):
     record(f'{name}: preview (mesh unchanged, valid, params re-solve only)', ok_preview,
            dict(desc, ms_full=round(ms_full, 1), ms_param=round(ms_param, 1)))
     if not ok_preview: return
+    # M16A: Shift + Wheel cycles the strategies, Alt + Wheel moves the transitions (preview only)
+    n = len(tool.ps_solutions)
+    if n > 1:
+        names = []
+        for _ in range(n):
+            names.append((tool.ps_current().name, tuple(tool.ps_current().B.faces)))
+            tool.next_solution(+1)
+        record(f'{name}: Shift + Wheel cycles {n} strategies and wraps around', len(set(names)) == n and tool.ps_params['solution'] % n == 0
+               and mesh_state(rf) == s0, {'strategies': [x[0] for x in names]})
+    pv0 = tool.ps_current().preview()
+    moved = False
+    for _ in range(3):
+        tool.next_offset(+1)
+        pv1 = tool.ps_current().preview() if tool.ps_current() else None
+        if pv1 and (pv1['faces'] != pv0['faces'] or any((a - b).length > 1e-6 for a, b in zip(pv1['points'], pv0['points']))): moved = True
+    tool.var_offset = 0
+    results['visual'][name]['transition movable'] = moved
     nf0 = len(bm.faces)
     depth = len(rf._undostack._undo)
+    before_faces = set(bm.faces)
     tool.fill_patch()
     bm = rf.rftarget.bme
-    new = [f for f in bm.faces if f.select]
+    new = [f for f in bm.faces if f not in before_faces]
+    border = set(sys.modules['retopoflow.retopoflow.rfmesh.patch_solver'].patch_border(new))
+    sel_e = {e for e in bm.edges if e.select}
+    record(f'{name}: after the commit only the outer edges of the patch are selected (faces not)',
+           sel_e == border and not any(f.select for f in bm.faces), {'outer edges': len(border), 'selected edges': len(sel_e)})
+    tool.update()
+    record(f'{name}: no ghost preview after the commit', tool.ps_current() is None, {'preview': tool.ps_current() and tool.ps_current().name})
+    # re-patch the same area: the solver sees the real (filled) mesh, not the previous patch
+    select_edges(rf, [e for e in edges if e.is_valid], [f for f in faces if f.is_valid] if faces else ())
+    tool.update()
+    again = tool.ps_current()
+    record(f'{name}: re-patching the filled area shows no stale patch', again is None or not any(
+        set(f) <= set(range(len(again.B.items))) and all(not again.B.is_new(i) for i in f) for f in again.B.faces),
+        {'preview': again and again.name})
+    rf.deselect_all()
     probs = TC.check(bm, new, to_world=lambda co: Vector(rf.rftarget.xform.l2w_point(co)))
     after = mesh_state(rf)
     committed = len(bm.faces) - nf0 + (len(faces) if faces else 0) == sol.quality['faces'] and not probs and O.validate(bm) == []

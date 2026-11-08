@@ -76,7 +76,7 @@ class Accel2D:
         return Accel2D(label, verts, edges, [], Point_to_Point2Ds)
 
     def _insert_edge(self, edge):
-        pts_list = zip(*[ self.Point_to_Point2Ds(v.co, v.normal) for v in edge.verts ])
+        pts_list = zip(*[ self._P(v) for v in edge.verts ])
         for co0, co1 in pts_list:
             if co0 is None or co1 is None: continue
             (i0, j0), (i1, j1) = self.compute_ij(co0), self.compute_ij(co1)
@@ -91,6 +91,14 @@ class Accel2D:
         self.edges = list(edges) if edges else []
         self.faces = list(faces) if faces else []
         self.Point_to_Point2Ds = Point_to_Point2Ds
+        # screen images of each vertex computed once for the build (a vertex is used by its own
+        # entry and by ~4 edges and ~4 faces; wrapped verts transform co / normal on every access)
+        memo = {}
+        def P(v):
+            r = memo.get(v)
+            if r is None: r = memo[v] = list(Point_to_Point2Ds(v.co, v.normal))
+            return r
+        self._P = P
 
         vert_type, edge_type, face_type = ( type(elems[0] if elems else None) for elems in [self.verts, self.edges, self.faces] )
         self._is_vert = lambda elem: isinstance(elem, vert_type)
@@ -98,19 +106,15 @@ class Accel2D:
         self._is_face = lambda elem: isinstance(elem, face_type)
         self.bins = {}
 
-        # collect all involved pts so we can find bbox
-        with time_it('collect', enabled=Accel2D.DEBUG):
-            bbox = BBox2D()
-            with time_it('collect verts', enabled=Accel2D.DEBUG):
-                bbox.insert_points(pt for v in verts for pt in Point_to_Point2Ds(v.co, v.normal))
-            with time_it('collect edges and faces', enabled=Accel2D.DEBUG):
-                bbox.insert_points(
-                    pt
-                    for ef in chain(edges, faces)
-                    for ef_pts in zip(*[Point_to_Point2Ds(v.co, v.normal) for v in ef.verts])
-                    if all(pt is not None for pt in ef_pts)
-                    for pt in ef_pts
-                )
+        # bbox of every screen image involved (one min / max pass over the per-vertex images; the
+        # per-point BBox2D.insert of every edge / face corner was half of the build time)
+        for v in chain(self.verts, (v for ef in chain(self.edges, self.faces) for v in ef.verts)): P(v)
+        pts = [pt for imgs in memo.values() for pt in imgs if pt is not None]
+        bbox = BBox2D()
+        if pts:
+            xs, ys = [pt.x for pt in pts], [pt.y for pt in pts]
+            bbox.insert(Point2D((min(xs), min(ys))))
+            bbox.insert(Point2D((max(xs), max(ys))))
         if bbox.count == 0:
             bbox.insert(Point2D((0,0)))
 
@@ -130,7 +134,7 @@ class Accel2D:
         # inserting verts
         with time_it('insert verts', enabled=Accel2D.DEBUG):
             for v in verts:
-                for pt in Point_to_Point2Ds(v.co, v.normal):
+                for pt in P(v):
                     if pt is None: continue
                     tot_inserted += 1
                     i, j = self.compute_ij(pt)
@@ -141,17 +145,20 @@ class Accel2D:
             for e in edges:
                 self._insert_edge(e)
             for ef in faces:
-                ef_pts_list = zip(*[Point_to_Point2Ds(v.co, v.normal) for v in ef.verts])
+                ef_pts_list = zip(*[P(v) for v in ef.verts])
                 for ef_pts in ef_pts_list:
                     if any(pt is None for pt in ef_pts): continue
                     tot_inserted += 1
-                    bbox2 = BBox2D((self.compute_ij(pt) for pt in ef_pts))
-                    mini, minj, maxi, maxj = int(bbox2.mx), int(bbox2.my), int(bbox2.Mx), int(bbox2.My)
+                    ijs = [self.compute_ij(pt) for pt in ef_pts]
+                    mini, minj = int(min(i for i, _ in ijs)), int(min(j for _, j in ijs))
+                    maxi, maxj = int(max(i for i, _ in ijs)), int(max(j for _, j in ijs))
                     sizei, sizej = maxi - mini + 1, maxj - minj + 1
                     if (spread := sizei*sizej) > max_spread[0]: max_spread = (spread, sizei, sizej)
                     for i in range(mini, maxi + 1):
                         for j in range(minj, maxj + 1):
                             self._put((i, j), ef)
+
+        self._P = None          # (the memo is only valid for this build)
 
         if Accel2D.DEBUG:
             # debug reporting

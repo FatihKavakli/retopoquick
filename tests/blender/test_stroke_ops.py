@@ -91,6 +91,49 @@ class TestProcessing(KTestCase):
         self.assertEqual(self.K.circularize(pts, 0.0), pts)
 
 
+class TestShapeRecognition(KTestCase):
+    '''M16A: closed shapes by relative closure, not only exact circles; rail span of a short stroke.'''
+
+    @staticmethod
+    def shape(fn, n=80, gap=0.0):
+        '''Points of a closed curve fn(t), t in [0, 1), stopping `gap` (fraction of the turn) short.'''
+        return [fn(k / n * (1 - gap)) for k in range(n + 1)]
+
+    def test_closed_shapes_close_without_exact_contact(self):
+        K = self.K
+        circle = lambda t: Vector((100 * math.cos(2 * math.pi * t), 100 * math.sin(2 * math.pi * t), 0))
+        oval = lambda t: Vector((180 * math.cos(2 * math.pi * t), 60 * math.sin(2 * math.pi * t), 0))
+        def rounded_rect(t):
+            a = 2 * math.pi * t
+            c, s = math.cos(a), math.sin(a)
+            return Vector((150 * math.copysign(abs(c) ** 0.3, c), 80 * math.copysign(abs(s) ** 0.3, s), 0))
+        def irregular(t):
+            a = 2 * math.pi * t
+            r = 100 + 25 * math.sin(3 * a) + 10 * math.cos(5 * a)
+            return Vector((r * math.cos(a), 1.3 * r * math.sin(a), 0))
+        for name, fn in (('circle', circle), ('oval', oval), ('rounded rectangle', rounded_rect), ('irregular', irregular)):
+            for gap in (0.0, 0.04, 0.08):
+                self.assertTrue(K.closes(self.shape(fn, gap=gap), min_tol=20), f'{name} gap {gap}')
+
+    def test_open_strokes_stay_open(self):
+        K = self.K
+        arc = lambda t: Vector((100 * math.cos(2 * math.pi * t), 100 * math.sin(2 * math.pi * t), 0))
+        self.assertFalse(K.closes(self.shape(arc, gap=0.3), min_tol=20), 'C shape')
+        self.assertFalse(K.closes([Vector((x, 0, 0)) for x in range(0, 400, 10)], min_tol=20), 'line')
+        self.assertFalse(K.closes([Vector((0, 0, 0)), Vector((5, 0, 0)), Vector((10, 0, 0)), Vector((2, 0, 0))], min_tol=20), 'scribble')
+
+    def test_rail_span_follows_the_stroke_length(self):
+        K = self.K
+        rail = [Vector((i, 0, 0)) for i in range(7)]                 # 6 selected edges
+        short = [Vector((1.1 + 0.1 * k, 1.0, 0)) for k in range(20)]  # ~2 edges long, beside edges 1..3
+        self.assertEqual(K.rail_span(rail, short), (1, 3))
+        full = [Vector((-0.3 + 0.1 * k, 1.0, 0)) for k in range(67)]
+        self.assertEqual(K.rail_span(rail, full), (0, 6))
+        tiny = [Vector((5.95, 1, 0)), Vector((6.0, 1, 0))]
+        i0, i1 = K.rail_span(rail, tiny)
+        self.assertEqual(i1 - i0, 1)
+
+
 class TestAcceptance(KTestCase):
     def test_straight(self):
         r = self.K.edge_strip(self.bm, line((0, 0, 0), (2, 0, 0)), spans=10, **self.kw())

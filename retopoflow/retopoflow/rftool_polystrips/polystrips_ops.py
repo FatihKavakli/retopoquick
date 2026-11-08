@@ -98,7 +98,8 @@ class PolyStrips_Ops:
     def _ps_boundary_edge_at(self, xy, radius):
         rf = self.rfcontext
         bme, _ = rf.accel_nearest2D_edge(point=xy, max_dist=radius)
-        if bme is not None and len(bme.link_faces) == 1:
+        # boundary edges and face-less (wire) edges: edge-only topology is continued like a boundary
+        if bme is not None and len(bme.link_faces) <= 1:
             return mesh_ops.unwrap(bme)
         return None
 
@@ -186,6 +187,7 @@ class PolyStrips_Ops:
         bm = rf.rftarget.bme
 
         chain = None
+        adjusted = []
         if options['polystrips alongside']:
             chain_edges = self._ps_alongside_edges([xy for xy, _ in hits], radius)
             chain = strip_ops.edge_chain(chain_edges) if chain_edges else None
@@ -198,9 +200,15 @@ class PolyStrips_Ops:
                 self._ps_reject('faces already exist under the whole stroke: selected them, nothing was created')
                 return
             if kind == 'ambiguous':
-                self._ps_reject(data)
-                return
-            hits, start, end = data
+                # closest valid solution: the longest part of the stroke beside the existing faces
+                run = self._ps_longest_free_run(hits)
+                if not run:
+                    self._ps_reject(data)
+                    return
+                hits, start, end = run, None, None
+                adjusted.append('built only the part beside the existing faces')
+            else:
+                hits, start, end = data
             if len(hits) < 2:
                 self._ps_reject('the stroke is too short outside the existing faces')
                 return
@@ -215,35 +223,112 @@ class PolyStrips_Ops:
         pix = self._ps_pixel_size(hits[0][0], pts[0]) or 0.0
         brush_width = 2 * radius * self.drawing.get_dpi_mult() * pix if pix else 0.0
         width = options['polystrips fixed width'] * rf.unit_scaling_factor if method == 'FIXED' else brush_width
-        try:
-            if chain:
-                if method == 'SNAPPED': width = brush_width
-                mid = pts[len(pts) // 2]
-                res = strip_ops.alongside(bm, chain, width=width, side_hint=mid, project=project,
-                                          normal=normal, to_world=to_world, to_local=to_local)
-            else:
-                res = strip_ops.build(bm, pts, width=width, project=project, normal=normal,
-                                      to_world=to_world, to_local=to_local,
-                                      split_angle=options['polystrips split angle'],
-                                      start_edge=start, end_edge=end, size_method=method)
-            faces = res['faces']
-        except mesh_ops.MeshOpError as e:
-            rf.undo_cancel()
-            self._ps_reject(str(e))
-            return
-        problems = self._ps_validate(faces, to_world)
-        if problems:
+        if chain:
+            if method == 'SNAPPED': width = brush_width
+            attempts = [dict(label='', chain=[Vector(to_world(v.co)) for v in chain], side=pts[len(pts) // 2], width=width)]
+        else:
+            attempts = self._ps_attempts(pts, start, end, width, to_world, [xy for xy, _ in hits], radius)
+        faces, first_error = None, None
+        for at in attempts:
+            label, w = at['label'], at['width']
+            bm = rf.rftarget.bme                                 # (an undo_cancel below replaces it)
+            try:
+                if at.get('chain'):
+                    verts = self._ps_verts_at_world(at['chain'], to_world)
+                    if verts is None: raise strip_ops.StripError('the edge chain changed')
+                    res = strip_ops.alongside(bm, verts, width=w, side_hint=at['side'], project=project,
+                                              normal=normal, to_world=to_world, to_local=to_local)
+                else:
+                    s_e = self._ps_edge_at_world(at['start'], to_world)
+                    e_e = self._ps_edge_at_world(at['end'], to_world)
+                    res = strip_ops.build(bm, at['pts'], width=w, project=project, normal=normal,
+                                          to_world=to_world, to_local=to_local,
+                                          split_angle=options['polystrips split angle'],
+                                          start_edge=s_e, end_edge=e_e if e_e is not s_e else None, size_method=method)
+                problems = self._ps_validate(res['faces'], to_world)
+                if not problems:
+                    faces = res['faces']
+                    if label: adjusted.append(label)
+                    break
+                err = f'not created: {problems[0]}'
+            except mesh_ops.MeshOpError as e:
+                err = str(e)
+            first_error = first_error or err
             rf.undo_cancel()                                     # nothing broken is left behind
-            self._ps_reject(f'not created: {problems[0]}')
+            rf.undo_push('stroke')
+        if faces is None:
+            rf.undo_cancel()
+            self._ps_reject(first_error or 'no valid strip for this stroke')
             return
+        self.ps_last_adjustment = '; '.join(adjusted)
+        if adjusted: dprint(f'PolyStrips: adjusted to the nearest valid strip: {self.ps_last_adjustment}')
         rf.select([rf.rftarget._wrap_bmface(f) for f in faces], supparts=False)
+
+    def _ps_longest_free_run(self, hits):
+        '''The longest consecutive part of the stroke (screen length) outside existing faces.'''
+        runs, cur = [], []
+        for h in hits:
+            if self._ps_face_at(h[0]) is None:
+                cur.append(h)
+            elif cur:
+                runs.append(cur); cur = []
+        if cur: runs.append(cur)
+        runs = [r for r in runs if len(r) >= 2]
+        if not runs: return None
+        return max(runs, key=lambda r: sum((b[0] - a[0]).length for a, b in zip(r, r[1:])))
+
+    def _ps_attempts(self, pts, start, end, width, to_world, stroke2D, radius):
+        '''
+        The requested strip first, then the nearest valid alternatives (PolyStrips must not just refuse):
+        an end not attached, narrower, placed beside the faces it would overlap (alongside their
+        boundary), and stopping before the collision. Edges / verts are kept as world positions: an
+        undo between attempts replaces the BMesh (element references go stale).
+        '''
+        mid = lambda e: (Vector(to_world(e.verts[0].co)) + Vector(to_world(e.verts[1].co))) / 2 if e is not None else None
+        sm, em = mid(start), mid(end)
+        A = lambda label, p=pts, s=sm, e=em, w=width: dict(label=label, pts=p, start=s, end=e, width=w)
+        out = [A('')]
+        if em is not None: out.append(A('end not attached', e=None))
+        if sm is not None: out.append(A('start not attached', s=None))
+        if sm is not None and em is not None: out.append(A('ends not attached', s=None, e=None))
+        for f in (0.75, 0.5): out.append(A(f'width x{f}', w=width * f))
+        # beside the existing faces: alongside the boundary chain the stroke runs over, on the far side
+        edges = self._ps_alongside_edges(stroke2D, radius * 2)
+        chain = strip_ops.edge_chain(edges) if edges else None
+        if chain:
+            cw = [Vector(to_world(v.co)) for v in chain]
+            fs = {f for v in chain for f in v.link_faces}
+            m = cw[len(cw) // 2]
+            if fs:
+                c = sum((Vector(to_world(v.co)) for f in fs for v in f.verts), Vector()) / sum(len(f.verts) for f in fs)
+                out.append(dict(label='placed beside the existing faces', chain=cw, side=m + (m - c), width=width))
+        n = len(pts)
+        for frac in (0.85, 0.7, 0.55):
+            k = max(2, int(n * frac))
+            if k < n: out.append(A('stopped before the collision', p=pts[:k], e=None))
+        return out
+
+    def _ps_verts_at_world(self, positions, to_world):
+        '''The target verts at these world positions (after an undo replaced the BMesh), or None.'''
+        bm = self.rfcontext.rftarget.bme
+        out = []
+        for p in positions:
+            v = min(bm.verts, key=lambda v: (Vector(to_world(v.co)) - p).length_squared, default=None)
+            if v is None or (Vector(to_world(v.co)) - p).length > 1e-5 * max(1.0, p.length): return None
+            out.append(v)
+        return out
+
+    def _ps_edge_at_world(self, p, to_world):
+        if p is None: return None
+        bm = self.rfcontext.rftarget.bme
+        return strip_ops.boundary_edge_near(bm.edges, p, 1e-6 + 1e-4 * max(1.0, p.length), to_world, wire=True)
 
     def _ps_alongside_edges(self, stroke2D, radius):
         rf = self.rfcontext
         edges, near = [], 0
         for xy in stroke2D:
             bme, _ = rf.accel_nearest2D_edge(point=xy, max_dist=radius * 1.5)
-            if bme is not None and len(bme.link_faces) == 1:
+            if bme is not None and len(bme.link_faces) <= 1:          # boundary or wire (edge-only) chain
                 near += 1
                 e = mesh_ops.unwrap(bme)
                 if e not in edges: edges.append(e)

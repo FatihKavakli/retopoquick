@@ -83,8 +83,15 @@ def triangulateFace(verts):
         return
     if l == 4:
         v0,v1,v2,v3 = verts
-        yield (v0,v1,v2)
-        yield (v0,v2,v3)
+        # a concave quad must be split through its reflex corner: when the two triangles of the
+        # v0-v2 split disagree in orientation, v0-v2 lies outside the face -> use v1-v3
+        c0, c1, c2, c3 = v0.co, v1.co, v2.co, v3.co
+        if (c1 - c0).cross(c2 - c0).dot((c2 - c0).cross(c3 - c0)) < 0:
+            yield (v1,v2,v3)
+            yield (v1,v3,v0)
+        else:
+            yield (v0,v1,v2)
+            yield (v0,v2,v3)
         return
     iv = iter(verts)
     v0, v2 = next(iv), next(iv)

@@ -166,7 +166,9 @@ def main():
                 ('gui_contours.py', 'contours', 'Contours (M14) method / extension / twist / count scenario'),
                 ('gui_patches.py', 'patches', 'Patches / Patch Solver / AutoFill (M15) scenario'),
                 ('gui_tweak.py', 'tweak', 'Tweak brush (M16) modes / masks / pins / occlusion / transform / mirror / dense scenario'),
-                ('gui_relax.py', 'relax', 'Relax engine (M17) distribution / masks / curved / occlusion / transform / mirror / dense scenario')):
+                ('gui_relax.py', 'relax', 'Relax engine (M17) distribution / masks / curved / occlusion / transform / mirror / dense scenario'),
+                ('gui_selection_move.py', 'selection_move', 'Moving selected vertices / edges / faces; concave quads (M16A)'),
+                ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()

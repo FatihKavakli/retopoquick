@@ -92,29 +92,38 @@ class RetopoFlow_Drawing:
             return
         mode, axes = key[0], key[1]
         def compute():
-            dg = bpy.context.evaluated_depsgraph_get()
-            Vs, Ts, Ns, off = [], [], [], 0
-            for rfs in self.rfsources:
-                eobj = rfs.obj.evaluated_get(dg)
-                me = eobj.to_mesh()
-                try:
-                    V, T, N = mirror_viz.mesh_arrays(me, rfs.obj.matrix_world)
-                finally:
-                    eobj.to_mesh_clear()
-                Vs.append(V); Ts.append(T + off); Ns.append(N); off += len(V)
             import numpy as np
-            V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
-            T = np.concatenate(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)
-            N = np.concatenate(Ns) if Ns else np.zeros((0, 3))
+            # source triangles are cached per source set / transforms (key[3]); switching display mode
+            # or axes reuses them, and each (mode, axis) result is kept, so toggling back is free
+            if getattr(self, '_mirror_src', (None,))[0] != key[3]:
+                dg = bpy.context.evaluated_depsgraph_get()
+                Vs, Ts, Ns, off = [], [], [], 0
+                for rfs in self.rfsources:
+                    eobj = rfs.obj.evaluated_get(dg)
+                    me = eobj.to_mesh()
+                    try:
+                        V, T, N = mirror_viz.mesh_arrays(me, rfs.obj.matrix_world)
+                    finally:
+                        eobj.to_mesh_clear()
+                    Vs.append(V); Ts.append(T + off); Ns.append(N); off += len(V)
+                V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
+                T = np.concatenate(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)
+                N = np.concatenate(Ns) if Ns else np.zeros((0, 3))
+                self._mirror_src = (key[3], V, T, N)
+                self._mirror_parts = {}
+            _, V, T, N = self._mirror_src
             origin = tuple(self.rftarget.xform.l2w_point(Point((0, 0, 0))))
             offset = key[4] * 2
             out = {}
             for a in axes:
                 nrm = tuple(self.rftarget.xform.l2w_normal(Vector({'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}[a])))
-                if mode == 'Edge':
-                    out[a] = mirror_viz.plane_segments(V, T, N, origin, nrm, offset=offset)
-                else:
-                    out[a] = mirror_viz.side_triangles(V, T, N, origin, nrm, mirror_viz.MIRRORED_SIDE[a], offset=offset)
+                pk = (mode, a, key[2], offset)
+                if pk not in self._mirror_parts:
+                    if mode == 'Edge':
+                        self._mirror_parts[pk] = mirror_viz.plane_segments(V, T, N, origin, nrm, offset=offset)
+                    else:
+                        self._mirror_parts[pk] = mirror_viz.side_triangles(V, T, N, origin, nrm, mirror_viz.MIRRORED_SIDE[a], offset=offset)
+                out[a] = self._mirror_parts[pk]
             return {'mode': mode, 'axes': out}
         if self._mirror_viz.rebuild_if_needed(key, compute) or self._mirror_batches is None:
             self._mirror_batches = self._make_mirror_batches(self._mirror_viz.geometry)
@@ -138,6 +147,8 @@ class RetopoFlow_Drawing:
     def free_mirror_viz(self):
         if hasattr(self, '_mirror_viz'): self._mirror_viz.clear()
         self._mirror_batches = None
+        self._mirror_src = (None,)
+        self._mirror_parts = {}
 
     def draw_mirror_viz(self):
         mb = getattr(self, '_mirror_batches', None)

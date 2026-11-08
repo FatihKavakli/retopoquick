@@ -105,7 +105,7 @@ class RFWidget_BrushStroke_Factory:
             def modal_line(self):
                 self.update_mouse()
 
-                if self.actions.released('insert'):
+                if self.actions.released('insert', ignoreshift=True):      # Shift may be added mid-stroke (Strokes: precise circle)
                     # TODO: tessellate the last steps?
                     xy = self.actions.mouse
                     p,n,_,_ = self.rfcontext.raycast_sources_mouse()
@@ -203,7 +203,11 @@ class RFWidget_BrushStroke_Factory:
                 # draw brush strokes (screen space)
                 #cr,cg,cb,ca = self.line_color
                 gpustate.blend('ALPHA')
-                Globals.drawing.draw2D_linestrip(self.stroke2D, themes['stroke'], width=2, stipple=[5, 5])
+                # the stored stroke is smoothed (tightness) and lags the mouse: the drawn line always ends
+                # at the real cursor, so the feedback shows where the input actually is
+                pts = list(self.stroke2D)
+                if pts and self.actions.mouse is not None: pts.append(self.actions.mouse)
+                Globals.drawing.draw2D_linestrip(pts, themes['stroke'], width=2, stipple=[5, 5])
 
             @DrawCallbacks.on_draw('post2d')
             @FSM.onlyinstate('brush sizing')

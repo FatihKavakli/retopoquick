@@ -315,6 +315,8 @@ keymap_details = [
         ('quick insert', 'Quick insert (Knife, Loops)'),
         ('increase count', 'Increase Count'),
         ('decrease count', 'Decrease Count'),
+        ('strategy next', 'Next Strategy (Patches)'),
+        ('strategy prev', 'Previous Strategy (Patches)'),
         ('increase width', 'Increase Width'),
         ('decrease width', 'Decrease Width'),
         ('action', 'Action'),

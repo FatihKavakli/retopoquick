@@ -404,6 +404,31 @@ class TestSafetyAndParameters(Base):
             self.P.commit(bm, s, pin, to_local=IDENT)
         self.assertEqual(len(bm.faces), n)
 
+    # ---- M16A
+    def test_patch_border_selection(self):
+        '''Commit selection: the outer edges of the new faces; a closed set of faces has none.'''
+        bm, vs = grid(3, 2)
+        border = self.P.patch_border(list(bm.faces))
+        self.assertEqual(len(border), 2 * (3 + 2))
+        cube = bmesh.new()
+        bmesh.ops.create_cube(cube, size=1.0)
+        self.assertEqual(self.P.patch_border(list(cube.faces)), [])
+
+    def test_strategies_include_inset_and_follow_flow(self):
+        '''A square hole in a grid: GRID and INSET are both offered (Shift + Wheel), and the best one
+        continues the surrounding edges straight across the border (flow error 0).'''
+        bm, vs = grid(6, 6, holes={(i, j) for i in range(1, 5) for j in range(1, 5)})
+        pin, sols, _ = self.solve(bm, edges=hole_edges(bm))
+        kinds = {s.kind for s in sols if s.valid}
+        self.assertIn('GRID', kinds)
+        self.assertIn('INSET', kinds)
+        best = self.best(sols)
+        self.assertEqual(best.kind, 'GRID')
+        self.assertLess(best.quality['flow'], 1e-6)
+        inset = next(s for s in sols if s.kind == 'INSET')
+        self.assertGreater(inset.quality['flow'], best.quality['flow'])
+        self.commit(bm, inset, pin)
+
 
 if __name__ == '__main__':
     unittest.main()
