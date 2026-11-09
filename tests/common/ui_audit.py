@@ -160,15 +160,17 @@ CONTEXTUAL = [
     {'tweak quick', 'grease clear'},                    # grease pencil is not a tool (not ported)
     {'cancel', 'done alt0'},                            # Esc: cancel inside an operation, else done
     {'action', 'confirm drag', 'brush', 'select paint', 'pie menu confirm'},   # left drag, per tool / state
-    {'action alt0', 'brush alt'},
+    {'action alt0', 'brush alt', 'brush magnify'},                 # Tweak: Shift LMB magnifies
     {'quick insert', 'brush'},
     {'confirm', 'select single', 'pie menu confirm'},
     {'select single add', 'brush alt'},
     {'select smart', 'brush'},
-    {'select smart add', 'brush alt'},
+    {'select smart add', 'brush alt', 'brush magnify'},
     {'select paint add', 'brush alt'},
     {'select box', 'action', 'confirm drag', 'brush', 'select paint', 'pie menu confirm'},   # Select tool: box
-    {'select box add', 'brush alt', 'select paint add'},
+    {'select box add', 'brush alt', 'select paint add', 'brush magnify'},
+    {'brush pinch', 'insert'},                                   # Tweak: Ctrl LMB pinches (no insert in Tweak)
+    {'brush pinch', 'select box del'},
 ]
 
 

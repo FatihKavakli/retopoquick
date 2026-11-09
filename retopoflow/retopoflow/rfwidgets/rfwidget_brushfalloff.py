@@ -151,6 +151,17 @@ class RFWidget_BrushFalloff_Factory:
                 gpustate.depth_mask(True)
 
             @DrawCallbacks.on_draw('post2d')
+            @FSM.onlyinstate('main')
+            def draw_brush_offsurface(self):
+                # off the source (empty viewport, between islands) the 3D brush has nothing to lie on:
+                # it is drawn in screen space, so the brush never disappears while the tool is active
+                if self.hit or self.actions.mouse is None: return
+                gpustate.blend('ALPHA')
+                ff = math.pow(0.5, 1.0 / max(self.falloff, 0.0001))
+                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius, self.outer_color, width=2)
+                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius * ff, self.inner_color, width=1)
+
+            @DrawCallbacks.on_draw('post2d')
             @FSM.onlyinstate('change')
             def draw_brush_sizing(self):
                 #r = (self._change_center - self.actions.mouse).length

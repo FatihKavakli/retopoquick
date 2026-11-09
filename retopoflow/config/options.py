@@ -498,9 +498,9 @@ class Options:
         'tweak mask symmetry':          'maintain',
         'tweak mask occluded':          'exclude',
         'tweak mask selected':          'all',
-        'curve handles polypen':        False,      # M19 curve handles per tool (RF4: on in PolyStrips and Strokes; Alt C)
+        'curve handles polypen':        False,      # M19 curve handles per tool (on in PolyStrips only; Alt C toggles)
         'curve handles polystrips':     True,
-        'curve handles strokes':        True,
+        'curve handles strokes':        False,      # off: strokes stay visually clean (Alt C shows them)
         'curve handles contours':       False,
         'curve handles patches':        False,
         'curve handles knife':          False,
@@ -508,7 +508,7 @@ class Options:
         'curve handles select':         False,
         'curve handles spacing':        4,          # a control point every N path points (plus corners / ends)
         'curve handles corner angle':   45.0,       # turns sharper than this (degrees) are corner points
-        'tweak brush mode':             'NUDGE',    # GRAB / NUDGE / NUDGE_LOOPS / PINCH / MAGNIFY (RF4 default: Nudge)
+        'tweak brush mode':             'GRAB',     # LMB: GRAB / NUDGE / NUDGE_LOOPS / PINCH / MAGNIFY (Ctrl LMB pinch, Shift LMB magnify)
         'tweak mask corners':           True,       # Transform toggles (RF4): may the brush move ...
         'tweak mask seams':             True,
         'tweak mask sharps':            True,

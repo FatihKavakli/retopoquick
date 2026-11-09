@@ -51,6 +51,9 @@ BRUSH_TOOLS = {'Tweak', 'Relax'}
 COLORS = {'AUTO': (0.95, 0.95, 0.95, 1.0), 'VECTOR': (1.0, 0.75, 0.2, 1.0), 'CORNER': (1.0, 0.35, 0.35, 1.0)}
 CURVE_COLOR = (0.35, 0.8, 1.0, 0.8)
 HOVER_COLOR = (1.0, 1.0, 0.3, 1.0)
+ACTIVE_COLOR = (0.3, 1.0, 0.45, 1.0)
+# screen-space sizes (px before UI scale; the point shader's `radius` is the dot's diameter)
+POINT_SIZE, POINT_HOT, TIP_SIZE, HIT_MIN = 16, 20, 11, 16
 
 
 class RetopoFlow_CurveHandles:
@@ -123,6 +126,10 @@ class RetopoFlow_CurveHandles:
         except Exception as e:
             print(f'RetopoFlow curve handles: {e}')
             self._ch_sets = []
+        # faces selected but no ordered strip among them: say why there are no handles (status bar)
+        self._ch_note = None
+        if not self._ch_sets and any(f.select for f in self.rftarget.bme.faces):
+            self._ch_note = 'Curve handles need 3+ quads in a row'
         self._ch_key = key
         return self._ch_sets
 
@@ -135,7 +142,7 @@ class RetopoFlow_CurveHandles:
         if xy is None: return None
         xy = Vector(xy)
         P2 = self.Point_to_Point2D
-        r = self.drawing.scale(options['action dist'])
+        r = self.drawing.scale(max(options['action dist'], HIT_MIN))      # hit area larger than the dots
         best = None
         def consider(d, item):
             nonlocal best
@@ -310,6 +317,7 @@ class RetopoFlow_CurveHandles:
         P2 = self.Point_to_Point2D
         d = Globals.drawing
         hov = getattr(self, '_ch_hover', None)
+        drag = self._ch_drag if getattr(self, '_ch_dragging', False) else None
         for hs in sets:
             pts = [P2(Point(p)) for p in hs.sample(10)]
             pts = [p for p in pts if p is not None]
@@ -322,8 +330,11 @@ class RetopoFlow_CurveHandles:
                     for tip in hs.handles(k):
                         q = P2(Point(tip))
                         if q is not None and (Vector(q) - Vector(p)).length > 1:
-                            d.draw2D_line(p, q, COLORS[c.kind], width=1)
-                            d.draw2D_point(q, COLORS[c.kind], radius=3)
+                            tip_hot = hov is not None and hov[0] is hs and hov[2] == k and hov[1] == 'handle'
+                            d.draw2D_line(p, q, COLORS[c.kind], width=2)
+                            d.draw2D_point(q, HOVER_COLOR if tip_hot else COLORS[c.kind], radius=TIP_SIZE, border=2, borderColor=(0, 0, 0, 0.9))
                 hot = hov is not None and hov[0] is hs and hov[2] == k and hov[1] == 'point'
-                # hollow squares-ish points (bordered), clearly not mesh vertices
-                d.draw2D_point(p, HOVER_COLOR if hot else COLORS[c.kind], radius=6 if hot else 5, border=1.5, borderColor=(0, 0, 0, 0.9))
+                active = drag is not None and drag[0] is hs and drag[2] == k
+                # bordered dots, bigger than mesh vertices; hover = yellow, being dragged = green
+                color = ACTIVE_COLOR if active else (HOVER_COLOR if hot else COLORS[c.kind])
+                d.draw2D_point(p, color, radius=POINT_HOT if (hot or active) else POINT_SIZE, border=2.5, borderColor=(0, 0, 0, 0.9))

@@ -55,7 +55,7 @@ class Tweak(RFTool):
     shortcut    = 'tweak tool'
     quick_shortcut = 'tweak quick'
     statusbar_states = {'move': 'Tweaking: release to finish\t{{cancel}} Cancel the stroke'}
-    statusbar   = '{{brush}} Tweak\t{{brush alt}} Tweak selection\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
+    statusbar   = '{{brush}} Tweak (panel mode, Grab by default)\t{{brush pinch}} Pinch\t{{brush magnify}} Magnify\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
     ui_config   = 'tweak_options.html'
 
     RFWidget_Default      = RFWidget_Default_Factory.create()
@@ -114,13 +114,17 @@ class Tweak(RFTool):
 
     @FSM.on_state('main')
     def main(self):
-        if self.actions.using_onlymods(['brush', 'brush alt', 'brush radius', 'brush falloff', 'brush strength']):
+        # the brush stays visible with the modifiers of every brush action held (Ctrl: pinch, Shift: magnify)
+        if self.actions.using_onlymods(['brush', 'brush pinch', 'brush magnify', 'brush radius', 'brush falloff', 'brush strength']):
             self.set_widget('brushstroke')
         else:
             self.set_widget('default')
 
-        if self.rfcontext.actions.pressed(['brush', 'brush alt'], unpress=False):
-            self.sel_only = self.rfcontext.actions.using('brush alt')
+        # LMB: the panel's brush mode (Grab by default), Ctrl LMB: Pinch, Shift LMB: Magnify (one gesture each)
+        if self.rfcontext.actions.pressed(['brush', 'brush pinch', 'brush magnify'], unpress=False):
+            using = self.rfcontext.actions.using
+            self._tw_gesture = 'PINCH' if using('brush pinch') else ('MAGNIFY' if using('brush magnify') else None)
+            self.sel_only = False
             self.loops_held = bool(self.actions.alt)
             self.rfcontext.actions.unpress()
             return 'move'
@@ -141,6 +145,8 @@ class Tweak(RFTool):
     # ------------------------------------------------------------------ M16 brush
 
     def _tw_mode(self):
+        gesture = getattr(self, '_tw_gesture', None)
+        if gesture: return gesture
         mode = options['tweak brush mode']
         if mode == 'NUDGE' and getattr(self, 'loops_held', False): mode = 'NUDGE_LOOPS'     # RF4: Alt toggles Loops
         return mode if mode in tweak_brush.MODES else 'NUDGE'
@@ -320,14 +326,15 @@ class Tweak(RFTool):
 
     @FSM.on_state('move')
     def move(self):
-        if self.rfcontext.actions.released(['brush','brush alt']):
+        if self.rfcontext.actions.released(['brush', 'brush pinch', 'brush magnify']):
             self.tweak_finish()
             return 'main'
 
         if self.rfcontext.actions.pressed('cancel'):
             self.rfcontext.undo_cancel()
             self.actions.unuse('brush', ignoremods=True, ignoremulti=True)
-            self.actions.unuse('brush alt', ignoremods=True, ignoremulti=True)
+            self.actions.unuse('brush pinch', ignoremods=True, ignoremulti=True)
+            self.actions.unuse('brush magnify', ignoremods=True, ignoremulti=True)
             return 'main'
 
     def tweak_finish(self):

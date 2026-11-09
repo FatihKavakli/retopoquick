@@ -378,7 +378,7 @@ def _pair_for_section(edge, center, side, to_world):
 
 
 def build(bme, points, *, width, project, normal, to_world, to_local, split_angle=60.0, count=None,
-          start_edge=None, end_edge=None, size_method='BRUSH'):
+          start_edge=None, end_edge=None, size_method='BRUSH', closed=False):
     '''
     Create a quad strip along the stroke `points` (world). With start_edge / end_edge (existing
     boundary edges) the strip attaches there, reusing their verts; with SNAPPED sizing their length
@@ -398,11 +398,28 @@ def build(bme, points, *, width, project, normal, to_world, to_local, split_angl
         if hints: segment_length = sum(hints) / len(hints)     # quads as long as the strip it extends
     if width <= 0: raise StripError('strip width must be positive')
     # attached ends: the strip starts / ends at the edge's midpoint
-    if start_edge is not None: pts = [edge_mid(start_edge)] + pts
-    if end_edge is not None: pts = pts + [edge_mid(end_edge)]
+    if closed:
+        # a ring: the stroke is planned as a path from its start back to its start; the last cross
+        # section is the first one again (no attachment at the ends of a closed strip)
+        start_edge = end_edge = None
+        if (pts[0] - pts[-1]).length > 1e-9: pts = pts + [pts[0].copy()]
+    # attached ends: stroke points closer to the edge than ~3/4 of its length are dropped first, so the
+    # strip runs into the edge midpoint smoothly (a tiny last kink twisted the end quad at junctions)
+    if start_edge is not None:
+        m = edge_mid(start_edge)
+        while len(pts) > 2 and (pts[0] - m).length < 0.75 * L0: pts.pop(0)
+        pts = [m] + pts
+    if end_edge is not None:
+        m = edge_mid(end_edge)
+        while len(pts) > 2 and (pts[-1] - m).length < 0.75 * L1: pts.pop()
+        pts = pts + [m]
     spans = plan(pts, width=width, split_angle=split_angle, count=count, segment_length=segment_length)
     secs = cross_sections(spans, width=width, normal=normal,
                           width_at=width_profile(width, L0, L1, size_method, sum(s['path'].length for s in spans)))
+    if closed:
+        if len(secs) < 4: raise StripError('closed strip too short: draw a bigger loop or use a smaller brush')
+        if secs[-1][1].dot(secs[0][1]) < 0: raise StripError('closed strip would twist where it closes')
+        secs = secs[:-1]
     left, right = rails(secs, project)
     n = len(secs)
     with mesh_ops.transaction(bme, 'PolyStrips stroke'):
@@ -416,11 +433,12 @@ def build(bme, points, *, width, project, normal, to_world, to_local, split_angl
                 b = mesh_ops.create_vert(bme, to_local(pr))
             lv.append(a); rv.append(b)
         faces = []
-        for i in range(n - 1):
-            f = mesh_ops.create_face(bme, [lv[i], rv[i], rv[i + 1], lv[i + 1]], covering_face='error')
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            f = mesh_ops.create_face(bme, [lv[i], rv[i], rv[j], lv[j]], covering_face='error')
             faces.append(f)
         _orient_like_neighbours(faces, normal, to_world)
-        return {'faces': faces, 'left': lv, 'right': rv, 'width': width, 'count': n - 1}
+        return {'faces': faces, 'left': lv, 'right': rv, 'width': width, 'count': len(faces), 'closed': closed}
 
 
 def spacing_hint(edge, to_world):

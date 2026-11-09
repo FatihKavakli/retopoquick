@@ -318,14 +318,8 @@ class PolyPen(RFTool, PolyPen_Insert):
 
         for bmv,xy in self.bmverts_xys:
             if not xy: continue
-            xy_updated = xy + delta
-            # check if xy_updated is "close" to any visible verts (in image plane)
-            # if so, snap xy_updated to vert position (in image plane)
-            if options['polypen automerge']:
-                bmv1,_ = self.rfcontext.accel_nearest2D_vert(point=xy_updated, vis_accel=self.move_vis_accel, max_dist=options['polypen merge dist'])
-                if bmv1:
-                    xy_updated = self.rfcontext.Point_to_Point2D(bmv1.co)
-            set2D_vert(bmv, xy_updated)
+            dist = options['polypen merge dist'] if options['polypen automerge'] else None
+            set2D_vert(bmv, self.rfcontext.automerge_snap(bmv, xy + delta, self.move_vis_accel, dist))
             if self.move_constrain:
                 # Knife Constrain: the vertex slides along the edge it was inserted on
                 a, b = self.move_constrain

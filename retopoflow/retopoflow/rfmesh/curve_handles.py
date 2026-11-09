@@ -87,7 +87,7 @@ class CurvePath:
     side offset (face strips): the vertex's offset from its path point, scaled by the width.
     '''
     def __init__(self, kind, points, closed, followers, *, elements, corners=()):
-        self.kind = kind                      # 'EDGES' | 'FACE_STRIP' | 'PATCH'
+        self.kind = kind                      # 'EDGES' | 'FACE_STRIP'
         self.points = [Vector(p) for p in points]
         self.closed = closed
         self.followers = followers
@@ -378,6 +378,15 @@ def _face_strip(faces):
         if g is start: break
         order.append(g); prev, cur = cur, g
     if len(order) != len(fs): return None
+    # a real strip goes straight through each quad: the edges shared with the previous and the next
+    # face are opposite sides (no shared vertex); an L-turn or a fan is not a strip
+    m = len(order)
+    shared = [next((e for e in order[i].edges if order[(i + 1) % m] in e.link_faces), None)
+              for i in range(m if closed else m - 1)]
+    for i in range(1, len(shared)):
+        a, b = shared[i - 1], shared[i]
+        if a is None or b is None or set(a.verts) & set(b.verts): return None
+    if closed and shared and set(shared[-1].verts) & set(shared[0].verts): return None
     return order, closed
 
 
@@ -400,60 +409,42 @@ def _region_components(faces):
 def paths_from_selection(bm, to_world, *, corner_angle=45.0):
     '''
     The paths the current selection represents (RF4 Curve Handles):
-      a continuous path of edges         -> handles along the edges (split at branches)
-      a continuous strip of faces        -> handles at the face centres (width = face scale)
-      a connected patch of faces         -> handles around its perimeter; the inside follows
-    Anything else (single vertices, ambiguous regions) gives no path.
+      a continuous path of edges              -> handles along the edges (split at branches)
+      3+ quads in a row (an ordered strip)    -> handles at the face centres (width = face scale)
+    Anything else (single vertices, 1-2 faces, regions that are not a strip) gives no path: a
+    face selection is not turned into a curve unless it really is an ordered strip.
     '''
     out = []
     faces = [f for f in bm.faces if f.select and f.is_valid]
     if faces:
         for comp in _region_components(faces):
-            strip = _face_strip(comp) if len(comp) >= 2 else None
-            if strip and all(len(f.verts) == 4 for f in comp):
-                order, closed = strip
-                cs = [f.calc_center_median() for f in order]
-                pts = [Vector(to_world(c)) for c in cs]
-                fol = {}
-                for i, f in enumerate(order):
-                    for v in f.verts: fol.setdefault(v, []).append(i)
-                followers = []
-                m = len(pts)
-                def tangent(i):
-                    a = pts[(i - 1) % m] if (closed or i > 0) else pts[i]
-                    b = pts[(i + 1) % m] if (closed or i < m - 1) else pts[i]
-                    t = b - a
-                    return t.normalized() if t.length > EPS else Vector()
-                for v, idxs in fol.items():
-                    w = 1.0 / len(idxs)
-                    centre = sum((pts[i] for i in idxs), Vector()) / len(idxs)
-                    off = Vector(to_world(v.co)) - centre
-                    T = sum((tangent(i) for i in idxs), Vector())
-                    if T.length > EPS:
-                        T.normalize()
-                        off -= T * off.dot(T)          # the width is across the strip, not along it
-                    followers.append((v, [(i, w) for i in idxs], off))
-                verts = [v for f in order for v in f.verts]
-                out.append(CurvePath('FACE_STRIP', pts, closed, followers, elements=list(order) + list(dict.fromkeys(verts))))
-                continue
-            # a patch: the perimeter as a closed loop, the inside interpolated
-            fs = set(comp)
-            bedges = [e for f in comp for e in f.edges if sum(1 for g in e.link_faces if g in fs) == 1]
-            loops = [(p, c) for p, c in helper_ops.edge_paths(bedges) if c]
-            if len(loops) != 1 or sum(len(p) for p, _ in helper_ops.edge_paths(bedges)) != len(loops[0][0]):
-                continue                                               # holes / pinched: ambiguous
-            loop = loops[0][0]
-            pts = [Vector(to_world(v.co)) for v in loop]
-            corners = helper_ops.corners(loop, True, to_world, angle=corner_angle, sharp=False)
-            followers = [(v, [(i, 1.0)], None) for i, v in enumerate(loop)]
-            lset = set(loop)
-            inner = [v for v in dict.fromkeys(v for f in comp for v in f.verts) if v not in lset]
-            for v in inner:
-                p = Vector(to_world(v.co))
-                ws = [1.0 / max((p - q).length_squared, 1e-12) for q in pts]
-                tot = sum(ws)
-                followers.append((v, [(i, w / tot) for i, w in enumerate(ws)], None))
-            out.append(CurvePath('PATCH', pts, True, followers, elements=list(comp) + loop + inner, corners=corners))
+            if len(comp) < 3 or not all(len(f.verts) == 4 for f in comp): continue
+            strip = _face_strip(comp)
+            if not strip: continue
+            order, closed = strip
+            cs = [f.calc_center_median() for f in order]
+            pts = [Vector(to_world(c)) for c in cs]
+            fol = {}
+            for i, f in enumerate(order):
+                for v in f.verts: fol.setdefault(v, []).append(i)
+            followers = []
+            m = len(pts)
+            def tangent(i):
+                a = pts[(i - 1) % m] if (closed or i > 0) else pts[i]
+                b = pts[(i + 1) % m] if (closed or i < m - 1) else pts[i]
+                t = b - a
+                return t.normalized() if t.length > EPS else Vector()
+            for v, idxs in fol.items():
+                w = 1.0 / len(idxs)
+                centre = sum((pts[i] for i in idxs), Vector()) / len(idxs)
+                off = Vector(to_world(v.co)) - centre
+                T = sum((tangent(i) for i in idxs), Vector())
+                if T.length > EPS:
+                    T.normalize()
+                    off -= T * off.dot(T)          # the width is across the strip, not along it
+                followers.append((v, [(i, w) for i in idxs], off))
+            verts = [v for f in order for v in f.verts]
+            out.append(CurvePath('FACE_STRIP', pts, closed, followers, elements=list(order) + list(dict.fromkeys(verts))))
         return out
     edges = [e for e in bm.edges if e.select and e.is_valid]
     for verts, closed in helper_ops.edge_paths(edges):

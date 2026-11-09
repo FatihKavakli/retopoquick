@@ -114,6 +114,8 @@ def phase_main(rf):
     s.tool('Strokes')
     on_row = lambda e: all(abs(s.W(v).y) < 1e-4 for v in e.verts)
     s.select(pred_e=on_row)
+    record('Strokes: curve handles are off by default (clean strokes); Alt C turns them on', rf.ch_sets() == [] and not rf.ch_visible())
+    rf.ch_toggle()
     before = s.state()
     t = time.perf_counter(); sets = rf.ch_sets(); build_ms = (time.perf_counter() - t) * 1000
     record('Strokes: an edge path selection gets one curve with handles; creating it moves nothing',
@@ -125,6 +127,18 @@ def phase_main(rf):
     hov = rf.ch_hover(s.scr(c))
     record('hover: the control point under the cursor is found (screen space); empty space finds nothing',
            hov is not None and hov[1] == 'point' and hov[2] == k and rf.ch_hover(s.scr(c + Vector((0, 3, 0)))) is None)
+    # zoom: the hit area stays the same in pixels (12 px off the dot still grabs it, zoomed in and out)
+    r3d = rf.actions.r3d
+    d0 = r3d.view_distance
+    zoom_hits = {}
+    for dist in (d0 * 0.4, d0 * 2.5):
+        r3d.view_distance = dist
+        bpy.context.view_layer.update()
+        p = s.scr(c)
+        h = rf.ch_hover(p + Vector((12, 0)))
+        zoom_hits[round(dist, 1)] = h is not None and h[1] == 'point' and h[2] == k
+    r3d.view_distance = d0
+    record('hover: 12 px off a control point still grabs it, zoomed in and out (screen-space hit area)', all(zoom_hits.values()), zoom_hits)
     # drag a control point 1 unit up: the path follows locally, offset to the source kept, topology same
     i = hs.ctrl[k].index
     pv = hs.path.followers[i][0]
@@ -202,18 +216,19 @@ def phase_main(rf):
         ok_kind = all(abs(b - a * 1.5) < 1e-3 for a, b in zip(w0, w1))
         rf.undo_pop()
     record('PolyStrips: a face strip gets handles at the face centres; scaling them scales the width', ok_kind)
-    # patch
+    # a 4x4 patch and a single face are not strips: no handles, the status bar says why
     s.select(pred_f=lambda f: all(-2 - 1e-4 <= s.W(v).x <= 2 + 1e-4 and -2 - 1e-4 <= s.W(v).y <= 2 + 1e-4 for v in f.verts))
-    sets = rf.ch_sets()
-    ok = len(sets) == 1 and sets[0].path.kind == 'PATCH'
-    if ok:
-        hs = sets[0]
-        inner = [v for v in rf.rftarget.bme.verts if -2 < s.W(v).x < 2 and -2 < s.W(v).y < 2]
-        p0 = {v: s.W(v) for v in inner}
-        s.drag(hs, 0, hs.ctrl[0].pos / s.k + Vector((0.6, 0.6, 0)))
-        ok = any((s.W(v) - p).length > 1e-3 for v, p in p0.items()) and s.state()[:3] == before[:3]
-        rf.undo_pop()
-    record('a face patch: handles on the perimeter, the inside follows', ok)
+    patch = rf.ch_sets() == [] and bool(getattr(rf, '_ch_note', None))
+    s.select(pred_f=lambda f: all(0 - 1e-4 <= s.W(v).x <= 1 + 1e-4 and 0 - 1e-4 <= s.W(v).y <= 1 + 1e-4 for v in f.verts))
+    single = rf.ch_sets() == [] and len(rf.get_selected_faces()) == 1
+    rf.update_statusbar(force=True)
+    record('a face patch or a single face gets no curve handles (vertices stay editable); the status bar explains',
+           patch and single and '3+ quads in a row' in (rf._statusbar_raw or ''), {'status': rf._statusbar_raw})
+    # handle dots: screen-space size and a hit area larger than the dot, independent of zoom
+    CH = sys.modules['retopoflow.retopoflow.rf.rf_curvehandles']
+    record('handle dots are large and their hit area is larger than the dot (screen space)',
+           CH.POINT_SIZE >= 14 and rf.drawing.scale(max(s.opts['action dist'], CH.HIT_MIN)) > rf.drawing.scale(CH.POINT_SIZE) / 2,
+           {'dot': CH.POINT_SIZE, 'hit': max(s.opts['action dist'], CH.HIT_MIN)})
 
 
 def phase_mirror(rf):

@@ -938,22 +938,9 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         self.move_settings.last_delta = delta
         set2D_vert = self.set2D_vert
 
+        dist = options['merge dist'] if options['automerge'] else None
         for bmv,xy in self.move_settings.bmverts_xys:
-            xy_updated = xy + delta
-            # check if xy_updated is "close" to any visible verts (in image plane)
-            # if so, snap xy_updated to vert position (in image plane)
-            if options['automerge']:
-                bmv1,d = self.accel_nearest2D_vert(point=xy_updated, vis_accel=self.move_settings.vis_accel, max_dist=options['merge dist'])
-                if bmv1 is None:
-                    set2D_vert(bmv, xy_updated)
-                    continue
-                xy1 = self.Point_to_Point2D(bmv1.co)
-                if not xy1:
-                    set2D_vert(bmv, xy_updated)
-                    continue
-                set2D_vert(bmv, xy1)
-            else:
-                set2D_vert(bmv, xy_updated)
+            set2D_vert(bmv, self.automerge_snap(bmv, xy + delta, self.move_settings.vis_accel, dist))
 
         self.update_verts_faces(self.move_settings.bmverts)
         self.dirty()

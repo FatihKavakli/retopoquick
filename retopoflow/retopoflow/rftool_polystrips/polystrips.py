@@ -654,6 +654,40 @@ class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
         gpustate.depth_test('LESS_EQUAL')
 
     @DrawCallbacks.on_draw('post2d')
+    def draw_connection_preview(self):
+        """
+        While a stroke is drawn: where the strip will connect (the ranked boundary edges at both ends)
+        or, for a closing stroke, that it becomes a ring. Nothing is built before the stroke ends; the
+        candidates are recomputed only when the stroke changed (one local edge query per end).
+        """
+        w = self.rfwidgets.get('brushstroke')
+        if w is None or self.rfwidget is not w or w._fsm.state != 'stroking': return
+        xys = list(w.stroke2D)
+        if self.actions.mouse is not None: xys.append(self.actions.mouse)
+        if len(xys) < 3: return
+        key = (len(xys), tuple(xys[-1]))
+        if getattr(self, '_ps_preview_key', None) != key:
+            self._ps_preview_key = key
+            closes = self._ps_closes(xys, w.radius)
+            ends = []
+            if not closes:
+                d0, d1 = self._ps_end_directions(xys)
+                for xy, d in ((xys[0], d0), (xys[-1], d1)):
+                    e = self._ps_boundary_edge_at(Point2D(xy), w.radius, toward=Vec2D(d))
+                    if e is not None: ends.append(e)
+            self._ps_preview = (closes, ends)
+        closes, ends = getattr(self, '_ps_preview', (False, []))
+        P2 = self.rfcontext.Point_to_Point2D
+        xf = self.rfcontext.rftarget.xform
+        color = (0.3, 1.0, 0.5, 1.0)
+        for e in ends:
+            if not e.is_valid: continue
+            a, b = (P2(Point(xf.l2w_point(v.co))) for v in e.verts)
+            if a is not None and b is not None: self.rfcontext.drawing.draw2D_line(a, b, color, width=5)
+        if closes:
+            self.rfcontext.drawing.draw2D_point(Point2D(xys[0]), (0.3, 1.0, 0.5, 0.3), radius=26, border=2.5, borderColor=color)
+
+    @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate({'main', 'move handle', 'rotate', 'scale'})
     def draw_post2d(self):
         self.rfcontext.drawing.set_font_size(12)

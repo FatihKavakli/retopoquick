@@ -94,6 +94,52 @@ def closes(points, *, min_tol, rel=0.15):
     return gap <= max(min_tol, rel * length) and extent > 2 * gap and extent > 2 * min_tol
 
 
+def close_seam(points, blend=0.08):
+    """
+    A hand-drawn closed stroke made into a smooth loop at its seam (only there): an overshoot past
+    the start is cut at the point nearest the start, then the last and first `blend` fraction of the
+    length are replaced by a cubic bridge tangent to the stroke on both sides (no kink, no
+    doubling back, no sudden spacing change). Returns the loop points without repeating the first.
+    """
+    pts = [Vector(p) for p in points]
+    if len(pts) < 8: return pts
+    n = len(pts)
+    j0 = int(n * 0.6)
+    j = min(range(j0, n), key=lambda k: (pts[k] - pts[0]).length)
+    if (pts[j] - pts[0]).length < (pts[-1] - pts[0]).length: pts = pts[:j + 1]      # overshoot: cut it
+    # already smooth where it closes (gap like the stroke's own spacing, no kink): left as it is
+    segs = sorted((b - a).length for a, b in zip(pts, pts[1:]))
+    turns = sorted((pts[k] - pts[k - 1]).angle(pts[k + 1] - pts[k], 0.0) for k in range(1, len(pts) - 1))
+    seg_med, turn_med = segs[len(segs) // 2], turns[len(turns) // 2]
+    chord = pts[0] - pts[-1]
+    if chord.length <= 2 * seg_med + 1e-12:
+        if chord.length < 1e-12: return pts[:-1]
+        a_in = (pts[-1] - pts[-2]).angle(chord, 0.0)
+        a_out = chord.angle(pts[1] - pts[0], 0.0)
+        if max(a_in, a_out) <= 2 * turn_med + 0.05: return pts
+    L = polyline_length(pts)
+    w = L * blend
+    def cut(seq):
+        acc, k = 0.0, 0
+        while k < len(seq) - 2 and acc < w:
+            acc += (seq[k + 1] - seq[k]).length; k += 1
+        return k
+    h = cut(pts)                         # first kept index at the head
+    t = len(pts) - 1 - cut(pts[::-1])    # last kept index at the tail
+    if t - h < 4: return pts
+    a, b = pts[t], pts[h]
+    ta = (pts[t] - pts[max(t - 3, h)]).normalized()
+    tb = (pts[min(h + 3, t)] - pts[h]).normalized()
+    d = (b - a).length / 3
+    c1, c2 = a + ta * d, b - tb * d
+    m = max(2, int(round((cut(pts) + cut(pts[::-1])) or 4)))
+    bridge = []
+    for i in range(1, m):
+        u = i / m
+        bridge.append(a * (1 - u) ** 3 + c1 * 3 * u * (1 - u) ** 2 + c2 * 3 * u * u * (1 - u) + b * u ** 3)
+    return pts[h:t + 1] + bridge
+
+
 def rail_span(rail, points):
     '''
     The part of an ordered rail (vertex positions) a stroke drawn along it covers: the stroke points
@@ -142,7 +188,9 @@ def distribute(points, count, *, closed=False, split_angle=60.0, smooth=0.0):
     spans in proportion to its length with even arc-length spacing.
     '''
     pts = [Vector(p) for p in points]
-    if closed and (pts[0] - pts[-1]).length > 1e-9: pts.append(pts[0].copy())
+    if closed:
+        pts = close_seam(pts)                     # smooth, local seam (no kink / overshoot where it closes)
+        if (pts[0] - pts[-1]).length > 1e-9: pts.append(pts[0].copy())
     L = polyline_length(pts)
     if L < 1e-12: raise StrokeError('stroke too short')
     pts = resample(pts, L / max(200, count * 8))

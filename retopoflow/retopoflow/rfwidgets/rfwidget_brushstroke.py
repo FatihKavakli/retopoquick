@@ -198,6 +198,16 @@ class RFWidget_BrushStroke_Factory:
                 gpustate.depth_mask(True)
 
             @DrawCallbacks.on_draw('post2d')
+            @FSM.onlyinstate({'main','stroking'})
+            def draw_brush_offsurface(self):
+                # off the source the 3D brush has nothing to lie on: drawn in screen space instead
+                if self.hit or self.actions.mouse is None: return
+                gpustate.blend('ALPHA')
+                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius, self.outer_border_color, width=7)
+                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius, self.outer_color, width=1)
+                Globals.drawing.draw2D_circle(self.actions.mouse, self.inner_radius, self.inner_color, width=1)
+
+            @DrawCallbacks.on_draw('post2d')
             @FSM.onlyinstate('stroking')
             def draw_line(self):
                 # draw brush strokes (screen space)

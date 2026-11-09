@@ -196,23 +196,22 @@ class TestAdapters(Base):
         self.assertEqual(topo(bm), t0)
         bm.free()
 
-    def test_patch_inside_follows_the_perimeter(self):
+    def test_face_selection_rules(self):
+        """1 or 2 faces, an L-turn and a 2x2 patch give no curve; 3+ quads in a row give a face strip."""
         bm, vs = grid(6)
-        for f in bm.faces:
-            f.select = all(1 <= v.co.x <= 5 and 1 <= v.co.y <= 5 for v in f.verts)
-        path, hs = self.one(bm)
-        self.assertEqual(path.kind, 'PATCH')
-        k = next(j for j, c in enumerate(hs.ctrl) if tuple(path.points[c.index]) == (5.0, 3.0, 0.0)) if any(
-            tuple(path.points[c.index]) == (5.0, 3.0, 0.0) for c in hs.ctrl) else len(hs.ctrl) // 2
-        hs.move_point(k, hs.ctrl[k].pos + Vector((1, 0, 0)))
-        st = self.start(path)
-        new = self.C.apply(hs, st)
-        moved = {v: (new[v] - st[v]).length for v in st}
-        inner = [v for v in st if 1 < v.co.x < 5 and 1 < v.co.y < 5]
-        self.assertTrue(any(moved[v] > 1e-3 for v in inner))                               # the inside follows
-        self.assertTrue(all(moved[v] < 1.0 + 1e-6 for v in inner))
-        outside = [v for v in bm.verts if v not in st]
-        self.assertTrue(outside)                                                          # (only followers move)
+        def sel(pred):
+            for f in bm.faces: f.select = pred(f)
+            return [p.kind for p in self.C.paths_from_selection(bm, IDENT)]
+        cx = lambda f: f.calc_center_median().x
+        cy = lambda f: f.calc_center_median().y
+        self.assertEqual(sel(lambda f: cx(f) < 1 and cy(f) < 1), [])                                   # 1 face
+        self.assertEqual(sel(lambda f: cx(f) < 2 and cy(f) < 1), [])                                   # 2 faces
+        self.assertEqual(sel(lambda f: cx(f) < 3 and cy(f) < 1), ['FACE_STRIP'])                       # 3 in a row
+        self.assertEqual(sel(lambda f: cy(f) < 1), ['FACE_STRIP'])                                     # a long strip
+        self.assertEqual(sel(lambda f: (cx(f) < 2 and cy(f) < 1) or (1 < cx(f) < 2 and cy(f) < 2)), [])  # an L-turn
+        self.assertEqual(sel(lambda f: cx(f) < 2 and cy(f) < 2), [])                                   # a 2x2 patch
+        path = self.C.paths_from_selection(bm, IDENT) if sel(lambda f: cy(f) < 1) else []
+        self.assertEqual(len(path[0].points), 6)                                                        # ordered: one point per face
         bm.free()
 
     def test_non_uniform_scale_and_surface(self):

@@ -226,21 +226,8 @@ class Knife(RFTool, Knife_Insert):
 
         for bmv,xy in self.bmverts_xys:
             if not xy: continue
-            xy_updated = xy + delta
-            # check if xy_updated is "close" to any visible verts (in image plane)
-            # if so, snap xy_updated to vert position (in image plane)
-            if options['knife automerge']:
-                bmv1,d = self.rfcontext.accel_nearest2D_vert(point=xy_updated, vis_accel=self.move_opts['vis_accel'], max_dist=options['knife merge dist'])
-                if bmv1 is None:
-                    set2D_vert(bmv, xy_updated)
-                    continue
-                xy1 = self.rfcontext.Point_to_Point2D(bmv1.co)
-                if not xy1:
-                    set2D_vert(bmv, xy_updated)
-                    continue
-                set2D_vert(bmv, xy1)
-            else:
-                set2D_vert(bmv, xy_updated)
+            dist = options['knife merge dist'] if options['knife automerge'] else None
+            set2D_vert(bmv, self.rfcontext.automerge_snap(bmv, xy + delta, self.move_opts['vis_accel'], dist))
 
         self.rfcontext.update_verts_faces(self.bmverts)
         self.rfcontext.dirty()

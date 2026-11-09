@@ -389,5 +389,31 @@ class TestEditing(StripTestCase):
         self.valid()
 
 
+
+class TestClosedStrips(StripTestCase):
+    """Rings (circle, ellipse, irregular closed shapes): the last cross section is the first one."""
+
+    def ring(self, rx, ry, n=60, gap=0.05, wobble=0.0):
+        return [Vector((rx * math.cos(a) * (1 + wobble * math.sin(3 * a)), ry * math.sin(a) * (1 + wobble * math.sin(3 * a)), 0))
+                for a in (2 * math.pi * k / n * (1 - gap) for k in range(n + 1))]
+
+    def test_rings_close(self):
+        for label, pts in (('circle', self.ring(1, 1)), ('ellipse', self.ring(1.6, 0.7)), ('irregular', self.ring(1.2, 1, wobble=0.15))):
+            self.bm.free(); self.bm = bmesh.new()
+            r = self.build(pts, Plane(), closed=True)
+            faces = r['faces']
+            self.assertTrue(r['closed'], label)
+            self.valid()
+            # a ring: no open ends, every vertex in exactly 2 faces, as many verts as 2 x faces
+            self.assertTrue(all(len(v.link_faces) == 2 for v in self.bm.verts), label)
+            self.assertEqual(len(self.bm.verts), 2 * len(faces), label)
+            self.assertEqual(sum(1 for e in self.bm.edges if len(e.link_faces) == 1), 2 * len(faces), label)
+
+    def test_tiny_ring_is_refused(self):
+        with self.assertRaises(self.S.StripError):
+            self.build(self.ring(0.04, 0.04, n=12), Plane(), closed=True, width=0.2)
+        self.assertEqual(len(self.bm.verts), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

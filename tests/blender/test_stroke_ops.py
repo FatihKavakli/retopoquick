@@ -122,6 +122,23 @@ class TestShapeRecognition(KTestCase):
         self.assertFalse(K.closes([Vector((x, 0, 0)) for x in range(0, 400, 10)], min_tol=20), 'line')
         self.assertFalse(K.closes([Vector((0, 0, 0)), Vector((5, 0, 0)), Vector((10, 0, 0)), Vector((2, 0, 0))], min_tol=20), 'scribble')
 
+    def test_closed_seam_is_smooth(self):
+        """A circle drawn with a gap or an overshoot closes without a kink, a fold-back or a spacing jump."""
+        K = self.K
+        def check(points, label):
+            loop = K.distribute(points, 16, closed=True, split_angle=180)
+            n = len(loop)
+            lens = [(loop[(i + 1) % n] - loop[i]).length for i in range(n)]
+            turns = [math.degrees((loop[i] - loop[i - 1]).angle(loop[(i + 1) % n] - loop[i])) for i in range(n)]
+            radii = [p.length for p in loop]
+            self.assertLess(max(lens) / min(lens), 1.3, f'{label}: spacing {min(lens):.1f}..{max(lens):.1f}')
+            self.assertLess(max(turns), 22.5 * 1.6, f'{label}: max turn {max(turns):.1f} (even: 22.5)')
+            self.assertLess(max(abs(r - 100) for r in radii), 8, f'{label}: radius {min(radii):.1f}..{max(radii):.1f}')
+        circ = lambda t: Vector((100 * math.cos(2 * math.pi * t), 100 * math.sin(2 * math.pi * t), 0))
+        check([circ(k / 80 * 0.94) for k in range(81)], 'gap')
+        check([circ(k / 80 * 1.12) for k in range(81)], 'overshoot')
+        check([circ(k / 80 * 1.12) + Vector((0, 0, 0)) + (Vector((0, 6, 0)) if k > 70 else Vector()) for k in range(81)], 'overshoot, wobbly end')
+
     def test_rail_span_follows_the_stroke_length(self):
         K = self.K
         rail = [Vector((i, 0, 0)) for i in range(7)]                 # 6 selected edges

@@ -32,7 +32,7 @@ from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import iter_pairs
 
 from ..rfwidget import RFWidget
-from ..rfmesh import strip_ops, mesh_ops, topology_check
+from ..rfmesh import strip_ops, stroke_ops, mesh_ops, topology_check
 from ...addon_common.common.maths import Point, Point2D
 from ...config.options import options
 from .polystrips_utils import (
@@ -95,13 +95,44 @@ class PolyStrips_Ops:
         d = (Vector(depth_point) - Vector(r0.o)).length
         return (Vector(r0.o) + Vector(r0.d) * d - Vector(r1.o) - Vector(r1.d) * d).length
 
-    def _ps_boundary_edge_at(self, xy, radius):
+    def _ps_boundary_edge_at(self, xy, radius, toward=None):
+        """
+        The boundary (or face-less wire) edge a free stroke end attaches to, or None. Junction aware:
+        every boundary / wire edge within the brush is a candidate, not only the single nearest edge
+        (at a junction that is often an inner edge, and the end used to stay unattached). Candidates
+        are ranked by screen distance and by how squarely they sit across the stroke direction
+        `toward` (a strip continues through an edge, not along it).
+        """
         rf = self.rfcontext
-        bme, _ = rf.accel_nearest2D_edge(point=xy, max_dist=radius)
-        # boundary edges and face-less (wire) edges: edge-only topology is continued like a boundary
-        if bme is not None and len(bme.link_faces) <= 1:
-            return mesh_ops.unwrap(bme)
-        return None
+        vis = rf.get_accel_visible()
+        if not vis: return None
+        r = rf.drawing.scale(radius)
+        P2 = rf.Point_to_Point2D
+        p0 = Vector((xy.x, xy.y))
+        best = None
+        for e in (vis.get_edges(xy, r) or ()):
+            if len(e.link_faces) > 1: continue
+            a, b = (P2(v.co) for v in e.verts)
+            if a is None or b is None: continue
+            a, b = Vector((a.x, a.y)), Vector((b.x, b.y))
+            ab = b - a
+            t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p0 - a).dot(ab) / ab.length_squared))
+            d = (a + ab * t - p0).length
+            if d > r: continue
+            score = d / max(r, 1e-6)
+            if toward is not None and toward.length > 1e-6 and ab.length > 1e-6:
+                score += 0.75 * abs(ab.normalized().dot(Vector((toward.x, toward.y)).normalized()))
+            if best is None or score < best[0]: best = (score, e)
+        return mesh_ops.unwrap(best[1]) if best else None
+
+    def _ps_end_directions(self, xys):
+        """Stroke direction at its start and end (screen), over a few points."""
+        k = min(5, len(xys) - 1)
+        return (xys[k] - xys[0]), (xys[-1] - xys[-1 - k])
+
+    def _ps_closes(self, xys, radius):
+        """Is the stroke meant to be a ring (circle, ellipse, rounded or irregular closed shape)?"""
+        return stroke_ops.closes([Vector((p.x, p.y, 0)) for p in xys], min_tol=radius * self.drawing.get_dpi_mult())
 
     def _ps_face_at(self, xy):
         """The visible target face under the screen point (containment), or None."""
@@ -187,6 +218,7 @@ class PolyStrips_Ops:
         bm = rf.rftarget.bme
 
         chain = None
+        closed = False
         adjusted = []
         if options['polystrips alongside']:
             chain_edges = self._ps_alongside_edges([xy for xy, _ in hits], radius)
@@ -213,12 +245,17 @@ class PolyStrips_Ops:
                 self._ps_reject('the stroke is too short outside the existing faces')
                 return
             xy0, xy1 = hits[0][0], hits[-1][0]
-            # a free end near a boundary edge (within the brush) attaches to it, as before
-            if start is None: start = self._ps_boundary_edge_at(xy0, radius)
-            if end is None: end = self._ps_boundary_edge_at(xy1, radius)
-            if end is start: end = None
+            # a free stroke whose ends meet (relative to its size) is a ring; otherwise a free end near
+            # boundary edges (within the brush) attaches to the best ranked one
+            closed = start is None and end is None and self._ps_closes([xy for xy, _ in hits], radius)
+            if not closed:
+                d0, d1 = self._ps_end_directions([xy for xy, _ in hits])
+                if start is None: start = self._ps_boundary_edge_at(xy0, radius, toward=d0)
+                if end is None: end = self._ps_boundary_edge_at(xy1, radius, toward=d1)
+                if end is start: end = None
 
         pts = [Vector(p) for _, p in hits]
+        if closed: pts = stroke_ops.close_seam(pts)          # the shared, local seam smoothing (Strokes too)
         rf.undo_push('stroke')
         pix = self._ps_pixel_size(hits[0][0], pts[0]) or 0.0
         brush_width = 2 * radius * self.drawing.get_dpi_mult() * pix if pix else 0.0
@@ -226,6 +263,9 @@ class PolyStrips_Ops:
         if chain:
             if method == 'SNAPPED': width = brush_width
             attempts = [dict(label='', chain=[Vector(to_world(v.co)) for v in chain], side=pts[len(pts) // 2], width=width)]
+        elif closed:
+            attempts = [dict(label=label, pts=pts, start=None, end=None, width=width * f, closed=True)
+                        for label, f in (('', 1.0), ('width x0.75', 0.75), ('width x0.5', 0.5))]
         else:
             attempts = self._ps_attempts(pts, start, end, width, to_world, [xy for xy, _ in hits], radius)
         faces, first_error = None, None
@@ -244,7 +284,8 @@ class PolyStrips_Ops:
                     res = strip_ops.build(bm, at['pts'], width=w, project=project, normal=normal,
                                           to_world=to_world, to_local=to_local,
                                           split_angle=options['polystrips split angle'],
-                                          start_edge=s_e, end_edge=e_e if e_e is not s_e else None, size_method=method)
+                                          start_edge=s_e, end_edge=e_e if e_e is not s_e else None, size_method=method,
+                                          closed=at.get('closed', False))
                 problems = self._ps_validate(res['faces'], to_world)
                 if not problems:
                     faces = res['faces']

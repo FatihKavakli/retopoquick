@@ -1217,11 +1217,43 @@ class RetopoFlow_Target:
     #######################################################
 
 
+    # ---- shared proximity merge (every tool that moves vertices: G, PolyPen, Select, Knife, Strokes)
+    #   move:   automerge_snap() snaps a moved vertex onto a visible vertex within the merge distance
+    #           (pixels, UI scaled) and remembers the pair -> drawn as the merge preview
+    #   commit: merge_verts_by_dist() merges the pairs that are still valid (merge_ok); cancel / undo
+    #           leave nothing behind (the preview is only drawn while a pair still coincides)
+
+    def automerge_snap(self, bmv, xy, vis_accel, merge_dist):
+        """The screen position for a moved vertex: `xy`, or the position of the visible vertex it snaps to."""
+        preview = self.__dict__.setdefault('_merge_preview', {})
+        if merge_dist:
+            bmv1, _ = self.accel_nearest2D_vert(point=xy, vis_accel=vis_accel, max_dist=merge_dist)
+            xy1 = self.Point_to_Point2D(bmv1.co) if bmv1 else None
+            if xy1:
+                preview[bmv] = bmv1
+                return xy1
+        preview.pop(bmv, None)
+        return xy
+
+    @staticmethod
+    def merge_ok(bmv, bmv1):
+        """
+        Context check before merging two vertices that coincide on screen: they must also be close in
+        the world (relative to their own edges: a vertex on another surface layer or island behind it
+        is not merged), and not the same vertex.
+        """
+        a, b = getattr(bmv, 'bmelem', bmv), getattr(bmv1, 'bmelem', bmv1)       # raw BMesh (local space)
+        if a is b or not (a.is_valid and b.is_valid): return False
+        lens = [e.calc_length() for v in (a, b) for e in v.link_edges if not (a in e.verts and b in e.verts)]
+        if not lens: return True
+        return (a.co - b.co).length <= 0.5 * min(lens)
+
     def merge_verts_by_dist(self, bmverts, merge_dist, *, select_merged=True):
         """ Merging colocated visible verts """
 
         # TODO: remove colocated faces
 
+        self.__dict__['_merge_preview'] = {}
         if merge_dist is None: return
 
         bmverts = set(bmverts)
@@ -1231,11 +1263,13 @@ class RetopoFlow_Target:
             symmetry=False,
         )
         snappable_bmverts = { bmv for bmv in accel_data.verts if bmv not in bmverts }
-        kwargs = { 'max_dist': self.drawing.scale(merge_dist), 'vis_accel': accel_data }
+        # (accel_nearest2D_vert scales max_dist by the UI scale itself: the same distance as the snap)
+        kwargs = { 'max_dist': merge_dist, 'vis_accel': accel_data }
         update_verts = []
         for bmv in bmverts:
             if not (xy := self.Point_to_Point2D(bmv.co)): continue
             if not (bmv1 := self.accel_nearest2D_vert(point=xy, **kwargs)[0]): continue
+            if not self.merge_ok(bmv, bmv1): continue
             bmv1.merge_robust(bmv)
             update_verts.append(bmv1)
 

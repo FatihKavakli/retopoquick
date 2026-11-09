@@ -420,6 +420,18 @@ class RetopoFlow_Drawing:
         self.drawing.draw2D_point(p, theme.snap_color(res.kind), radius=6, border=2, borderColor=theme['snap border'])
 
     @DrawCallbacks.on_draw('post2d')
+    def draw_merge_preview(self):
+        """The vertices moved vertices will merge into on release (shared proximity merge)."""
+        pairs = self.__dict__.get('_merge_preview')
+        if not pairs: return
+        P2 = self.Point_to_Point2D
+        for bmv, bmv1 in list(pairs.items()):
+            if not (bmv.is_valid and bmv1.is_valid): continue
+            p, q = P2(bmv1.co), P2(bmv.co)
+            if p is None or q is None or (p - q).length > 1.5: continue      # not snapped any more (moved / cancelled)
+            self.drawing.draw2D_point(p, (1.0, 0.8, 0.2, 0.25), radius=22, border=2.5, borderColor=(1.0, 0.8, 0.2, 1.0))
+
+    @DrawCallbacks.on_draw('post2d')
     def draw_error_message(self):
         '''Viewport feedback after an action failed and was undone (see rf_undo).'''
         if not hasattr(self, 'overlays'): return

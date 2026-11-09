@@ -148,6 +148,8 @@ default_rf_keymaps = {
     # widget
     'brush': ['LEFTMOUSE', 'LEFTMOUSE+DOUBLE', 'LEFTMOUSE+DRAG'],
     'brush alt': ['SHIFT+LEFTMOUSE', 'SHIFT+LEFTMOUSE+DOUBLE', 'SHIFT+LEFTMOUSE+DRAG'],
+    'brush pinch':   ['CTRL+LEFTMOUSE', 'CTRL+LEFTMOUSE+DOUBLE', 'CTRL+LEFTMOUSE+DRAG'],      # Tweak
+    'brush magnify': ['SHIFT+LEFTMOUSE', 'SHIFT+LEFTMOUSE+DOUBLE', 'SHIFT+LEFTMOUSE+DRAG'],   # Tweak
     'brush radius': ['F'],
     'brush radius increase': ['RIGHT_BRACKET', 'CTRL+RIGHT_BRACKET'],
     'brush radius decrease': ['LEFT_BRACKET', 'CTRL+LEFT_BRACKET'],

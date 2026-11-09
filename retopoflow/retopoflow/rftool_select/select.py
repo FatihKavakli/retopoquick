@@ -220,13 +220,8 @@ class Select(RFTool):
         set2D_vert = self.rfcontext.set2D_vert
         for bmv,xy in self.move_data.bmverts_xys:
             if not xy: continue
-            xy_updated = xy + delta
-            if options['select automerge']:
-                # snap xy_updated to any visible verts close enough to current xy_updated (in image plane)
-                bmv1, _ = self.rfcontext.accel_nearest2D_vert(point=xy_updated, vis_accel=self.move_data.vis_accel, max_dist=options['select merge dist'])
-                xy1 = self.rfcontext.Point_to_Point2D(bmv1.co) if bmv1 else None
-                if xy1: xy_updated = xy1
-            set2D_vert(bmv, xy_updated)
+            dist = options['select merge dist'] if options['select automerge'] else None
+            set2D_vert(bmv, self.rfcontext.automerge_snap(bmv, xy + delta, self.move_data.vis_accel, dist))
         self.rfcontext.update_verts_faces(self.move_data.bmverts)
         self.rfcontext.dirty()
 

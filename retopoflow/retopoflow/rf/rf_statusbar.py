@@ -88,6 +88,8 @@ class RetopoFlow_StatusBar:
         text = rftool.statusbar
         if self.ch_option_key() in options.default_options and rftool.name not in ('Tweak', 'Relax'):
             text += '\t{{curve handles toggle}} ' + ('Hide' if self.ch_visible() else 'Show') + ' curve handles'
+            note = getattr(self, '_ch_note', None) if self.ch_visible() else None
+            if note: text += '\t' + note
         ret = getattr(self, '_rftool_return', None)
         prefix = f'{ret.name} → {rftool.name}' if ret and ret != rftool else rftool.name
         return f'{prefix}: {text}'

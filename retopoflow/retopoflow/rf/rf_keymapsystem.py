@@ -394,6 +394,8 @@ keymap_details = [
     ('Brush Actions', [
         ('brush', 'Brush'),
         ('brush alt', 'Brush (alt)'),
+        ('brush pinch', 'Tweak: pinch brush'),
+        ('brush magnify', 'Tweak: magnify brush'),
         ('brush radius', 'Change brush radius'),
         ('brush radius increase', 'Increase brush radius'),
         ('brush radius decrease', 'Decrease brush radius'),
