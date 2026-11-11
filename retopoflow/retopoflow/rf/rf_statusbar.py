@@ -59,7 +59,7 @@ WIDGET_STATES = {
 CURVE_HOVER = {
     'point':  'Curve point: drag to move\t{{curve handle type}} Handle type\t{{curve handle remove}} Remove point',
     'handle': 'Curve handle: drag to shape the curve',
-    'curve':  '{{curve handle insert}} Insert curve point',
+    'curve':  '{{curve handle insert}} Insert a curve point here (double-click and hold: insert and drag)',
 }
 CURVE_DRAG = 'Dragging curve handle: release to confirm\t{{cancel}} Cancel'
 

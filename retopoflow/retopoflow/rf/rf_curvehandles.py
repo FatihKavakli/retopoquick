@@ -31,11 +31,20 @@ Strokes, RF4), Alt C toggles it.
     reverts the drag) / Esc restores exactly
     V on a point: handle type AUTO -> VECTOR -> CORNER; I on the curve: insert a point;
     X / Del on a point: remove it. Every edit is one RF undo step.
+    Double-click the curve (anywhere between points): a point is inserted where it was clicked
+    (de Casteljau split: the curve keeps its shape) and follows the mouse while the button is
+    held; Esc removes it again. A single click on the curve belongs to the curve layer (it starts
+    the double-click) instead of selecting under it. Control points only: an insertion never
+    changes the mesh topology.
 
 Handle sets are rebuilt only when the target version (topology / selection), the tool or the
 visibility changes, or when a set's elements went stale (undo, another tool's edit). Drawing uses
-the cached sets; nothing scans the mesh per frame.
+the cached sets; nothing scans the mesh per frame. Edited sets are stored with every RF undo step
+(by vertex index) and put back on undo / redo, so inserted points and handle types come back with
+the mesh. The curve's screen projection (hover) is cached per set edit and view.
 '''
+
+import time
 
 from mathutils import Vector, Matrix
 
@@ -44,6 +53,7 @@ from ...addon_common.common.fsm import FSM
 from ...addon_common.common.globals import Globals
 from ...addon_common.common.maths import Point, Point2D
 from ...addon_common.common.blender import tag_redraw_all
+from ...addon_common.common import blender_preferences as bprefs
 from ...config.options import options
 from ..rfmesh import curve_handles
 
@@ -54,6 +64,9 @@ HOVER_COLOR = (1.0, 1.0, 0.3, 1.0)
 ACTIVE_COLOR = (0.3, 1.0, 0.45, 1.0)
 # screen-space sizes (px before UI scale; the point shader's `radius` is the dot's diameter)
 POINT_SIZE, POINT_HOT, TIP_SIZE, HIT_MIN = 16, 20, 11, 16
+CURVE_SAMPLES = 16          # projected samples per segment for the curve hit test (then refined)
+DOUBLE_DIST = 8             # px: the second press of a double-click must be this close to the first
+INSERT_EPS = 1e-3           # an insertion this close to a control point is that point (no insert)
 
 
 class RetopoFlow_CurveHandles:
@@ -126,12 +139,51 @@ class RetopoFlow_CurveHandles:
         except Exception as e:
             print(f'RetopoFlow curve handles: {e}')
             self._ch_sets = []
+        self._ch_screen = {}
+        pending, self._ch_pending = getattr(self, '_ch_pending', None), None
+        if pending: self.ch_layout_apply(pending)
         # faces selected but no ordered strip among them: say why there are no handles (status bar)
         self._ch_note = None
         if not self._ch_sets and any(f.select for f in self.rftarget.bme.faces):
             self._ch_note = 'Curve handles need 3+ quads in a row'
         self._ch_key = key
         return self._ch_sets
+
+    # ------------------------------------------------------------------ undo / redo of the curve state
+
+    def ch_layout_state(self):
+        '''The edited handle sets (control points, parameters, creation positions and offsets) keyed
+        by their vertices' indices; stored with every RF undo step (None: nothing edited).'''
+        sets = [hs for hs in (getattr(self, '_ch_sets', None) or []) if hs.version and not hs.path.stale()]
+        if not sets: return None
+        index = {v: i for i, v in enumerate(self.rftarget.bme.verts)}
+        out = {}
+        for hs in sets:
+            key = tuple(index.get(v, -1) for v, _, _ in hs.path.followers)
+            ctrl, params, base = hs.snapshot()
+            out[key] = (ctrl, params, base,
+                        {index[v]: Vector(p) for v, p in getattr(hs, 'start', {}).items() if v in index},
+                        {index[v]: o for v, o in getattr(hs, 'offsets', {}).items() if v in index},
+                        hs.version)
+        return out
+
+    def ch_restore_layout(self, layout):
+        '''Undo / redo restored a state: its curve layout is applied when the sets are rebuilt.'''
+        self._ch_pending = layout
+        self.ch_invalidate()
+
+    def ch_layout_apply(self, layout):
+        verts = list(self.rftarget.bme.verts)
+        index = {v: i for i, v in enumerate(verts)}
+        for hs in self._ch_sets:
+            rec = layout.get(tuple(index.get(v, -1) for v, _, _ in hs.path.followers))
+            if rec is None: continue
+            ctrl, params, base, start, offsets, version = rec
+            if len(params) != len(hs.path.points) or not start: continue
+            hs.restore((ctrl, params, base))
+            hs.version = version
+            hs.start = {verts[i]: Vector(p) for i, p in start.items() if i < len(verts)}
+            hs.offsets = {verts[i]: o for i, o in offsets.items() if i < len(verts)}
 
     # ------------------------------------------------------------------ hover
 
@@ -157,13 +209,55 @@ class RetopoFlow_CurveHandles:
                         q = P2(Point(tip))
                         if q is not None: consider((Vector(q) - xy).length, (hs, 'handle', k, side))
         if best: return best[1]
-        for hs in self.ch_sets():                               # the curve itself (insertion)
-            for s in range(hs.segments()):
-                for j in range(13):
-                    t = j / 12
-                    q = P2(Point(hs.eval_param(s, t)))
-                    if q is not None: consider((Vector(q) - xy).length, (hs, 'curve', s, t))
-        return best[1] if best else None
+        hit = self.ch_curve_hit(xy, r)                          # the curve itself (insertion)
+        return (hit[0], 'curve', hit[1], hit[2]) if hit else None
+
+    def ch_curve_hit(self, xy, r):
+        '''(set, segment, t, px) of the curve point nearest to region point xy within r px: the
+        distance to the projected curve (a polyline of CURVE_SAMPLES per segment, so straight and
+        curved segments, open and closed paths alike), then t refined on the curve itself, so the
+        result is the clicked spot (not a sample, the segment middle or a vertex).'''
+        xy = Vector(xy)
+        P2 = self.Point_to_Point2D
+        view = self.get_view_version()
+        cache = self.__dict__.setdefault('_ch_screen', {})
+        best = None
+        for hs in self.ch_sets():
+            ent = cache.get(id(hs))
+            if ent is None or ent[0] is not hs or ent[1] != (view, hs.version):
+                segs = []
+                for s in range(hs.segments()):
+                    pts = [P2(Point(hs.eval_param(s, j / CURVE_SAMPLES))) for j in range(CURVE_SAMPLES + 1)]
+                    segs.append([Vector(p) if p is not None else None for p in pts])
+                ent = cache[id(hs)] = (hs, (view, hs.version), segs)
+            for s, pts in enumerate(ent[2]):
+                for j in range(CURVE_SAMPLES):
+                    a, b = pts[j], pts[j + 1]
+                    if a is None or b is None: continue
+                    ab = b - a
+                    l2 = ab.length_squared
+                    u = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, (xy - a).dot(ab) / l2))
+                    d = (a + ab * u - xy).length
+                    if d <= r and (best is None or d < best[3]): best = (hs, s, (j + u) / CURVE_SAMPLES, d)
+        if best is None: return None
+        hs, s, t, d = best
+        def dist(tt):
+            q = P2(Point(hs.eval_param(s, tt)))
+            return (Vector(q) - xy).length if q is not None else float('inf')
+        lo, hi = max(0.0, t - 1.0 / CURVE_SAMPLES), min(1.0, t + 1.0 / CURVE_SAMPLES)
+        g = 0.3819660112501051
+        a, b = lo + g * (hi - lo), hi - g * (hi - lo)
+        fa, fb = dist(a), dist(b)
+        for _ in range(30):                                     # golden-section search on the curve
+            if fa <= fb:
+                hi, b, fb = b, a, fa
+                a = lo + g * (hi - lo); fa = dist(a)
+            else:
+                lo, a, fa = a, b, fb
+                b = hi - g * (hi - lo); fb = dist(b)
+        tt = (lo + hi) / 2
+        dt = dist(tt)
+        return (hs, s, tt, dt) if dt <= d + 1e-6 else (hs, s, t, d)
 
     def ch_shows_handles(self, hs, k):
         c = hs.ctrl[k]
@@ -175,6 +269,13 @@ class RetopoFlow_CurveHandles:
     def ch_handle_input(self):
         '''Curve handle input before the tool sees the event. Returns an FSM state, True (consumed)
         or None.'''
+        if getattr(self, '_ch_eat', False):
+            jp = self.actions.just_pressed or ''
+            if '+CLICK' in jp or '+DOUBLE' in jp:               # the release of the drag's button
+                self._ch_eat = False
+                self.actions.unpress()
+                return True
+            if not self.actions.using('action', ignoredrag=True): self._ch_eat = False
         if self.actions.pressed('curve handles toggle'):
             self.ch_toggle()
             return True
@@ -196,11 +297,55 @@ class RetopoFlow_CurveHandles:
         if kind == 'point' and self.actions.pressed('curve handle remove'):
             self.ch_edit(lambda: hs.remove(k), 'remove curve point', hs)
             return True
-        if kind == 'curve' and self.actions.pressed('curve handle insert'):
-            if 0.0 < side < 1.0:
-                self.ch_edit(lambda: hs.insert(k, side), 'insert curve point', hs)
-            return True
+        if kind == 'curve':
+            inside = INSERT_EPS < side < 1.0 - INSERT_EPS
+            press, click = self.ch_double_keys()
+            # second press of a double-click on the curve: insert where it was clicked and drag it
+            if self.actions.just_pressed in press and self.ch_second_press():
+                self.actions.unpress()
+                self._ch_click = None
+                return self.ch_insert_drag(hs, k, side) if inside else True
+            # the first click on the curve is the curve layer's (no selection change under it)
+            if click and self.actions.pressed(click, unpress=False):
+                self.actions.unpress()
+                self._ch_click = (time.time(), Vector(self.actions.mouse))
+                return True
+            # I (or a double-click whose second press was not caught above): insert, no drag
+            if self.actions.pressed('curve handle insert'):
+                if inside: self.ch_edit(lambda: hs.insert(k, side), 'insert curve point', hs)
+                return True
         return None
+
+    def ch_double_keys(self):
+        '''(second press, single click) actions of the double-click bindings of 'curve handle insert'
+        (the keymap's LEFTMOUSE+DOUBLE gives LEFTMOUSE and LEFTMOUSE+CLICK).'''
+        dbl = [a[:-len('+DOUBLE')] for a in self.actions.convert('curve handle insert') if a.endswith('+DOUBLE')]
+        return set(dbl), {a + '+CLICK' for a in dbl}
+
+    def ch_second_press(self):
+        c = getattr(self, '_ch_click', None)
+        m = self.actions.mouse
+        if not c or m is None: return False
+        return (time.time() - c[0] <= bprefs.mouse_doubleclick()
+                and (Vector(m) - c[1]).length <= self.drawing.scale(DOUBLE_DIST))
+
+    def ch_insert_drag(self, hs, s, t):
+        '''Double-click on the curve: one undo step; a control point inserted at (s, t) (de Casteljau:
+        the curve, so the mesh, is unchanged), made active and dragged while the button is held.
+        Cancel restores the state before the insertion.'''
+        self.undo_push('insert curve point')
+        self.ch_prepare(hs)
+        pre = hs.snapshot()
+        try:
+            k = hs.insert(s, t)
+        except curve_handles.CurveError:
+            hs.restore(pre)
+            self.undo_cancel()
+            return True
+        self._ch_drag = self._ch_hover = (hs, 'point', k, None)
+        self._ch_inserted = pre
+        tag_redraw_all('curve point inserted')
+        return 'curve handle'
 
     def ch_edit(self, fn, label, hs):
         '''A one-shot edit (type / insert / remove): one undo step; refused edits change nothing.'''
@@ -240,14 +385,15 @@ class RetopoFlow_CurveHandles:
     def ch_drag_enter(self):
         hs, kind, k, side = self._ch_drag
         self.ch_prepare(hs)
-        self._ch_snap = hs.snapshot()
+        pre, self._ch_inserted = getattr(self, '_ch_inserted', None), None
+        self._ch_snap = pre if pre is not None else hs.snapshot()     # (an insertion: before it)
         c = hs.ctrl[k]
         self._ch_origin = c.pos.copy() if kind == 'point' else (hs.handles(k)[0 if side == 'in' else 1]).copy()
         self._ch_origin2D = self.Point_to_Point2D(Point(self._ch_origin))
         m = self.actions.mouse
         self._ch_mousedown = Vector(m) if m is not None else Vector(self._ch_origin2D)
         self._ch_dragging = True
-        self.undo_push('curve handle')
+        if pre is None: self.undo_push('curve handle')          # (an insertion pushed its own step)
         self.update_statusbar()
         self.split_target_visualization(verts=[self.rftarget._wrap_bmvert(v) for v in hs.start if v.is_valid])
         self.set_accel_defer(True)
@@ -274,13 +420,20 @@ class RetopoFlow_CurveHandles:
     def ch_drag_main(self):
         if self.actions.pressed('cancel'):
             self.ch_drag_cancel()
+            self.ch_eat_release()
             return 'main'
         if self.actions.released('action', ignoredrag=True) or self.actions.pressed('confirm'):
             self.ch_drag_finish()
+            self.ch_eat_release()
             return 'main'
         if not self.actions.mousemove: return
         delta = Vector(self.actions.mouse) - self._ch_mousedown
         self.ch_drag_to(Vector(self._ch_origin2D) + delta)
+
+    def ch_eat_release(self):
+        '''The drag ended (Esc / Enter) with the mouse button still held: its release belongs to the
+        drag, not to the tool (a double-click's release would otherwise smart-select).'''
+        self._ch_eat = self.actions.using('action', ignoredrag=True)
 
     def ch_drag_finish(self):
         '''Release: a drag that folded a face is reverted (its undo step is cancelled).'''
@@ -318,6 +471,9 @@ class RetopoFlow_CurveHandles:
         d = Globals.drawing
         hov = getattr(self, '_ch_hover', None)
         drag = self._ch_drag if getattr(self, '_ch_dragging', False) else None
+        if hov is not None and hov[1] == 'curve' and drag is None:     # where a point would be inserted
+            q = P2(Point(hov[0].eval_param(hov[2], hov[3])))
+            if q is not None: d.draw2D_point(q, HOVER_COLOR, radius=TIP_SIZE, border=2, borderColor=(0, 0, 0, 0.9))
         for hs in sets:
             pts = [P2(Point(p)) for p in hs.sample(10)]
             pts = [p for p in pts if p is not None]

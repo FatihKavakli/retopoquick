@@ -123,7 +123,7 @@ default_rf_keymaps = {
     'regional fill': ['LEFTMOUSE+DOUBLE'],       # double-click a ghost fill (hovered empty region) to create it
     'curve handles toggle': ['ALT+C'],             # M19: show / hide the curve handles of the current tool
     'curve handle type':    ['V'],                 # (hovering a control point; otherwise V is rip)
-    'curve handle insert':  ['I'],                 # (hovering the curve)
+    'curve handle insert':  ['I', 'LEFTMOUSE+DOUBLE'],   # (hovering the curve; double-click: insert and drag)
     'curve handle remove':  ['X', 'DEL'],          # (hovering a control point; otherwise delete)
     'strategy next':  ['SHIFT+WHEELUPMOUSE'],      # Patches: next topology strategy (else increase count)
     'strategy prev':  ['SHIFT+WHEELDOWNMOUSE'],

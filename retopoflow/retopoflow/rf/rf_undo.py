@@ -38,6 +38,8 @@ class RetopoFlow_Undo:
                 'tool':         self.rftool,
                 'rftarget':     copy.deepcopy(self.rftarget),
                 'grease_marks': copy.deepcopy(self.grease_marks),
+                # edited curve handle sets (inserted points, handle types), by vertex index
+                'curve_handles': self.ch_layout_state() if hasattr(self, 'ch_layout_state') else None,
             }
 
         def restore_state(state, *, set_tool=True, reset_tool=True, instrument_action=None):
@@ -50,6 +52,7 @@ class RetopoFlow_Undo:
             self.rftarget.dirty()
             self.rftarget_draw.replace_rfmesh(self.rftarget)
             self.grease_marks = state['grease_marks']
+            if hasattr(self, 'ch_restore_layout'): self.ch_restore_layout(state.get('curve_handles'))
 
             if   set_tool:   self.select_rftool(state['tool'], reset=reset_tool)
             elif reset_tool: self.reset_rftool()

@@ -319,7 +319,7 @@ keymap_details = [
         ('regional fill', 'Auto fill: create the ghost fill of the hovered empty region'),
         ('curve handles toggle', 'Curve Handles: show / hide'),
         ('curve handle type', 'Curve Handles: handle type (hovering a point)'),
-        ('curve handle insert', 'Curve Handles: insert a point (hovering the curve)'),
+        ('curve handle insert', 'Curve Handles: insert a point (hovering the curve; double-click: insert and drag)'),
         ('curve handle remove', 'Curve Handles: remove a point (hovering it)'),
         ('strategy next', 'Next Strategy (Patches)'),
         ('patch smooth more', 'Patches: more smoothing'),

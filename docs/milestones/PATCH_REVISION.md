@@ -29,7 +29,7 @@ Branch `patch-revision` (from `main` after Regional Auto Retopo). Tool names unc
 
 | Control | Input | Effect |
 |---|---|---|
-| Density | Wheel | holes: rings inside the hole; open boundaries: steps; bridge / loft: segments |
+| Density | `=` / `-` (also Shift Up / Down arrow) | holes: rings inside the hole; open boundaries: steps; bridge / loft: segments. **Correction (hotfix):** this row first said "Wheel"; a plain Wheel is Blender's zoom (RetopoFlow passes navigation through), so it never reaches the tool. Shift Wheel is Strategy. |
 | Strategy | Shift Wheel | cycles the valid candidates (unchanged) |
 | Flow | Ctrl Alt Wheel | rotates the flow; the fill's first side is highlighted (cyan) |
 | Smoothing | Ctrl Wheel | local relax of the generated vertices only; the boundary never moves |
@@ -47,7 +47,7 @@ Branch `patch-revision` (from `main` after Regional Auto Retopo). Tool names unc
 |---|---|
 | B `test_patch_solver.py` | 33, all pass. New `TestPatchControls`: flow changes the fill (3 variants, valid, committed); rings add faces (1 → 2 rings, all quads, committed); a concave 4-edge hole is a single quad; Mirror Y and Z (RF's real sides: y ≤ 0, z ≥ 0) |
 | B `test_regional.py` | 12, all pass (after the shared solver changes) |
-| G `gui_patch_controls.py` | 16, all pass, real sessions. Controls driven through the tool's own key handling: preview with the mesh unchanged; Wheel density 16 → 32 → 48 faces and back; Ctrl Alt Wheel flow; Ctrl Wheel smoothing (24 generated vertices moved, the boundary exactly fixed); Shift Wheel; Alt Wheel; status bar text; corner drag (10 px off still grabs it, corners and fill change) and Esc; confirm (32 faces, 16 outer edges selected, no faces selected, no ghost); undo exact, redo; cancel by deselect and tool switch (no ghost, mesh exact); curved surface (deviation 1e-7); Mirror X; drawing by Blender |
+| G `gui_patch_controls.py` | 16, all pass, real sessions. Controls driven through the tool's own key handling (keymap actions injected; real window events: see the hotfix's `gui_input_events.py`): preview with the mesh unchanged; density (`increase count`) 16 → 32 → 48 faces and back; Ctrl Alt Wheel flow; Ctrl Wheel smoothing (24 generated vertices moved, the boundary exactly fixed); Shift Wheel; Alt Wheel; status bar text; corner drag (10 px off still grabs it, corners and fill change) and Esc; confirm (32 faces, 16 outer edges selected, no faces selected, no ghost); undo exact, redo; cancel by deselect and tool switch (no ghost, mesh exact); curved surface (deviation 1e-7); Mirror X; drawing by Blender |
 | G `gui_patches.py`, `gui_regional.py` | in the full run (M15 patch scenarios, Regional Auto Retopo) |
 
 **Full run** (`python -B tests/run_all.py --gui --save-baseline patch_revision_baseline`):

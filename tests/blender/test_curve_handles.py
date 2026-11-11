@@ -117,6 +117,32 @@ class TestCore(Base):
             self.assertLess(max(min((a - b).length for b in self.C.CurveHandleSet(path, spacing=3).sample(200) ) for a in after[:6]), 0.02)
             bm.free()
 
+    def test_insert_on_the_closed_wrap_segment_and_then_move(self):
+        '''Hotfix: insertion on the segment from the last control point back to the first (closed
+        loops), then moving the inserted point: the curve is unchanged by the insertion, the seam
+        stays closed, only the inserted point's neighbourhood moves, the topology never changes.'''
+        bm, vs = self.curved(True, n=18)                                  # (path points inside the wrap segment)
+        path, hs = self.one(bm)
+        t0 = topo(bm)
+        s = hs.segments() - 1
+        on_curve = hs.eval_param(s, 0.42)
+        st = self.start(path)
+        k = hs.insert(s, 0.42)
+        self.assertEqual(k, len(hs.ctrl) - 1)                                        # appended after the last point
+        self.assertLess((hs.ctrl[k].pos - on_curve).length, 1e-6)
+        new = self.C.apply(hs, st)
+        self.assertLess(max((new[v] - st[v]).length for v in st), 1e-6)              # no mesh change by inserting
+        self.assertLess((hs.eval_param(hs.segments() - 1, 1.0) - hs.ctrl[0].pos).length, 1e-9)   # seam still closed
+        hi, ho = hs.handles(k)
+        self.assertLess((ho - hs.ctrl[k].pos).normalized().dot((hs.ctrl[k].pos - hi).normalized()), 1.0 + 1e-9)
+        self.assertGreater((ho - hs.ctrl[k].pos).normalized().dot((hs.ctrl[k].pos - hi).normalized()), 0.999)   # smooth (aligned handles)
+        hs.move_point(k, hs.ctrl[k].pos + Vector((0.3, 0.3, 0)))
+        new = self.C.apply(hs, st)
+        moved = [i for i, v in enumerate(vs) if (new[v] - st[v]).length > 1e-6]
+        self.assertTrue(moved and len(moved) < len(vs))                               # local
+        self.assertEqual(topo(bm), t0)
+        bm.free()
+
     def test_remove_point(self):
         bm, vs = self.curved(False, n=19)
         path, hs = self.one(bm)
