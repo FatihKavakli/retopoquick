@@ -185,7 +185,7 @@ def main():
                 ('gui_ui_ux.py', 'ui_ux', 'UI / UX (M21): contextual status bar, header, settings persistence, panels, messages, pie menu, Blender menus / tooltips'),
                 ('gui_input_events.py', 'input_events', 'Real window events (event simulation): curve point double-click insertion / drag / Esc / undo / redo; Patch Shift / Alt / Ctrl wheel, confirm, undo'),
                 ('gui_add_mesh.py', 'add_mesh', 'Add > Mesh > RetopoQuick: empty target, source link, Draw on the empty mesh (real events), re-entry, save / reload, undo / redo, failures'),
-                ('gui_draw_loopcut.py', 'draw_loopcut', 'Draw: Shift edge loop cut (Loops tool removed), Esc / undo, Shift selection elsewhere; Smart Fill quiet on the boundary being worked on'),
+                ('gui_draw_loopcut.py', 'draw_loopcut', 'Draw: Shift edge loop cut (Loops tool removed), Alt Cut (Cut tool removed), Esc / undo, Shift selection elsewhere; Smart Fill quiet on the boundary being worked on'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')

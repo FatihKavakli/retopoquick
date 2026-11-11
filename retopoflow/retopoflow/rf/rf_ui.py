@@ -352,7 +352,8 @@ class RetopoFlow_UI:
                     f'<img src="{rftool.icon}" title="{title}">'
                     f'</label>'
                 )[0])
-            for rftool in self.rftools: add_tool(rftool)
+            for rftool in self.rftools:
+                if not rftool.embedded: add_tool(rftool)
 
         def setup_options():
             nonlocal self, humanread

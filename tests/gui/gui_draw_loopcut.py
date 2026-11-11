@@ -55,10 +55,10 @@ class Ev:
 
     def hold(self, mod):
         self.mods.add(mod)                                          # (as Blender sends it: the flag is on the key event too)
-        self._e({'shift': 'LEFT_SHIFT', 'ctrl': 'LEFT_CTRL'}[mod], 'PRESS'); self._e('MOUSEMOVE', 'NOTHING'); yield STEP
+        self._e({'shift': 'LEFT_SHIFT', 'ctrl': 'LEFT_CTRL', 'alt': 'LEFT_ALT'}[mod], 'PRESS'); self._e('MOUSEMOVE', 'NOTHING'); yield STEP
 
     def let_go(self, mod):
-        self.mods.discard(mod); self._e({'shift': 'LEFT_SHIFT', 'ctrl': 'LEFT_CTRL'}[mod], 'RELEASE'); yield STEP
+        self.mods.discard(mod); self._e({'shift': 'LEFT_SHIFT', 'ctrl': 'LEFT_CTRL', 'alt': 'LEFT_ALT'}[mod], 'RELEASE'); yield STEP
 
     def press(self, t='LEFTMOUSE'): self._e(t, 'PRESS'); yield STEP
     def release(self, t='LEFTMOUSE'): self._e(t, 'RELEASE'); yield STEP
@@ -136,9 +136,14 @@ def wait_state(rf, tool, state, timeout=1.0):
 
 def phase_tools(rf):
     names = [t.name for t in rf.rftools]
-    record('the Loops tool is gone (toolbar, pie menu, shortcuts); the other tools are all there',
-           'Loops' not in names and len(names) == 9 and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow_loops')
-           and 'loops tool' not in M('retopoflow.config.keymaps').get_keymaps(), {'tools': [t.label for t in rf.rftools]})
+    shown = [t.name for t in rf.rftools if not t.embedded]
+    km = M('retopoflow.config.keymaps').get_keymaps()
+    buttons = [e for e in rf.document.body.getElementsByName('tool')]
+    record('Loops and Cut are no tools of their own any more (no toolbar button, pie entry, shortcut or start operator); 8 tools',
+           'Loops' not in names and 'Knife' not in shown and len(shown) == 8 and len(buttons) == 8
+           and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow_loops') and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow_knife')
+           and 'loops tool' not in km and 'knife tool' not in km and 'knife quick' not in km,
+           {'tools': [t.label for t in rf.rftools if not t.embedded], 'toolbar buttons': len(buttons)})
     yield 0.1
 
 
@@ -207,6 +212,66 @@ def phase_loopcut(rf):
            state == 'main' and wire is not None and wire.select and first.select and counts(rf) == c0, {'state while Shift': state, 'wire selected': bool(wire and wire.select), 'first still selected': first.select, 'counts': counts(rf)})
 
 
+def phase_cut(rf):
+    draw = next(t for t in rf.rftools if t.name == 'PolyPen')
+    rf.select_rftool(draw)
+    ev = Ev()
+    win, area, region = view3d()
+    P = lambda x, y: location_3d_to_region_2d(region, area.spaces.active.region_3d, Vector((x, y, 0.01)) * rf.unit_scaling_factor)
+    rf.deselect_all(); rf.dirty()
+    c0 = counts(rf)
+    if '--debug' in ARGS:
+        import traceback as _tb
+        kn = next(t for t in rf.rftools if t.name == 'Knife')
+        kn._fsm._transition_listeners.append(lambda o, n: print('KNIFE', o, '->', n, 'from_draw', getattr(kn, 'from_draw', None), 'alt', rf.actions.alt, ' <- '.join(f'{f.name}:{f.lineno}' for f in _tb.extract_stack(limit=7)[:-2])))
+    yield from ev.move(P(0.4, -1.0))
+    yield from ev.hold('alt')
+    t0 = time.time()
+    while rf.rftool.name != 'Knife' and time.time() - t0 < 1: yield 0.03
+    knife = rf.rftool
+    held = knife.name == 'Knife'
+    yield 0.2
+    state = knife._fsm.state
+    btn = rf.ui_main.getElementById('tool-polypen').checked
+    record('Draw: holding Alt switches to Cut (the Draw button stays checked; the header says Draw -> Cut)', held and state == 'insert' and btn,
+           {'tool': rf.rftool.label, 'state': state})
+    # Alt LMB on an edge, then Alt LMB on the next edge across a quad: the quad is cut in two
+    yield from ev.press(); yield from ev.release(); yield 0.2
+    yield from ev.move(P(0.6, 0.0))
+    yield from ev.press(); yield from ev.release(); yield 0.3
+    c1 = counts(rf)
+    TC = M('retopoflow.retopoflow.rfmesh.topology_check')
+    probs = TC.check(rf.rftarget.bme, list(rf.rftarget.bme.faces))
+    yield from ev.let_go('alt')
+    t0 = time.time()
+    while rf.rftool.name != 'PolyPen' and time.time() - t0 < 1: yield 0.03
+    yield 0.2
+    record('Alt LMB on two edges cuts the quad between them (2 new verts, 1 new face); releasing Alt returns to Draw',
+           c1[0] == c0[0] + 2 and c1[2] == c0[2] + 1 and not probs and rf.rftool.name == 'PolyPen' and counts(rf) == c1,
+           {'before / after': [c0, c1], 'tool after': rf.rftool.label, 'problems': probs[:1]})
+    yield from ev.move((region.width * 0.5, region.height * 0.12))
+    for _ in range(4):
+        if counts(rf) == c0: break
+        yield from ev.key('Z', ('ctrl',)); yield 0.3
+    record('Ctrl Z takes the cut back; the tool is Draw again (not the hidden Cut)', counts(rf) == c0 and rf.rftool.name == 'PolyPen', {'after undo': counts(rf), 'tool': rf.rftool.label})
+    # Esc while Alt is held: the cut in progress is dropped (nothing cut); releasing Alt returns to Draw
+    yield from ev.move(P(0.4, 1.0))
+    yield from ev.hold('alt')
+    t0 = time.time()
+    while rf.rftool.name != 'Knife' and time.time() - t0 < 1: yield 0.03
+    yield from ev.press(); yield from ev.release(); yield 0.2       # first cut point (splits the edge)
+    started = rf.rftool.knife_start is not None or counts(rf) != c0
+    yield from ev.key('ESC'); yield 0.2
+    dropped = rf.rftool.knife_start is None
+    yield from ev.move(P(0.6, 2.0)); yield 0.2
+    still = rf.rftool.name
+    yield from ev.let_go('alt')
+    t0 = time.time()
+    while rf.rftool.name != 'PolyPen' and time.time() - t0 < 1: yield 0.03
+    record('Esc while holding Alt drops the cut in progress (no line to the next point); releasing Alt returns to Draw',
+           started and dropped and still == 'Knife' and rf.rftool.name == 'PolyPen', {'tool while Alt': still, 'tool after': rf.rftool.label, 'knife state': rf.rftool._fsm.state, 'from_draw': getattr(rf.rftool, 'from_draw', None), 'alt': rf.actions.alt, 'started': started, 'dropped': dropped, 'fsm': rf.fsm.state})
+
+
 def phase_smart_fill(rf):
     tool = next(t for t in rf.rftools if t.name == 'PolyStrips')
     rf.select_rftool(tool)
@@ -229,6 +294,7 @@ def phase_smart_fill(rf):
 def driver():
     yield from session(lambda: scene(lambda bm: grid(bm, wire=True)), phase_tools)
     yield from session(lambda: scene(lambda bm: grid(bm, wire=True)), phase_loopcut)
+    yield from session(lambda: scene(lambda bm: grid(bm)), phase_cut)
     yield from session(lambda: scene(lambda bm: grid(bm, holes={(2, 2)})), phase_smart_fill)
 
 

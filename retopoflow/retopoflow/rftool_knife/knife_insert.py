@@ -99,7 +99,14 @@ class Knife_Insert():
         self.set_widget('knife')
         self.rfcontext.fast_update_timer.enable(True)
 
-        if not self.quickswitch:
+        if getattr(self, 'from_draw', False):
+            # Draw's Alt: Alt LMB places cut points; Esc drops the cut in progress; releasing Alt ends it
+            self.knife_actions = {
+                'insert': (lambda: self.actions.pressed('draw cut')),
+                'done':   (lambda: not self.actions.using_onlymods('draw cut')),
+                'move':   (lambda: self.actions.released('draw cut', ignoremods=True)),
+            }
+        elif not self.quickswitch:
             self.knife_actions = {
                 'insert': (lambda: self.actions.pressed('insert')),
                 'done':   (lambda: not self.actions.using_onlymods('insert')),
@@ -130,6 +137,11 @@ class Knife_Insert():
         if self.rfcontext.actions.pressed('knife reset'):
             self.knife_start = None
             self.rfcontext.deselect_all()
+            return
+
+        if getattr(self, 'from_draw', False) and self.actions.pressed('cancel', ignoremods=True):
+            self.knife_start = None                         # (Alt is still held: a new cut can start)
+            tag_redraw_all('cut dropped')
             return
 
         if self.rfcontext.actions.pressed({'select all', 'deselect all'}):

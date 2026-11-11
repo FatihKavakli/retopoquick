@@ -54,7 +54,11 @@ class RetopoFlow_Undo:
             self.grease_marks = state['grease_marks']
             if hasattr(self, 'ch_restore_layout'): self.ch_restore_layout(state.get('curve_handles'))
 
-            if   set_tool:   self.select_rftool(state['tool'], reset=reset_tool)
+            tool = state['tool']
+            if tool is not None and getattr(tool, 'embedded', False):     # (Cut is part of Draw: undo goes back to Draw)
+                tool = next((t for t in self.rftools if t.name == tool.host), tool)
+                if getattr(state['tool'], 'from_draw', False): state['tool'].from_draw = False
+            if   set_tool:   self.select_rftool(tool, reset=reset_tool)
             elif reset_tool: self.reset_rftool()
 
             if instrument_action: self.instrument_write(instrument_action)

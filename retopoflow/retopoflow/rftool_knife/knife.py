@@ -58,9 +58,12 @@ class Knife(RFTool, Knife_Insert):
     description = identity.tool_description(name)
     icon        = 'knife-icon.png'
     help        = 'knife.md'
-    shortcut    = 'knife tool'
-    quick_shortcut = 'knife quick'
-    statusbar   = '{{insert}} Insert'
+    shortcut    = None
+    quick_shortcut = None
+    embedded    = True           # Draw: hold Alt (Alt LMB cuts); back to Draw when Alt is released
+    host        = 'PolyPen'
+    statusbar   = '{{draw cut}} Cut\tRelease Alt to return to Draw'
+    statusbar_states = {'insert': '{{draw cut}} Cut points (a line across faces cuts them)\t{{cancel}} Drop this cut\tRelease Alt to return to Draw'}
     ui_config   = 'knife_options.html'
 
     RFWidget_Default   = RFWidget_Default_Factory.create()
@@ -87,6 +90,7 @@ class Knife(RFTool, Knife_Insert):
     @RFTool.on_reset
     def reset(self):
         self.quickswitch = False
+        self.from_draw = getattr(self, 'from_draw', False)
         self.hovering_sel_geom = None
 
     @RFTool.on_events('reset', 'target change', 'view change', 'mouse move')
@@ -101,6 +105,14 @@ class Knife(RFTool, Knife_Insert):
 
     @FSM.on_state('main')
     def main(self):
+        if getattr(self, 'from_draw', False):
+            # the Alt cut is over (Alt released, Esc): back to Draw
+            self.from_draw = False
+            rf = self.rfcontext
+            if rf._rftool_return is not None: rf.quick_restore_rftool()
+            else:                                           # (an undo step restored Cut as the tool): Draw by name
+                rf.select_rftool(next(t for t in rf.rftools if t.name == self.host))
+            return
         if self.hovering_sel_geom and not self.hovering_sel_geom.is_valid: self.hoving_sel_geom = None
 
         if self.actions.using_onlymods('insert'):

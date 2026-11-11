@@ -83,8 +83,10 @@ class RetopoFlow_Tools:
 
     def _update_rftool_ui(self):
         rftool = self.rftool
-        self.ui_main.getElementById(f'tool-{rftool.name.lower()}').checked = True
-        self.ui_tiny.getElementById(f'ttool-{rftool.name.lower()}').checked = True
+        shown = self._rftool_return if (rftool.embedded and self._rftool_return) else rftool     # (an embedded tool: its host's button)
+        for ui, prefix in ((self.ui_main, 'tool'), (self.ui_tiny, 'ttool')):
+            e = ui.getElementById(f'{prefix}-{shown.name.lower()}')
+            if e is not None: e.checked = True       # (an embedded tool before its host is known: no button)
         self.ui_main.dirty(cause='changed tools', children=True)
         self.ui_tiny.dirty(cause='changed tools', children=True)
 

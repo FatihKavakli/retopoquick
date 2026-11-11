@@ -51,6 +51,8 @@ class RFTool:
     Assumes that direct subclass will have singleton instance (shared FSM among all instances of that subclass and any subclasses)
     '''
     registry = []
+    embedded = False         # True: part of another tool (Cut is Alt in Draw): no toolbar button, pie entry or shortcut
+    host = None              # an embedded tool's host tool (internal name)
 
     # Class-level flag to control recomputing during initialization
     defer_recomputing = False

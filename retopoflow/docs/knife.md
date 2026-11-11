@@ -1,8 +1,7 @@
 # ![](images/knife-icon.png) Cut Help
 
-Shortcut: {{ site.data.keymaps.knife_tool }}
+Draw: hold Alt ({{ site.data.keymaps.draw_cut }})
 
-Quick Shortcut: {{ site.data.keymaps.knife_quick }}
 
 The Cut tool allows you to cut into the existing geometry similarly to Blender's Knife tool.
 
@@ -28,7 +27,7 @@ Until the face can split, the created vertices and edges will be non-manifold (p
 
 
 | :--- | :--- | :--- |
-| {{ site.data.keymaps.insert }} | : | insert geometry connected to selected geometry |
+| {{ site.data.keymaps.draw_cut }} | : | place a cut point; a line from the last point across faces cuts them |
 | {{ site.data.keymaps.knife_reset }} | : | resets the knife starting point |
 
 ## Selecting

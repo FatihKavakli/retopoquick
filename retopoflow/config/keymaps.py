@@ -101,7 +101,8 @@ default_rf_keymaps = {
     'done alt0': ['ESC'],
 
     'insert': ['CTRL+LEFTMOUSE', 'CTRL+LEFTMOUSE+DOUBLE'],
-    'draw loop cut': ['SHIFT+LEFTMOUSE'],     # Draw: Shift over a quad strip previews an edge loop, Shift LMB inserts it
+    'draw loop cut': ['SHIFT+LEFTMOUSE'],
+    'draw cut': ['ALT+LEFTMOUSE'],            # Draw: hold Alt for Cut, Alt LMB places cut points     # Draw: Shift over a quad strip previews an edge loop, Shift LMB inserts it
     'quick insert': ['LEFTMOUSE'],
 
     # general commands
@@ -180,8 +181,6 @@ default_rf_keymaps = {
     'strokes tool': ['THREE', 'CTRL+ALT+B'],
     'patches tool': ['FOUR', 'CTRL+ALT+F'],
     'polypen tool': ['FIVE', 'CTRL+ALT+V'],
-    'knife tool': ['SIX', 'CTRL+K'],
-    'knife quick': ['K'],
     'tweak tool': ['EIGHT', 'CTRL+ALT+G'],
     'tweak quick': ['C'],
     'relax tool': ['NINE', 'CTRL+ALT+X'],

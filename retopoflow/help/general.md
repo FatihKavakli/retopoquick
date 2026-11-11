@@ -34,7 +34,6 @@ The shortcuts for each tool is a number at top of keyboard (not numpad numbers).
 | {{strokes tool}}    | : | Trace    | [help](strokes.md)    |
 | {{patches tool}}    | : | Patch    | [help](patches.md)    |
 | {{polypen tool}}    | : | Draw    | [help](polypen.md)    |
-| {{knife tool}}      | : | Cut      | [help](knife.md)      |
 | {{tweak tool}}      | : | Sculpt      | [help](tweak.md)      |
 | {{relax tool}}      | : | Relax      | [help](relax.md)      |
 | {{select tool}}     | : | Select     | [help](select.md)     |
@@ -53,7 +52,6 @@ RetopoQuick will switch back to the previously selected tool once you are done.
 
 |  |  |  |
 | --- | --- | --- |
-| {{knife quick}}  | : | Cut |
 | {{tweak quick}}  | : | Sculpt |
 | {{relax quick}}  | : | Relax |
 | {{select quick}} | : | Select |

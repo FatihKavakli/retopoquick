@@ -63,7 +63,7 @@ class PolyPen(RFTool, PolyPen_Insert, PolyPen_LoopCut):
     icon        = 'polypen-icon.png'
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
-    statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop (hold Shift over quads)\t{{action}} Drag selection\t{{grab}} Move selection'
+    statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop (hold Shift over quads)\t{{draw cut}} Cut (hold Alt)\t{{action}} Drag selection\t{{grab}} Move selection'
     statusbar_states = {
         'previs insert': lambda tool: '{{insert}} Insert (mode: ' + options['polypen insert mode'] + ')\tRelease the modifier to stop',
         'loop cut':      '{{draw loop cut}} Insert edge loop here, then drag to slide\tRelease Shift to stop',
@@ -136,6 +136,13 @@ class PolyPen(RFTool, PolyPen_Insert, PolyPen_LoopCut):
     def main(self):
         if self.actions.using_onlymods('insert'):
             return 'previs insert'
+        # Alt: Cut (the former Cut tool), Alt LMB places cut points, releasing Alt returns here
+        if self.actions.using_onlymods('draw cut'):
+            knife = next((t for t in self.rfcontext.rftools if t.name == 'Knife'), None)
+            if knife is not None:
+                knife.from_draw = True
+                self.rfcontext.quick_select_rftool(knife)
+                return
         # Shift over a quad strip / loop: edge loop cut (the former Loops tool); elsewhere Shift selects as before
         if self.actions.using_onlymods('draw loop cut') and self.lc_compute():
             return 'loop cut'

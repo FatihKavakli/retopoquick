@@ -23,7 +23,6 @@ The following documents provide help for specific RetopoQuick tools.
 - ![Strokes icon](images/strokes-icon.png) [Trace](strokes.md)
 - ![Patches icon](images/patches-icon.png) [Patch](patches.md)
 - ![PolyPen icon](images/polypen-icon.png) [Draw](polypen.md)
-- ![Knife icon](images/knife-icon.png) [Cut](knife.md)
 - ![Tweak icon](images/tweak-icon.png) [Sculpt](tweak.md)
 - ![Relax icon](images/relax-icon.png) [Relax](relax.md)
 

@@ -185,7 +185,7 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             if self.actions.pressed('pie menu'):
                 self.show_pie_menu([
                     {'text':rftool.label, 'image':rftool.icon, 'value':rftool}
-                    for rftool in self.rftools
+                    for rftool in self.rftools if not rftool.embedded
                 ], self.select_rftool, highlighted=self.rftool)
                 return
 

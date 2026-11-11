@@ -633,7 +633,7 @@ if import_succeeded:
         return VIEW3D_OT_RetopoFlow_Tool
     RF_tool_classes = [
         VIEW3D_OT_RetopoFlow_Tool_Factory(rftool)
-        for rftool in RFTool.registry
+        for rftool in RFTool.registry if not rftool.embedded
     ]
     add_to_registry(RF_tool_classes)
 
