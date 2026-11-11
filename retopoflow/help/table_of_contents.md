@@ -24,7 +24,6 @@ The following documents provide help for specific RetopoQuick tools.
 - ![Patches icon](images/patches-icon.png width:24px;height:24px;padding:0px) [Patch](patches.md)
 - ![PolyPen icon](images/polypen-icon.png width:24px;height:24px;padding:0px) [Draw](polypen.md)
 - ![Knife icon](images/knife-icon.png width:24px;height:24px;padding:0px) [Cut](knife.md)
-- ![Loops icon](images/loops-icon.png width:24px;height:24px;padding:0px) [Loops](loops.md)
 - ![Tweak icon](images/tweak-icon.png width:24px;height:24px;padding:0px) [Sculpt](tweak.md)
 - ![Relax icon](images/relax-icon.png width:24px;height:24px;padding:0px) [Relax](relax.md)
 

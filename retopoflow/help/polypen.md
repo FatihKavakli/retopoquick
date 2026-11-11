@@ -12,6 +12,7 @@ This tool lets you insert vertices, extrude edges, fill faces, and transform the
 |  |  |  |
 | --- | --- | --- |
 | {{insert}} | : | insert geometry connected to selected geometry |
+| {{draw loop cut}} | : | hold Shift over a quad strip: insert an edge loop there (drag to slide it, Esc removes it) |
 
 ## Selecting
 

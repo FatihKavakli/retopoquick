@@ -131,7 +131,7 @@ def body(rf):
         rf.get_accel_visible()          # the first query after a mirror change rebuilds what it needs
     actions.append(('visibility accel after a mirror change', after_mirror))
     actions.append(('visibility accel after a mirror change (back)', after_mirror))
-    for name in ('PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax', 'Select', 'Knife', 'Loops'):
+    for name in ('PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax', 'Select', 'Knife'):
         t = next((t for t in rf.rftools if t.name == name), None)
         if t: actions.append((f'tool {name}', lambda t=t: rf.select_rftool(t)))
     for key, a, b in (('tweak radius', 50, 70), ('relax radius', 50, 70), ('tweak brush mode', 'GRAB', 'NUDGE'),

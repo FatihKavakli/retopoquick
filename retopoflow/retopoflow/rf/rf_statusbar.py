@@ -42,7 +42,6 @@ TOOL_STATES = {
     'move handle':       'Moving handle: ' + MOVE,
     'move after select': 'Moving: release to confirm\t{{cancel}} Cancel',
     'loop slide':        'Sliding loop: ' + MOVE,
-    'slide':             'Sliding loop: ' + MOVE,
     'rotate':            'Rotating: ' + MOVE,
     'scale':             'Scaling: ' + MOVE,
 }

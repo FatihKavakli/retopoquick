@@ -48,6 +48,7 @@ from ...addon_common.common.debug import dprint
 
 
 from .polypen_insert import PolyPen_Insert
+from .polypen_loopcut import PolyPen_LoopCut
 from ..rfmesh import polypen_ops, selection as selection_ops
 
 
@@ -55,16 +56,18 @@ from ...config.options import options, themes
 from ...config import identity
 
 
-class PolyPen(RFTool, PolyPen_Insert):
+class PolyPen(RFTool, PolyPen_Insert, PolyPen_LoopCut):
     name        = 'PolyPen'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     icon        = 'polypen-icon.png'
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
-    statusbar   = '{{insert}} Insert (hold for preview)\t{{action}} Drag selection\t{{grab}} Move selection'
+    statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop (hold Shift over quads)\t{{action}} Drag selection\t{{grab}} Move selection'
     statusbar_states = {
         'previs insert': lambda tool: '{{insert}} Insert (mode: ' + options['polypen insert mode'] + ')\tRelease the modifier to stop',
+        'loop cut':      '{{draw loop cut}} Insert edge loop here, then drag to slide\tRelease Shift to stop',
+        'loop cut slide': 'Sliding the new loop: release to confirm\t{{cancel}} Cancel (removes it)',
     }
     ui_config   = 'polypen_options.html'
 
@@ -94,7 +97,7 @@ class PolyPen(RFTool, PolyPen_Insert):
 
     def _fsm_in_main(self):
         # needed so main actions using Ctrl (ex: undo, redo, save) can still work
-        return self._fsm.state in {'main', 'previs insert'}
+        return self._fsm.state in {'main', 'previs insert', 'loop cut'}
 
     def update_insert_mode(self):
         mode = options['polypen insert mode']
@@ -133,6 +136,9 @@ class PolyPen(RFTool, PolyPen_Insert):
     def main(self):
         if self.actions.using_onlymods('insert'):
             return 'previs insert'
+        # Shift over a quad strip / loop: edge loop cut (the former Loops tool); elsewhere Shift selects as before
+        if self.actions.using_onlymods('draw loop cut') and self.lc_compute():
+            return 'loop cut'
 
         if self.nearest_geom and self.nearest_geom.select:
             self.set_widget('hover')

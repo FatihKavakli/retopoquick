@@ -505,7 +505,6 @@ class Options:
         'curve handles contours':       False,
         'curve handles patches':        False,
         'curve handles knife':          False,
-        'curve handles loops':          False,
         'curve handles select':         False,
         'curve handles spacing':        4,          # a control point every N path points (plus corners / ends)
         'curve handles corner angle':   45.0,       # turns sharper than this (degrees) are corner points

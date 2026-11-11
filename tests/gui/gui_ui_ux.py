@@ -27,7 +27,7 @@ from mathutils import Quaternion  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_ui_ux.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': [], 'profile': {}}
-TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Knife', 'Loops', 'Tweak', 'Relax', 'Select']
+TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Knife', 'Tweak', 'Relax', 'Select']     # (Loops: now Shift in Draw)
 
 
 def view3d():

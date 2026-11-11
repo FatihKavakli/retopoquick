@@ -50,7 +50,7 @@ from ...addon_common.common.maths import Point
 from ...config.options import options
 from ..rfmesh import regional, patch_solver, topology_check, mesh_ops
 
-TOOLS = {'PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Select'}     # brushes, Patches (own preview), Knife / Loops (click inserts): off
+TOOLS = {'PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Select'}     # brushes, Patches (own preview), Knife (click inserts): off
 
 
 class RetopoFlow_Regional:
@@ -136,6 +136,9 @@ class RetopoFlow_Regional:
             # classified only when the cursor is inside (cheap per move); the outline of existing faces is
             # not a region (the cursor is over real geometry)
             if regional.classify(r, self.rg_space()[0]) == regional.NOT_EMPTY: continue
+            # a boundary being worked on (e.g. the ring Build just made, a loop being edited: selected)
+            # gets no ghost; it shows again once the selection is elsewhere
+            if any(v.is_valid and v.select for v in r.verts): continue
             if best is None or r.area < best.area: best = r
         return best
 

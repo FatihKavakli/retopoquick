@@ -81,7 +81,7 @@ class TestHeadlessLoading(unittest.TestCase):
         br = rf_headless.module('retopoflow.blenderregister')
         bad = {c.__name__: type(c.icon_id).__name__ for c in br.RF_tool_classes if not isinstance(c.icon_id, int)}
         self.assertEqual(bad, {})
-        self.assertEqual(len(br.RF_tool_classes), 10)
+        self.assertEqual(len(br.RF_tool_classes), 9)          # (Loops: now Shift in Draw)
 
     def test_tool_icon_id_is_int(self):
         """RFTool.icon_id evaluates to an int usable as icon_value."""

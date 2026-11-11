@@ -148,7 +148,6 @@ def statusbar_problems():
 
 # Same key, different actions, on purpose: the actions are never active at the same time.
 CONTEXTUAL = [
-    {'grab', 'slide'},                                  # Loops replaces grab with slide
     {'rotate', 'rotate plane', 'rotate screen'},        # Contours
     {'rip', 'curve handle type'},                       # V: type when hovering a control point
     {'delete', 'curve handle remove'},                  # X / Del: remove when hovering a control point
@@ -160,7 +159,7 @@ CONTEXTUAL = [
     {'tweak quick', 'grease clear'},                    # grease pencil is not a tool (not ported)
     {'cancel', 'done alt0'},                            # Esc: cancel inside an operation, else done
     {'action', 'confirm drag', 'brush', 'select paint', 'pie menu confirm'},   # left drag, per tool / state
-    {'action alt0', 'brush alt', 'brush magnify'},                 # Tweak: Shift LMB magnifies
+    {'action alt0', 'brush alt', 'brush magnify', 'draw loop cut'},   # Tweak: Shift LMB magnifies; Draw: Shift LMB over quads cuts a loop
     {'quick insert', 'brush'},
     {'confirm', 'select single', 'pie menu confirm'},
     {'select single add', 'brush alt'},

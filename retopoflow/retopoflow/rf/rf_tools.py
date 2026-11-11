@@ -27,7 +27,6 @@ from ..rftool_strokes.strokes       import Strokes
 from ..rftool_patches.patches       import Patches
 from ..rftool_polypen.polypen       import PolyPen
 from ..rftool_knife.knife           import Knife
-from ..rftool_loops.loops           import Loops
 from ..rftool_tweak.tweak           import Tweak
 from ..rftool_relax.relax           import Relax
 

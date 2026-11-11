@@ -30,7 +30,6 @@ TOOLS = {
     'Tweak':      ('Sculpt',  'Move and reshape topology with interactive brush controls'),
     'Relax':      ('Relax',   'Even out topology while preserving the surface shape'),
     'Knife':      ('Cut',     'Cut topology across the surface'),
-    'Loops':      ('Loops',   'Create, shift and delete edge loops'),
     'Select':     ('Select',  'Select geometry'),
 }
 

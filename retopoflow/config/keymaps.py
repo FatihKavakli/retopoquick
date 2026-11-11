@@ -101,6 +101,7 @@ default_rf_keymaps = {
     'done alt0': ['ESC'],
 
     'insert': ['CTRL+LEFTMOUSE', 'CTRL+LEFTMOUSE+DOUBLE'],
+    'draw loop cut': ['SHIFT+LEFTMOUSE'],     # Draw: Shift over a quad strip previews an edge loop, Shift LMB inserts it
     'quick insert': ['LEFTMOUSE'],
 
     # general commands
@@ -138,8 +139,6 @@ default_rf_keymaps = {
     'rotate plane': ['R'],              # rotate loops about contour plane normal
     'rotate screen': ['R', 'SHIFT+R'],  # rotate loops in screen space.  note: R only works when rotating in plane
 
-    # loops
-    'slide': ['G'],     # slide loop
 
     # patches
     'fill': ['F', 'RET', 'NUMPAD_ENTER'],
@@ -183,8 +182,6 @@ default_rf_keymaps = {
     'polypen tool': ['FIVE', 'CTRL+ALT+V'],
     'knife tool': ['SIX', 'CTRL+K'],
     'knife quick': ['K'],
-    'loops tool': ['SEVEN', 'CTRL+ALT+Q'],
-    'loops quick': ['CTRL+R'],
     'tweak tool': ['EIGHT', 'CTRL+ALT+G'],
     'tweak quick': ['C'],
     'relax tool': ['NINE', 'CTRL+ALT+X'],
