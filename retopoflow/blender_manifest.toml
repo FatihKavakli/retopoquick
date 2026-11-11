@@ -1,10 +1,10 @@
 schema_version = "1.0.0"
 
-id = "retopoflow"          # kept: the extension id (saved preferences, installed add-on identity)
-version = "3.4.11"
+id = "retopoquick"
+version = "1.0.0"
 name = "RetopoQuick"
 tagline = "Unified retopology tools for Blender, based on RetopoFlow"
-maintainer = "Orange Turbine - Dr. Jon Denning, Jonathan Williamson, Jonathan Lampel, JF Matheu <orangeturbine@cgcookie.com>"
+maintainer = "Fatih Kavaklı"
 # Supported types: "add-on", "theme"
 type = "add-on"
 
@@ -33,5 +33,6 @@ license = [
 ]
 # Optional: required by some licenses.
 copyright = [
+  "2026 Fatih Kavaklı",
   "2024 Orange Turbine, Autotroph Inc"
 ]

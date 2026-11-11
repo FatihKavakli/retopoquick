@@ -36,9 +36,9 @@ DeepDebug.init(
 bl_info = {
     "name":         "RetopoQuick",
     "description":  "A suite of retopology tools for Blender through a unified retopology mode",
-    "author":       "Orange Turbine: Jonathan Denning, Jonathan Lampel, Jonathan Williamson, Patrick Moore, Patrick Crawford, Christopher Gearhart, JF Matheu",
+    "author":       "Fatih Kavaklı (based on RetopoFlow by Orange Turbine)",
     "blender":      (3, 6, 0),
-    "version":      (3, 4, 11),
+    "version":      (1, 0, 0),
     "doc_url":      "https://docs.retopoflow.com",
     "tracker_url":  "https://github.com/CGCookie/retopoflow/issues",
     "location":     "View 3D > Header",

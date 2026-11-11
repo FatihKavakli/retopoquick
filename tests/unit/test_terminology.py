@@ -101,7 +101,7 @@ class TestTerminology(unittest.TestCase):
         init = (ADDON / '__init__.py').read_text(encoding='utf-8')
         self.assertIn('"name":         "RetopoQuick",', init)
         self.assertIn('name = "RetopoQuick"', (ADDON / 'blender_manifest.toml').read_text(encoding='utf-8'))
-        self.assertIn('id = "retopoflow"', (ADDON / 'blender_manifest.toml').read_text(encoding='utf-8'))   # compatibility id kept
+        self.assertIn('id = "retopoquick"', (ADDON / 'blender_manifest.toml').read_text(encoding='utf-8'))
 
     def test_tools_have_display_names(self):
         for f in sorted((ADDON / 'retopoflow').glob('rftool_*/*.py')):

@@ -1,8 +1,8 @@
 {
     "name": "RetopoQuick",
     "description": "A suite of retopology tools for Blender through a unified retopology mode",
-    "author": "Orange Turbine: Jonathan Denning, Jonathan Lampel, Jonathan Williamson, Patrick Moore, Patrick Crawford, Christopher Gearhart, JF Matheu",
-    "version": "3.4.11",
+    "author": "Fatih Kavaklı (based on RetopoFlow by Orange Turbine)",
+    "version": "1.0.0",
     "release": "official",
     "source": "Blender Market",
     "blender hard minimum version": "3.5.1",
