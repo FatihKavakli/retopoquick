@@ -746,8 +746,9 @@ def curve_menu_func(self, context):
 CLASSES = [MESH_OT_RetopoFlow_Relax, MESH_OT_RetopoFlow_Even, MESH_OT_RetopoFlow_TwistLoops,
            MESH_OT_RetopoFlow_DiamondBevel, MESH_OT_RetopoFlow_RotateTopology, MESH_OT_RetopoFlow_EditAsCurve,
            CURVE_OT_RetopoFlow_ApplyCurve, VIEW3D_MT_retopoflow_helpers,
-           MESH_OT_RetopoFlow_CleanupAnalyze, MESH_OT_RetopoFlow_CleanupSelect, MESH_OT_RetopoFlow_CleanupRepair,
-           VIEW3D_PT_retopoflow_health]
+           MESH_OT_RetopoFlow_CleanupAnalyze, MESH_OT_RetopoFlow_CleanupSelect, MESH_OT_RetopoFlow_CleanupRepair]
+# VIEW3D_PT_retopoflow_health is not registered any more: its draw is the Properties > Tool >
+# RetopoQuick > Repair and Topology Health section (native_ui), one place for it
 MESH_MENUS = ('VIEW3D_MT_edit_mesh_context_menu', 'VIEW3D_MT_edit_mesh_vertices', 'VIEW3D_MT_edit_mesh_edges',
               'VIEW3D_MT_edit_mesh_faces')
 CURVE_MENUS = ('VIEW3D_MT_edit_curve_context_menu', 'VIEW3D_MT_object_context_menu')

@@ -220,6 +220,11 @@ class RetopoFlow(
             'failures':  dict(failures),
         }
         RetopoFlow.instance = None
+        try:
+            from . import native_ui
+            native_ui.on_session_end()          # the toolbar goes back to Select Box
+        except Exception as e:
+            print(f'RetopoQuick: toolbar reset after the session: {e}')
         # tools keep class-level references to the session; drop them so the finished session
         # (and anything it still references) can be freed
         from .rftool import RFTool

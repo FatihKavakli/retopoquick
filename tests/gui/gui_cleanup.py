@@ -135,8 +135,8 @@ def repair_cycle(name, obj, check, **props):
 # ----------------------------------------------------------------------------- scenarios
 
 def test_registration():
-    have = [hasattr(bpy.types, 'CGCOOKIE_OT_' + o) for o in OPS] + [hasattr(bpy.types, 'VIEW3D_PT_retopoflow_health')]
-    record('cleanup operators and the Topology Health panel are registered', all(have), {'have': have})
+    have = [hasattr(bpy.types, 'CGCOOKIE_OT_' + o) for o in OPS] + [hasattr(bpy.types, 'VIEW3D_PT_retopoquick_repair')]
+    record('cleanup operators and the Repair and Topology Health section (Properties > Tool > RetopoQuick) are registered', all(have), {'have': have})
     clear()
     bpy.ops.mesh.primitive_cube_add()
     with ctx():

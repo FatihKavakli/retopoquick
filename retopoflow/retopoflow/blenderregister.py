@@ -536,6 +536,8 @@ if import_succeeded:
                 if bpy.ops.cgcookie.retopoflow_polypen.poll():
                     bpy.ops.ed.undo_push(message='Add RetopoQuick')
                     bpy.ops.cgcookie.retopoflow_polypen('INVOKE_DEFAULT')
+                    from . import native_ui
+                    native_ui.set_active_tool('retopoquick.draw', context)     # the toolbar shows Draw
             except Exception as e:
                 print(f'RetopoQuick: target created; the session did not start: {e}')
             return {'FINISHED'}
@@ -1414,6 +1416,8 @@ def register():
         bpy.types.VIEW3D_MT_edit_mesh_faces.append(_autofill_menu)
         bpy.types.VIEW3D_MT_edit_mesh_edges.append(_autofill_menu)
         helper_operators.register_menus()
+        from . import native_ui
+        native_ui.register()                # Edit Mode toolbar tools + Properties > Tool panels (native UI, phase 1)
         # Add > Mesh > RetopoQuick (Shift A, Object and Edit Mode); a target keeps its identity and source
         # as object properties (they survive renaming, saving and reloading)
         bpy.types.Object.retopoquick_is_target = bpy.props.BoolProperty(
@@ -1424,6 +1428,8 @@ def register():
 
 def unregister():
     if import_succeeded:
+        from . import native_ui
+        native_ui.unregister()
         helper_operators.unregister_menus()
         for menu in (bpy.types.VIEW3D_MT_edit_mesh_faces, bpy.types.VIEW3D_MT_edit_mesh_edges):
             try: menu.remove(_autofill_menu)

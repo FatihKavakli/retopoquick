@@ -186,6 +186,7 @@ def main():
                 ('gui_input_events.py', 'input_events', 'Real window events (event simulation): curve point double-click insertion / drag / Esc / undo / redo; Patch Shift / Alt / Ctrl wheel, confirm, undo'),
                 ('gui_add_mesh.py', 'add_mesh', 'Add > Mesh > RetopoQuick: empty target, source link, Draw on the empty mesh (real events), re-entry, save / reload, undo / redo, failures'),
                 ('gui_draw_loopcut.py', 'draw_loopcut', 'Draw: Shift edge loop cut (Loops tool removed), Alt Cut (Cut tool removed), Esc / undo, Shift selection elsewhere; Smart Fill quiet on the boundary being worked on'),
+                ('gui_native_ui.py', 'native_ui', 'Native UI phase 1: Edit Mode toolbar tools, Properties > Tool > RetopoQuick panels, session start / end, symmetry, repair, Add Mesh'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
