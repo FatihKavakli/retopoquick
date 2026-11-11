@@ -184,11 +184,12 @@ def main():
                 ('gui_tool_fixes.py', 'tool_fixes', 'Critical tool fixes: shared proximity merge, PolyStrips rings / junctions / preview, Strokes circle seam, Tweak gestures, brush off the source, no Displace'),
                 ('gui_ui_ux.py', 'ui_ux', 'UI / UX (M21): contextual status bar, header, settings persistence, panels, messages, pie menu, Blender menus / tooltips'),
                 ('gui_input_events.py', 'input_events', 'Real window events (event simulation): curve point double-click insertion / drag / Esc / undo / redo; Patch Shift / Alt / Ctrl wheel, confirm, undo'),
+                ('gui_add_mesh.py', 'add_mesh', 'Add > Mesh > RetopoQuick: empty target, source link, Draw on the empty mesh (real events), re-entry, save / reload, undo / redo, failures'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script == 'gui_input_events.py' else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)

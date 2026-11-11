@@ -68,7 +68,21 @@ class RetopoFlow_Blender_Objects:
         if not is_source_candidate(o, view_layer=context.view_layer, mesh_only=True,
                                    exclude=[context.edit_object] if context.edit_object else []):
             return False
+        # a target made with Add > Mesh > RetopoQuick knows its source: only that object, while it is usable
+        assigned = RetopoFlow_Blender_Objects.assigned_source(context)
+        if assigned is not None: return o == assigned
         return RetopoFlow_Blender_Objects.source_filter().accepts(o, context.view_layer)
+
+    @staticmethod
+    def assigned_source(context=None):
+        '''The source object stored on the edited target (Object.retopoquick_source), if it can still
+        be a source (in the view layer, visible, a mesh with faces); else None: the normal rules apply.'''
+        context = context or bpy.context
+        tgt = context.edit_object
+        src = getattr(tgt, 'retopoquick_source', None) if tgt else None
+        if src is None or src == tgt or type(src.data) is not bpy.types.Mesh or not src.data.polygons: return None
+        if not is_source_candidate(src, view_layer=context.view_layer, mesh_only=True, exclude=[tgt]): return None
+        return src
 
     @staticmethod
     def source_filter():

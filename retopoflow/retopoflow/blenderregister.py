@@ -466,6 +466,85 @@ if import_succeeded:
             return bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
 
     @add_to_registry
+    class VIEW3D_OT_RetopoQuick_AddMesh(Operator):
+        """Create an empty retopology mesh over the active mesh, enter Edit Mode on it and start RetopoQuick with Draw"""
+        bl_idname = "cgcookie.retopoflow_add_mesh"
+        bl_label = "RetopoQuick"
+        bl_options = {'REGISTER', 'UNDO'}
+
+        TARGET_NAME = 'RetopoQuick_Retopo'
+
+        @classmethod
+        def poll(cls, context):
+            return context.mode in {'OBJECT', 'EDIT_MESH'}
+
+        @staticmethod
+        def find_source(context):
+            '''(source, reason): the object being edited (Edit Mode) or the active object; never a guess.'''
+            src = context.edit_object if context.mode == 'EDIT_MESH' else context.view_layer.objects.active
+            if src is None: return None, 'no active object: select the high-poly mesh first'
+            if src.type != 'MESH': return None, f'the active object "{src.name}" is not a mesh'
+            if getattr(src, 'retopoquick_is_target', False) and getattr(src, 'retopoquick_source', None) is not None:
+                return None, f'"{src.name}" is a RetopoQuick target: select its source mesh instead'
+            return src, ''
+
+        def execute(self, context):
+            from .rfmesh.source_query import is_source_candidate
+            src, reason = self.find_source(context)             # captured before anything changes
+            if src is None:
+                self.report({'ERROR'}, f'RetopoQuick: {reason}')
+                return {'CANCELLED'}
+            was_editing = context.mode == 'EDIT_MESH'
+            prev_active = context.view_layer.objects.active
+            prev_selected = [o for o in context.view_layer.objects if o.select_get()]
+            if was_editing: bpy.ops.object.mode_set(mode='OBJECT')      # (the source's edits are written)
+            if not src.data.polygons or not is_source_candidate(src, view_layer=context.view_layer, mesh_only=True):
+                if was_editing: bpy.ops.object.mode_set(mode='EDIT')
+                self.report({'ERROR'}, f'RetopoQuick: "{src.name}" cannot be a source (it needs faces and must be visible)')
+                return {'CANCELLED'}
+            mesh = obj = None
+            try:
+                mesh = bpy.data.meshes.new(self.TARGET_NAME)            # empty: 0 vertices, 0 edges, 0 faces
+                obj = bpy.data.objects.new(self.TARGET_NAME, mesh)      # (Blender makes the name unique)
+                scene_colls = [context.scene.collection] + list(context.scene.collection.children_recursive)
+                colls = [c for c in src.users_collection if c in scene_colls]
+                (colls[0] if colls else context.collection).objects.link(obj)
+                obj.matrix_world = src.matrix_world.copy()              # same origin: symmetry planes match the source
+                obj.retopoquick_is_target = True
+                obj.retopoquick_source = src
+                for o in context.view_layer.objects: o.select_set(False)
+                obj.select_set(True)
+                context.view_layer.objects.active = obj
+                bpy.ops.object.mode_set(mode='EDIT')
+            except Exception as e:
+                # nothing half-made stays: remove the target, put selection / mode back
+                try:
+                    if context.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+                    if obj is not None: bpy.data.objects.remove(obj, do_unlink=True)
+                    if mesh is not None and mesh.users == 0: bpy.data.meshes.remove(mesh)
+                    for o in prev_selected: o.select_set(True)
+                    context.view_layer.objects.active = prev_active
+                    if was_editing: bpy.ops.object.mode_set(mode='EDIT')
+                except Exception as e2:
+                    print(f'RetopoQuick: could not fully restore after a failed target creation: {e2}')
+                self.report({'ERROR'}, f'RetopoQuick: could not create the retopology mesh ({e})')
+                return {'CANCELLED'}
+            self.report({'INFO'}, f'RetopoQuick: "{obj.name}" on "{src.name}"')
+            # the session (source snapping, overlays, tools), starting with Draw; if it cannot start here
+            # (no 3D View region, background), the target stays ready in Edit Mode
+            try:
+                if bpy.ops.cgcookie.retopoflow_polypen.poll():
+                    bpy.ops.ed.undo_push(message='Add RetopoQuick')
+                    bpy.ops.cgcookie.retopoflow_polypen('INVOKE_DEFAULT')
+            except Exception as e:
+                print(f'RetopoQuick: target created; the session did not start: {e}')
+            return {'FINISHED'}
+
+    def _add_mesh_menu(self, context):
+        self.layout.separator()
+        self.layout.operator('cgcookie.retopoflow_add_mesh', text='RetopoQuick', icon='MOD_DATA_TRANSFER')
+
+    @add_to_registry
     class VIEW3D_OT_RetopoFlow_Continue_Active(Operator):
         """Continue with active target object+mesh and start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow_continue_active"
@@ -1335,6 +1414,13 @@ def register():
         bpy.types.VIEW3D_MT_edit_mesh_faces.append(_autofill_menu)
         bpy.types.VIEW3D_MT_edit_mesh_edges.append(_autofill_menu)
         helper_operators.register_menus()
+        # Add > Mesh > RetopoQuick (Shift A, Object and Edit Mode); a target keeps its identity and source
+        # as object properties (they survive renaming, saving and reloading)
+        bpy.types.Object.retopoquick_is_target = bpy.props.BoolProperty(
+            name='RetopoQuick Target', description='This object is a RetopoQuick retopology mesh', default=False)
+        bpy.types.Object.retopoquick_source = bpy.props.PointerProperty(
+            name='RetopoQuick Source', description='The surface this retopology mesh is built on', type=bpy.types.Object)
+        bpy.types.VIEW3D_MT_mesh_add.append(_add_mesh_menu)
 
 def unregister():
     if import_succeeded:
@@ -1342,6 +1428,10 @@ def unregister():
         for menu in (bpy.types.VIEW3D_MT_edit_mesh_faces, bpy.types.VIEW3D_MT_edit_mesh_edges):
             try: menu.remove(_autofill_menu)
             except Exception: pass
+        try: bpy.types.VIEW3D_MT_mesh_add.remove(_add_mesh_menu)
+        except Exception: pass
+        for prop in ('retopoquick_is_target', 'retopoquick_source'):
+            if hasattr(bpy.types.Object, prop): delattr(bpy.types.Object, prop)
     if import_succeeded: ImagePreloader.quit()
     if import_succeeded:
         try:
