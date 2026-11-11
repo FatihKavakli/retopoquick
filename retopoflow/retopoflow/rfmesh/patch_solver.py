@@ -71,7 +71,7 @@ class PatchError(mesh_ops.MeshOpError):
 class Settings:
     def __init__(self, *, split_angle=120.0, solution=0, offset=0, segments=0, twist=0, steps=1,
                  step_width=0.0, smooth=0, interpolation='COONS', corner_overrides=None, side_hint=None,
-                 topology_corners=True, validate_top=6, max_aspect=12.0, min_angle=4.0):
+                 topology_corners=True, validate_top=6, max_aspect=12.0, min_angle=4.0, flow=0, rings=0):
         self.split_angle = float(split_angle)
         self.solution = int(solution)
         self.offset = int(offset)
@@ -87,6 +87,11 @@ class Settings:
         self.validate_top = validate_top
         self.max_aspect = max_aspect
         self.min_angle = min_angle
+        # Patch controls (0 = automatic; Regional Auto Retopo / AutoFill use the automatic solution)
+        self.flow = int(flow)                # holes: the fill's corners shifted along the boundary by this many
+                                             # vertices -> the grid's flow rotates on the surface
+        self.rings = max(0, int(rings))      # holes: rings of quads along the boundary before the inside is
+                                             # filled (density inside a hole whose boundary is fixed)
 
 
 # ----------------------------------------------------------------------------- boundaries
@@ -629,13 +634,19 @@ def _loop_candidates(B, loop, corners, normal, settings, offset, depth=0):
 
     def try4(cs, name, extra=None):
         if len(cs) != 4: return
+        if settings.flow:
+            cs = sorted((c + settings.flow) % m for c in cs)      # flow: the corners move along the boundary
+            if len(set(cs)) != 4: return
+            name = f'{name}, flow {settings.flow:+d}'
         sides = _spans(loop, cs)
         C = _clone(B)
         r = fill4(C, sides, settings, offset=offset)
         if r: out.append((name, r['kind'], C, dict(r, **(extra or {}))))
 
     if m < 3: return out
-    if m == 4 and not concave:
+    if m == 4:
+        # a concave quad is a valid face (only a folded / self-intersecting one is not: validation
+        # rejects that), so a 4-edge hole is one quad, not two triangles
         C = _clone(B)
         C.face(loop)
         out.append(('single quad', 'GRID', C, {'tris': 0}))
@@ -676,23 +687,31 @@ def _loop_candidates(B, loop, corners, normal, settings, offset, depth=0):
         if out: return out
 
     if depth == 0 and m >= 8 and m % 2 == 0 and not concave:
-        # INSET: a ring of quads along the boundary, then the inner loop filled like the hole itself
-        # (poles move off the boundary; the alternative strategy Shift + Wheel offers next to the grid)
+        # INSET: rings of quads along the boundary, then the inner loop filled like the hole itself
+        # (poles move off the boundary). settings.rings > 0 is an explicit density request (Patch:
+        # Wheel): that many rings, and only this candidate; 0 offers one ring next to the grid.
+        n_rings = settings.rings or 1
         C = _clone(B)
         c = sum(pts, Vector()) / m
         avg = sum((pts[(k + 1) % m] - pts[k]).length for k in range(m)) / m
-        inner = []
-        for p in pts:
-            d = c - p
-            t = min(0.45, avg / d.length) if d.length > 1e-12 else 0.0
-            inner.append(C.new(p + d * t))
-        for k in range(m):
-            C.face((loop[k], loop[(k + 1) % m], inner[(k + 1) % m], inner[k]))
+        prev, prev_pts = list(loop), list(pts)
+        for r in range(n_rings):
+            inner = []
+            for p in prev_pts:
+                d = c - p
+                # each ring steps inward about one edge length, never past ~60 % of the way to the centre
+                t = min(0.6 / (n_rings - r + 0.5), avg / d.length) if d.length > 1e-12 else 0.0
+                inner.append(C.new(p + d * t))
+            for k in range(m):
+                C.face((prev[k], prev[(k + 1) % m], inner[(k + 1) % m], inner[k]))
+            prev, prev_pts = inner, [C.pos(i) for i in inner]
         n0 = len(C.faces)
-        cands = _loop_candidates(C, inner, corners, normal, settings, offset, depth + 1)
+        cands = _loop_candidates(C, prev, corners, normal, settings, offset, depth + 1)
         if cands:
             cands.sort(key=lambda cd: (cd[3].get('tris', 0), _quick_cost(cd[2], cd[2].faces[n0:])))
-            out.append(('inset ring + ' + cands[0][0], 'INSET', cands[0][2], {'tris': cands[0][3].get('tris', 0)}))
+            label = 'inset ring' if n_rings == 1 else f'{n_rings} inset rings'
+            out.append((label + ' + ' + cands[0][0], 'INSET', cands[0][2], {'tris': cands[0][3].get('tris', 0), 'rings': n_rings}))
+            if settings.rings: return out
 
     if len(corners) == 4 and not concave:
         try4(corners, 'grid on the corners')

@@ -179,6 +179,7 @@ def main():
                 ('gui_helper_operators.py', 'helper_ops', 'Standalone helper operators (M18): registration, poll, run, undo / redo, inside RetopoFlow'),
                 ('gui_cleanup.py', 'cleanup', 'Mesh cleanup operators + Topology Health panel (M20): analyze, select, repairs, undo / redo, scope, scale, preview'),
                 ('gui_curve_handles.py', 'curve_handles', 'Shared curve handles in RetopoFlow (M19): edge paths, face strips, patches, drag / cancel / undo, types, mirror, scale, dense'),
+                ('gui_patch_controls.py', 'patch_controls', 'Patch revision: density rings, flow, smoothing, strategy, transition, corner drag, confirm / undo / redo, cancel, curved, mirror, drawing'),
                 ('gui_regional.py', 'regional', 'Regional Auto Retopo: hover ghost fill, cache, single / double click, Esc, undo / redo, invalid, drawn boundary, mirror, dense'),
                 ('gui_tool_fixes.py', 'tool_fixes', 'Critical tool fixes: shared proximity merge, PolyStrips rings / junctions / preview, Strokes circle seam, Tweak gestures, brush off the source, no Displace'),
                 ('gui_ui_ux.py', 'ui_ux', 'UI / UX (M21): contextual status bar, header, settings persistence, panels, messages, pie menu, Blender menus / tooltips'),

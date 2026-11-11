@@ -128,6 +128,10 @@ default_rf_keymaps = {
     'strategy next':  ['SHIFT+WHEELUPMOUSE'],      # Patches: next topology strategy (else increase count)
     'strategy prev':  ['SHIFT+WHEELDOWNMOUSE'],
     'increase width': ['ALT+WHEELUPMOUSE', 'ALT+EQUAL'],
+    'patch smooth more': ['CTRL+WHEELUPMOUSE'],         # Patches: relax the generated vertices more / less
+    'patch smooth less': ['CTRL+WHEELDOWNMOUSE'],
+    'patch flow next':   ['CTRL+ALT+WHEELUPMOUSE'],     # Patches: rotate the fill's flow along the boundary
+    'patch flow prev':   ['CTRL+ALT+WHEELDOWNMOUSE'],
     'decrease width': ['ALT+WHEELDOWNMOUSE', 'ALT+MINUS'],
 
     # contours

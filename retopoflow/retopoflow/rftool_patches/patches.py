@@ -50,6 +50,8 @@ from ...addon_common.common.drawing import DrawCallbacks
 from ...config.options import options, themes, visualization
 from ...addon_common.common.debug import dprint
 from ..rfmesh import patch_solver, mesh_ops, topology_check
+
+CORNER_DOT, CORNER_HOT, CORNER_HIT = 14, 18, 16      # screen px (UI scaled); the shader's radius is a diameter
 from mathutils import Vector
 
 class Patches(RFTool):
@@ -58,7 +60,12 @@ class Patches(RFTool):
     icon        = 'patches-icon.png'
     help        = 'patches.md'
     shortcut    = 'patches tool'
-    statusbar   = '{{action alt1}} Toggle vertex as a corner\t{{strategy next}} Next strategy\t{{increase width}} Move transition\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments\t{{fill}} Create patch'
+    statusbar   = '{{fill}} Create patch\t{{increase count}} Density\t{{strategy next}} Strategy\t{{patch flow next}} Flow\t{{patch smooth more}} Smoothing\t{{increase width}} Transition\t{{action}} Drag a corner\t{{action alt1}} Toggle corner'
+    # the current solution in the status bar (not as text in the viewport)
+    statusbar_states = {
+        'main':        lambda tool: tool.ps_statusbar(),
+        'corner drag': 'Moving corner along the boundary: release to place\t{{cancel}} Cancel',
+    }
     ui_config   = 'patches_options.html'
 
     RFWidget_Default = RFWidget_Default_Factory.create()
@@ -80,7 +87,7 @@ class Patches(RFTool):
         # M15 Patch Solver: parameters that only change the solutions (the selection analysis
         # is cached separately and rebuilt only when the selection / corners / split angle change)
         self.ps_params = {'solution': 0, 'offset': 0, 'segments': 0, 'twist': 0, 'steps': 1, 'smooth': 0,
-                          'interpolation': 'COONS'}
+                          'interpolation': 'COONS', 'flow': 0, 'rings': 0}
         self.ps_input = None
         self.ps_input_key = None
         self.ps_solutions = []
@@ -105,6 +112,8 @@ class Patches(RFTool):
     var_twist    = _ps_param('twist', -999, 999)
     var_steps    = _ps_param('steps', 1, 100)
     var_smooth   = _ps_param('smooth', 0, 50)
+    var_flow     = _ps_param('flow', -999, 999)
+    var_rings    = _ps_param('rings', 0, 50)
 
     @property
     def var_crosses(self):
@@ -172,6 +181,13 @@ class Patches(RFTool):
 
         if self.handle_inactive_passthrough(): return
 
+        # a corner handle under the cursor: drag it along the boundary (before the edge move below)
+        self._ps_hot_corner = self.ps_corner_at(self.actions.mouse)
+        if self._ps_hot_corner is not None:
+            self.set_widget('hover')
+            if self.actions.pressed('action'):
+                return 'corner drag'
+
         if self.hovering_sel_edge or self.hovering_sel_face:
             if self.actions.pressed('action'):
                 self.move_done_pressed = None
@@ -206,6 +222,20 @@ class Patches(RFTool):
             return
         if self.rfcontext.actions.pressed('strategy prev'):
             self.next_solution(-1)
+            return
+
+        # Ctrl + Wheel: local relaxation of the generated vertices; Ctrl + Alt + Wheel: rotate the flow
+        if self.rfcontext.actions.pressed('patch flow next'):
+            self.var_flow = self.ps_params['flow'] + 1
+            return
+        if self.rfcontext.actions.pressed('patch flow prev'):
+            self.var_flow = self.ps_params['flow'] - 1
+            return
+        if self.rfcontext.actions.pressed('patch smooth more'):
+            self.var_smooth = self.ps_params['smooth'] + 1
+            return
+        if self.rfcontext.actions.pressed('patch smooth less'):
+            self.var_smooth = self.ps_params['smooth'] - 1
             return
 
         # Alt + Wheel: move where the transitions (triangle / step positions) sit along the boundary
@@ -269,6 +299,74 @@ class Patches(RFTool):
             if not edge: return
             #self.rfcontext.select_inner_edge_loop(edge, supparts=False, only=sel_only)
             self.rfcontext.select_edge_loop(edge, supparts=False, only=sel_only)
+
+    # ------------------------------------------------------------------ corner handles
+
+    def ps_corner_handles(self):
+        '''[(boundary, index, screen point)] of the corners of the cached input.'''
+        pin = self.ps_input
+        if pin is None: return []
+        P2 = self.rfcontext.Point_to_Point2D
+        out = []
+        for b in pin.boundaries:
+            for i in b.corners:
+                p = P2(Point(b.pos[i]))
+                if p is not None: out.append((b, i, p))
+        return out
+
+    def ps_corner_at(self, xy):
+        if xy is None: return None
+        r = self.rfcontext.drawing.scale(max(options['action dist'], CORNER_HIT))
+        best = None
+        for b, i, p in self.ps_corner_handles():
+            d = (Vec2D(p) - Vec2D(xy)).length
+            if d <= r and (best is None or d < best[0]): best = (d, (b, i))
+        return best[1] if best else None
+
+    @FSM.on_state('corner drag', 'enter')
+    def corner_drag_enter(self):
+        b, i = self._ps_hot_corner
+        self._ps_drag = {'b': b, 'i': i, 'saved': dict(self.corners), 'verts': list(b.verts)}
+        self.set_widget('hover')
+
+    @FSM.on_state('corner drag')
+    def corner_drag_main(self):
+        if self.actions.pressed('cancel'):
+            self.corners = self._ps_drag['saved']
+            self._recompute()
+            return 'main'
+        if self.actions.released('action'):
+            return 'main'
+        if not self.actions.mousemove: return
+        self.ps_corner_drag_to(self.actions.mouse)
+
+    def ps_corner_drag_to(self, xy):
+        '''The dragged corner goes to the boundary vertex nearest the cursor (screen space): the
+        old one stops being a corner, the new one becomes one (overrides of the automatic detection);
+        the preview re-solves only when that vertex changes.'''
+        d = self._ps_drag
+        P2 = self.rfcontext.Point_to_Point2D
+        best = None
+        for k, v in enumerate(d['verts']):
+            if not v.is_valid: continue
+            p = P2(Point(self.rfcontext.rftarget.xform.l2w_point(v.co)))
+            if p is None: continue
+            dist = (Vec2D(p) - Vec2D(xy)).length
+            if best is None or dist < best[0]: best = (dist, k)
+        if best is None or best[1] == d['i']: return False
+        b = d['b']
+        if best[1] in b.corners: return False                      # onto another corner: no change
+        W = self.rfcontext.rftarget._wrap_bmvert
+        new_v = d['verts'][best[1]]
+        self.corners[W(d['verts'][d['i']])] = False
+        self.corners[W(new_v)] = True
+        self._recompute()
+        pin = self.ps_input
+        bb = next((x for x in (pin.boundaries if pin else ()) if new_v in x.verts), None)
+        if bb is not None:                                         # follow the re-extracted boundary
+            d['b'], d['verts'] = bb, list(bb.verts)
+            d['i'] = d['verts'].index(new_v)
+        return True
 
     @FSM.on_state('move', 'enter')
     def move_enter(self):
@@ -360,7 +458,7 @@ class Patches(RFTool):
         return patch_solver.Settings(
             split_angle=options['patches angle'], solution=p['solution'], offset=p['offset'],
             segments=p['segments'], twist=p['twist'], steps=p['steps'], smooth=p['smooth'],
-            interpolation=p['interpolation'],
+            interpolation=p['interpolation'], flow=p['flow'], rings=p['rings'],
             corner_overrides={mesh_ops.unwrap(v): c for v, c in self.corners.items() if v.is_valid},
             side_hint=Vector(side) if side else None,
         )
@@ -432,6 +530,23 @@ class Patches(RFTool):
         if not self.ps_solutions: return None
         return self.ps_solutions[self.ps_params['solution'] % len(self.ps_solutions)]
 
+    def ps_statusbar(self):
+        '''Status bar while Patches is idle: the keys, then the current solution (or why there is none).'''
+        keys = self.statusbar
+        pin = self.ps_input
+        if pin is None: return keys + '\tSelect boundary edges, a corner vertex or an n-gon'
+        if self.ps_message: return keys + '\t' + self.ps_message
+        sol = self.ps_current()
+        if sol is None: return keys
+        n = len(self.ps_solutions)
+        p = self.ps_params
+        bits = [f'{sol.describe()} ({p["solution"] % n + 1}/{n})']
+        if p['rings']: bits.append(f'rings {p["rings"]}' + ('' if sol.info.get('rings') == p['rings'] else ' (needs an even boundary of 8+ edges, no concave corner)'))
+        if p['flow']: bits.append(f'flow {p["flow"]:+d}')
+        if p['smooth']: bits.append(f'smoothing {p["smooth"]}')
+        if not sol.valid: bits.append('INVALID: ' + '; '.join(sol.problems))
+        return keys + '\t' + ' | '.join(bits)
+
     def ps_status_text(self):
         pin = self.ps_input
         if pin is None: return 'Select boundary edges, a corner vertex or an n-gon'
@@ -448,6 +563,10 @@ class Patches(RFTool):
         if pin is None: return
         if pin.kind == 'OPEN':
             self.var_steps = self.ps_params['steps'] + d
+        elif pin.kind in ('HOLES', 'REPLACE'):
+            # a hole's boundary is fixed (the surrounding density): density is the rings along it
+            self.ps_params['solution'] = 0
+            self.var_rings = self.ps_params['rings'] + d
         else:
             cur = self.ps_params['segments']
             if cur == 0:
@@ -527,32 +646,49 @@ class Patches(RFTool):
         sol = self.ps_current()
         if sol is not None: self.draw_solution(sol)
         CC_DRAW.stipple()
-        # corners (yellow): Ctrl+click toggles, Esc resets
+        self.draw_corner_handles()
+
+    @DrawCallbacks.on_draw('post2d')
+    @FSM.onlyinstate('corner drag')
+    def draw_corner_drag(self):
+        gpustate.blend('ALPHA')
+        CC_DRAW.stipple(pattern=[4, 4])
+        CC_DRAW.line_width(2)
+        sol = self.ps_current()
+        if sol is not None: self.draw_solution(sol)
+        CC_DRAW.stipple()
+        self.draw_corner_handles()
+
+    def draw_corner_handles(self):
+        '''Corner handles (drag along the boundary; Ctrl Shift click toggles, Esc resets): large dots,
+        yellow, hovered brighter, the dragged one green. The first side of the fill (its flow) is
+        marked so a flow rotation (Ctrl Alt Wheel) is visible.'''
         pin = self.ps_input
-        if pin is not None and pin.boundaries:
-            CC_DRAW.point_size(visualization['point size highlight'])
-            with Globals.drawing.draw(CC_2D_POINTS) as draw:
-                draw.color((1.0, 0.9, 0.1, 1.0))
-                for b in pin.boundaries:
-                    for i in b.corners:
-                        p = P2(Point(b.pos[i]))
-                        if p: draw.vertex(p)
-        # viewport feedback is the topology itself; only the strategy (Shift + Wheel) is named here.
-        # The full description stays in the options panel ('patches-solution-info').
-        txt = ''
-        if sol is not None:
-            n = len(self.ps_solutions)
-            txt = f'{sol.name}  ({self.ps_params["solution"] % n + 1}/{n})'
-            if not sol.valid: txt += '  invalid'
-        if txt:
-            xy = None
-            if sol is not None:
-                ps = [P2(Point(p)) for p in sol.preview()['points']]
-                ps = [Vec2D(p) for p in ps if p]
-                if ps: xy = sum(ps, Vec2D((0, 0))) / len(ps) + Vec2D((2, 14))
-            if xy is None: xy = Vec2D((20, 40))
-            color = (1, 1, 0, 1) if (sol is not None and sol.valid) else (1, 0.4, 0.4, 1)
-            self.rfcontext.drawing.text_draw2D(txt, xy, color=color, dropshadow=(0, 0, 0, 0.5))
+        if pin is None or not pin.boundaries: return
+        d = self.rfcontext.drawing
+        P2 = self.rfcontext.Point_to_Point2D
+        hot = getattr(self, '_ps_hot_corner', None)
+        drag = getattr(self, '_ps_drag', None) if self._fsm.state == 'corner drag' else None
+        flow = self.ps_params['flow']
+        for b in pin.boundaries:
+            m = len(b.pos)
+            if b.closed and len(b.corners) >= 2 and pin.kind in ('HOLES', 'REPLACE'):
+                cs = sorted((c + flow) % m for c in b.corners)
+                i0, i1 = cs[0], cs[1]
+                k, side = i0, []
+                while True:
+                    p = P2(Point(b.pos[k]))
+                    if p is not None: side.append(p)
+                    if k == i1: break
+                    k = (k + 1) % m
+                if len(side) > 1: d.draw2D_linestrip(side, (0.3, 0.9, 1.0, 0.8), width=4)
+            for i in b.corners:
+                p = P2(Point(b.pos[i]))
+                if p is None: continue
+                is_hot = hot is not None and hot[0] is b and hot[1] == i
+                is_drag = drag is not None and drag['b'] is b and drag['i'] == i
+                color = (0.3, 1.0, 0.45, 1.0) if is_drag else ((1.0, 1.0, 0.45, 1.0) if is_hot else (1.0, 0.85, 0.1, 1.0))
+                d.draw2D_point(p, color, radius=CORNER_HOT if (is_hot or is_drag) else CORNER_DOT, border=2.5, borderColor=(0, 0, 0, 0.9))
 
     def _clear_shapes(self):
         self.shapes = {'corners': []}

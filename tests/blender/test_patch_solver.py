@@ -430,5 +430,80 @@ class TestSafetyAndParameters(Base):
         self.commit(bm, inset, pin)
 
 
+
+class TestPatchControls(Base):
+    """Patch revision: flow (corner shift), density (rings), concave quad holes, Mirror Y / Z."""
+
+    def faces_key(self, sol):
+        return {frozenset(tuple(round(c, 4) for c in sol.B.pos(i)) for i in f) for f in sol.B.faces}
+
+    def test_flow_rotates_the_grid(self):
+        # a 4 x 2 hole (12 boundary edges): shifting the corners changes the fill, every variant valid
+        bm, vs = grid(8, 6, holes={(i, j) for i in range(2, 6) for j in range(2, 4)})
+        keys = []
+        for flow in (0, 1, 2):
+            pin, sols, st = self.solve(bm, edges=hole_edges(bm), flow=flow)
+            s = self.best(sols)
+            keys.append(self.faces_key(s))
+            if flow: self.assertIn('flow', s.name)
+        self.assertNotEqual(keys[0], keys[1])
+        self.assertNotEqual(keys[1], keys[2])
+        pin, sols, st = self.solve(bm, edges=hole_edges(bm), flow=1)
+        self.commit(bm, self.best(sols), pin)
+
+    def test_rings_add_density_inside_a_fixed_boundary(self):
+        bm, vs = grid(8, 8, holes={(i, j) for i in range(2, 6) for j in range(2, 6)})
+        counts = []
+        for rings in (1, 2):
+            pin, sols, st = self.solve(bm, edges=hole_edges(bm), rings=rings)
+            s = self.best(sols)
+            self.assertEqual(s.kind, 'INSET')
+            self.assertEqual(s.info.get('rings'), rings)
+            counts.append(len(s.B.faces))
+        self.assertGreater(counts[1], counts[0])
+        pin, sols, st = self.solve(bm, edges=hole_edges(bm), rings=2)
+        new = self.commit(bm, self.best(sols), pin)
+        self.assertTrue(all(len(f.verts) == 4 for f in new))
+
+    def test_concave_quad_hole_is_one_quad(self):
+        bm = bmesh.new()
+        pts = [(0, 0, 0), (2, 0, 0), (1, 0.6, 0), (1, 2, 0)]            # an arrow head: concave at (1, 0.6)
+        out = [(-1, -1, 0), (3, -1, 0), (3, 3, 0), (-1, 3, 0)]
+        vi = [bm.verts.new(p) for p in pts]
+        vo = [bm.verts.new(p) for p in out]
+        for k in range(4):     # a frame of faces around the concave hole
+            bm.faces.new((vo[k], vo[(k + 1) % 4], vi[(k + 1) % 4], vi[k]))
+        bm.normal_update()
+        edges = [e for e in bm.edges if len(e.link_faces) == 1 and all(v in vi for v in e.verts)]
+        pin, sols, st = self.solve(bm, edges=edges)
+        s = self.best(sols)
+        self.assertEqual((s.name, len(s.B.faces)), ('single quad', 1))
+        self.commit(bm, s, pin)
+
+    def test_mirror_y_and_z(self):
+        # RF's real sides (topology_check.MIRRORED_SIDE): x >= 0, y <= 0, z >= 0
+        for axis, clamp in (('y', lambda p: Vector((p.x, min(p.y, 0.0), p.z))), ('z', None)):
+            if axis == 'y':
+                bm, vs = grid(6, 6, holes={(i, j) for i in range(2, 4) for j in range(0, 3)}, fn=lambda x, y: (x, -y, 0.0))
+                edges = [e for e in bm.edges if len(e.link_faces) == 1 and not all(v.co.y == 0 for v in e.verts)
+                         and all(2 <= v.co.x <= 4 and -3 <= v.co.y <= 0 for v in e.verts)]
+            else:
+                # a hole in a wall standing on the z = 0 mirror plane (x / z grid), open at z = 0
+                bm, vs = grid(6, 6, holes={(i, j) for i in range(2, 4) for j in range(0, 3)}, fn=lambda x, y: (x, 0.0, y))
+                edges = [e for e in bm.edges if len(e.link_faces) == 1 and not all(v.co.z == 0 for v in e.verts)
+                         and all(2 <= v.co.x <= 4 and 0 <= v.co.z <= 3 for v in e.verts)]
+                clamp = lambda p: Vector((p.x, p.y, max(p.z, 0.0)))
+            st = self.P.Settings()
+            pin = self.P.extract(bm, edges=edges, to_world=IDENT, settings=st)
+            sols = self.P.solve(bm, pin, st, to_world=IDENT, to_local=clamp, mirror_axes=(axis,), mirror_threshold=1e-4)
+            s = self.best(sols)
+            new = self.P.commit(bm, s, pin, to_local=clamp)
+            k = 'xyz'.index(axis)
+            sign = -1 if axis == 'y' else 1
+            self.assertTrue(all(v.co[k] * sign >= -1e-9 for f in new for v in f.verts), axis)
+            self.assertEqual(T().check(bm, new, to_world=IDENT, mirror_axes=(axis,), mirror_threshold=1e-4), [], axis)
+            bm.free()
+
+
 if __name__ == '__main__':
     unittest.main()
