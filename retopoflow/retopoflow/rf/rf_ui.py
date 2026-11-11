@@ -38,7 +38,7 @@ from ...addon_common.cookiecutter.cookiecutter import CookieCutter
 from ...addon_common.common.boundvar import BoundVar, BoundBool, BoundFloat, BoundString, BoundInt
 from ...addon_common.common.utils import delay_exec, run_isolated
 from ...addon_common.common.globals import Globals
-from ...addon_common.common.blender import get_path_from_addon_root
+from ...addon_common.common.blender import get_path_from_addon_root, tag_redraw_all
 from ...addon_common.common.blender_preferences import get_preferences
 from ...addon_common.common.ui_core import UI_Element
 from ...addon_common.common.ui_styling import load_defaultstylings
@@ -107,14 +107,11 @@ class RetopoFlow_UI:
 
         self.gizmo_hide()
 
-        if get_preferences().system.use_region_overlap or options['hide panels no overlap']:
-            ignore = None if options['hide header panel'] else {'header'}
-            self.panels_hide(ignore=ignore)
+        # (Blender's toolbar, sidebar and header stay: the RetopoQuick settings are in Properties / the sidebar)
         if options['hide overlays']:
             self.overlays_hide()
         self.blender_shading_update()
         self.quadview_hide()
-        self.region_darken()
         self.header_text_set('RetopoQuick')
         self.statusbar_text_set('')
         if add_rotate: self.setup_rotate_about_active()
@@ -184,118 +181,8 @@ class RetopoFlow_UI:
 
 
     def update_ui(self):
-        if not hasattr(self, 'rftools_ui'): return
-        autohide = options['tools autohide']
-        changed = False
-        for rftool in self.rftools_ui.keys():
-            show = not autohide or (rftool == self.rftool)
-            for ui_elem in self.rftools_ui[rftool]:
-                if ui_elem.get_is_visible() == show: continue
-                ui_elem.is_visible = show
-                changed = True
-        if changed:
-            self.ui_options.dirty(cause='update', parent=True, children=True)
-
-    def update_ui_geometry(self):
-        if not self.ui_geometry: return
-        vis = self.ui_geometry.is_visible
-        # TODO: FIX WORKAROUND HACK!
-        #       toggle visibility as workaround hack for relaying out table :(
-        if vis: self.ui_geometry.is_visible = False
-        self.ui_geometry.getElementById('geometry-verts').innerText = f'{self.rftarget.get_vert_count()}'
-        self.ui_geometry.getElementById('geometry-edges').innerText = f'{self.rftarget.get_edge_count()}'
-        self.ui_geometry.getElementById('geometry-faces').innerText = f'{self.rftarget.get_face_count()}'
-        if vis: self.ui_geometry.is_visible = True
-
-    def minimize_geometry_window(self, target):
-        if target.id != 'geometrydialog': return
-        options['show geometry window'] = False
-        self.ui_geometry.is_visible     = False
-        self.ui_geometry_min.is_visible = True
-        self.ui_geometry_min.left = self.ui_geometry.left
-        self.ui_geometry_min.top  = self.ui_geometry.top
-        self.document.force_clean(self.actions.context)
-    def restore_geometry_window(self, target):
-        if target.id != 'geometrydialog-minimized': return
-        options['show geometry window'] = True
-        self.ui_geometry.is_visible     = True
-        self.ui_geometry_min.is_visible = False
-        self.ui_geometry.left = self.ui_geometry_min.left
-        self.ui_geometry.top  = self.ui_geometry_min.top
-        self.update_ui_geometry()
-        self.document.force_clean(self.actions.context)
-
-    def minimize_options_window(self, target):
-        if target.id != 'optionsdialog': return
-        options['show options window'] = False
-        self.ui_options.is_visible     = False
-        self.ui_options_min.is_visible = True
-        self.ui_options_min.left = self.ui_options.left
-        self.ui_options_min.top  = self.ui_options.top
-        self.document.force_clean(self.actions.context)
-    def restore_options_window(self, target):
-        if target.id != 'optionsdialog-minimized': return
-        options['show options window'] = True
-        self.ui_options.is_visible     = True
-        self.ui_options_min.is_visible = False
-        self.ui_options.left = self.ui_options_min.left
-        self.ui_options.top  = self.ui_options_min.top
-        self.document.force_clean(self.actions.context)
-
-    def show_options_window(self):
-        options['show options window'] = True
-        self.ui_options.is_visible = True
-        # self.ui_main.getElementById('show-options').disabled = True
-    def hide_options_window(self):
-        options['show options window'] = False
-        self.ui_options.is_visible = False
-        # self.ui_main.getElementById('show-options').disabled = False
-    def options_window_visibility_changed(self):
-        if self.ui_hide: return
-        visible = self.ui_options.is_visible
-        options['show options window'] = visible
-        # self.ui_main.getElementById('show-options').disabled = visible
-
-    def show_main_ui_window(self):
-        options['show main window'] = True
-        self.ui_tiny.is_visible = False
-        self.ui_main.is_visible = True
-    def show_tiny_ui_window(self):
-        options['show main window'] = False
-        self.ui_tiny.is_visible = True
-        self.ui_main.is_visible = False
-    def update_main_ui_window(self):
-        if self.ui_hide: return
-        if self._ui_windows_updating: return
-        pre = self._ui_windows_updating
-        self._ui_windows_updating = True
-        options['show main window'] = self.ui_main.is_visible
-        if not options['show main window']:
-            self.ui_tiny.is_visible = True
-            self.ui_tiny.left = self.ui_main.left
-            self.ui_tiny.top = self.ui_main.top
-            # self.ui_tiny.clean()
-        self._ui_windows_updating = pre
-    def update_tiny_ui_window(self):
-        if self.ui_hide: return
-        if self._ui_windows_updating: return
-        pre = self._ui_windows_updating
-        self._ui_windows_updating = True
-        options['show main window'] = not self.ui_tiny.is_visible
-        if options['show main window']:
-            self.ui_main.is_visible = True
-            self.ui_main.left = self.ui_tiny.left
-            self.ui_main.top = self.ui_tiny.top
-            # self.ui_main.clean()
-        self._ui_windows_updating = pre
-    def update_main_tiny_ui_windows(self):
-        if self.ui_hide: return
-
-        pre = self._ui_windows_updating
-        self._ui_windows_updating = True
-        self.ui_main.is_visible = options['show main window']
-        self.ui_tiny.is_visible = not options['show main window']
-        self._ui_windows_updating = pre
+        # the tool settings are in Properties > Tool > RetopoQuick (native_ui): nothing to show here
+        tag_redraw_all('RetopoQuick tool / settings changed')
 
     def setup_ui(self):
         # NOTE: lambda is needed on next line so that RF keymaps are bound!
@@ -307,96 +194,15 @@ class RetopoFlow_UI:
         self.reload_stylings()
         self.ui_hide = False
 
-        self._var_auto_hide_options = BoundBool('''options['tools autohide']''', on_change=self.update_ui)
-
         rf_starting_tool = getattr(self, 'rf_starting_tool', None) or options['starting tool']
 
-        def setup_counts_ui():
-            self.document.body.append_children(UI_Element.fromHTMLFile(get_path_from_addon_root('retopoflow', 'html', 'geometry.html')))
-            self.ui_geometry = self.document.body.getElementById('geometrydialog')
-            self.ui_geometry_min = self.document.body.getElementById('geometrydialog-minimized')
-            self.ui_geometry.is_visible = options['show geometry window']
-            self.ui_geometry_min.is_visible = not options['show geometry window']
-            self.update_ui_geometry()
-
-        def setup_tiny_ui():
-            nonlocal humanread
-            self.ui_tiny = UI_Element.fromHTMLFile(get_path_from_addon_root('retopoflow', 'html', 'main_tiny.html'))[0]
-            self.document.body.append_child(self.ui_tiny)
-
-        def setup_main_ui():
-            nonlocal humanread
-            self.ui_main = UI_Element.fromHTMLFile(get_path_from_addon_root('retopoflow', 'html', 'main_full.html'))[0]
-            self.document.body.append_child(self.ui_main)
-
-        def setup_tool_buttons():
-            ui_tools  = self.ui_main.getElementById('tools')
-            ui_ttools = self.ui_tiny.getElementById('ttools')
-            def add_tool(rftool):               # IMPORTANT: must be a fn so that local vars are unique and correctly captured
-                nonlocal self, humanread        # IMPORTANT: need this so that these are captured
-                shortcut = humanread({rftool.shortcut})
-                quick = humanread({rftool.quick_shortcut}) if rftool.quick_shortcut else ''
-                title = f'{rftool.label}: {rftool.description}. Shortcut: {shortcut}.'
-                if quick: title += f' Quick: {quick}.'
-                val = f'{rftool.name.lower()}'
-                ui_tools.append_child(UI_Element.fromHTML(
-                    f'<label title="{title}" class="tool">'
-                    f'''<input type="radio" id="tool-{val}" value="{val}" name="tool" class="tool" on_input="if this.checked: self.select_rftool(rftool)">'''
-                    f'<img src="{rftool.icon}" title="{title}">'
-                    f'<span title="{title}">{rftool.label}</span>'
-                    f'</label>'
-                )[0])
-                ui_ttools.append_child(UI_Element.fromHTML(
-                    f'<label title="{title}" class="ttool">'
-                    f'''<input type="radio" id="ttool-{val}" value="{val}" name="ttool" class="ttool" on_input="if this.checked: self.select_rftool(rftool)">'''
-                    f'<img src="{rftool.icon}" title="{title}">'
-                    f'</label>'
-                )[0])
-            for rftool in self.rftools:
-                if not rftool.embedded: add_tool(rftool)
-
-        def setup_options():
-            nonlocal self, humanread
-
-            self.document.defer_cleaning = True
-
-            self.document.body.append_children(UI_Element.fromHTMLFile(get_path_from_addon_root('retopoflow', 'html', 'options_dialog.html')))
-            self.ui_options = self.document.body.getElementById('optionsdialog')
-            self.ui_options_min = self.document.body.getElementById('optionsdialog-minimized')
-            self.ui_options.is_visible = options['show options window']
-            self.ui_options_min.is_visible = not options['show options window']
-
-            self.setup_pie_menu()
-
-            self.rftools_ui = {}
-            for rftool in self.rftools:
-                ui_elems = []
-                def add_elem(ui_elem):
-                    if not ui_elem:
-                        return
-                    if type(ui_elem) is list:
-                        for ui in ui_elem:
-                            add_elem(ui)
-                        return
-                    ui_elems.append(ui_elem)
-                    self.ui_options.getElementById('options-contents').append_child(ui_elem)
-                if rftool.ui_config:
-                    path_folder = os.path.dirname(inspect.getfile(rftool.__class__))
-                    path_html = os.path.join(path_folder, rftool.ui_config)
-                    ret = rftool.call_with_self_in_context(UI_Element.fromHTMLFile, path_html)
-                    add_elem(ret)
-                ret = rftool._callback('ui setup')
-                add_elem(ret)
-
-                self.rftools_ui[rftool] = ui_elems      # (already appended by add_elem)
-
-            # if options['show options window']:
-            #     self.show_options_window()
-            # else:
-            #     self.hide_options_window()
-
-            self.document.defer_cleaning = False
-
+        # Native UI phase 2: no in-viewport windows (tool buttons, options, geometry counts). Their
+        # tools and settings are in the Edit Mode toolbar and Properties > Tool > RetopoQuick
+        # (native_ui). What stays in the viewport is what belongs to the interaction there: the pie
+        # menus, the quit / delete menus, alerts and help.
+        self.ui_main = self.ui_tiny = self.ui_options = self.ui_options_min = None
+        self.ui_geometry = self.ui_geometry_min = None
+        self.setup_pie_menu()
 
         def setup_quit_ui():
             def hide_ui_quit():
@@ -432,22 +238,13 @@ class RetopoFlow_UI:
             self.ui_delete.is_visible = False
             self.document.body.append_child(self.ui_delete)
 
-        self._ui_windows_updating = True
-        setup_main_ui()
-        setup_tiny_ui()
-        setup_tool_buttons()
-        setup_options()
         setup_quit_ui()
         setup_delete_ui()
-        setup_counts_ui()
-        self.update_main_tiny_ui_windows()
-        self._ui_windows_updating = False
 
         for rftool in self.rftools:
             if rftool.name == rf_starting_tool:
                 self.select_rftool(rftool)
 
-        self.ui_tools = self.document.body.getElementsByName('tool')
         self.update_ui()
 
     def show_welcome_message(self):

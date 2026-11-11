@@ -138,9 +138,9 @@ def phase_tools(rf):
     names = [t.name for t in rf.rftools]
     shown = [t.name for t in rf.rftools if not t.embedded]
     km = M('retopoflow.config.keymaps').get_keymaps()
-    buttons = [e for e in rf.document.body.getElementsByName('tool')]
-    record('Loops and Cut are no tools of their own any more (no toolbar button, pie entry, shortcut or start operator); 8 tools',
-           'Loops' not in names and 'Knife' not in shown and len(shown) == 8 and len(buttons) == 8
+    buttons = [i for i, n, _ in M('retopoflow.retopoflow.native_ui').TOOLS]      # the Edit Mode toolbar tools
+    record('Loops and Cut are no tools of their own any more (no toolbar button, pie entry, shortcut or start operator); 7 toolbar tools',
+           'Loops' not in names and 'Knife' not in shown and len(shown) == 8 and len(buttons) == 7      # (toolbar: the seven RetopoQuick tools; Select is Blender's own selection)
            and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow_loops') and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow_knife')
            and 'loops tool' not in km and 'knife tool' not in km and 'knife quick' not in km,
            {'tools': [t.label for t in rf.rftools if not t.embedded], 'toolbar buttons': len(buttons)})
@@ -232,8 +232,8 @@ def phase_cut(rf):
     held = knife.name == 'Knife'
     yield 0.2
     state = knife._fsm.state
-    btn = rf.ui_main.getElementById('tool-polypen').checked
-    record('Draw: holding Alt switches to Cut (the Draw button stays checked; the header says Draw -> Cut)', held and state == 'insert' and btn,
+    btn = M('retopoflow.retopoflow.native_ui')._active_tool_name(bpy.context) == 'PolyPen'
+    record('Draw: holding Alt switches to Cut (Properties > RetopoQuick still shows Draw as the tool)', held and state == 'insert' and btn,
            {'tool': rf.rftool.label, 'state': state})
     # Alt LMB on an edge, then Alt LMB on the next edge across a quad: the quad is cut in two
     yield from ev.press(); yield from ev.release(); yield 0.2

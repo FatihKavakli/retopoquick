@@ -79,36 +79,18 @@ class Tweak(RFTool):
 
     def reset_current_brush(self):
         options.reset(keys={'tweak radius', 'tweak falloff', 'tweak strength'})
-        self.document.body.getElementById(f'tweak-current-radius').dirty(cause='copied preset to current brush')
-        self.document.body.getElementById(f'tweak-current-strength').dirty(cause='copied preset to current brush')
-        self.document.body.getElementById(f'tweak-current-falloff').dirty(cause='copied preset to current brush')
 
-    def update_preset_name(self, n):
-        name = options[f'tweak preset {n} name']
-        self.document.body.getElementById(f'tweak-preset-{n}-summary').innerText = f'Preset: {name}'
 
     def copy_current_to_preset(self, n):
         options[f'tweak preset {n} radius']   = options['tweak radius']
         options[f'tweak preset {n} strength'] = options['tweak strength']
         options[f'tweak preset {n} falloff']  = options['tweak falloff']
-        self.document.body.getElementById(f'tweak-preset-{n}-radius').dirty(cause='copied current brush to preset')
-        self.document.body.getElementById(f'tweak-preset-{n}-strength').dirty(cause='copied current brush to preset')
-        self.document.body.getElementById(f'tweak-preset-{n}-falloff').dirty(cause='copied current brush to preset')
 
     def copy_preset_to_current(self, n):
         options['tweak radius']   = options[f'tweak preset {n} radius']
         options['tweak strength'] = options[f'tweak preset {n} strength']
         options['tweak falloff']  = options[f'tweak preset {n} falloff']
-        self.document.body.getElementById(f'tweak-current-radius').dirty(cause='copied preset to current brush')
-        self.document.body.getElementById(f'tweak-current-strength').dirty(cause='copied preset to current brush')
-        self.document.body.getElementById(f'tweak-current-falloff').dirty(cause='copied preset to current brush')
 
-    @RFTool.on_ui_setup
-    def ui(self):
-        self.update_preset_name(1)
-        self.update_preset_name(2)
-        self.update_preset_name(3)
-        self.update_preset_name(4)
 
     @RFTool.on_reset
     def reset(self):
@@ -429,7 +411,8 @@ class Tweak(RFTool):
     def move_exit(self):
         self.rfcontext.clear_split_target_visualization()
         self.rfcontext.set_accel_defer(False)
-        self._timer.done()
+        timer, self._timer = getattr(self, '_timer', None), None
+        if timer is not None: timer.done()        # (an operation ended without its enter: no timer)
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('main')

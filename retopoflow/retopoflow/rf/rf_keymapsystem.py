@@ -307,7 +307,6 @@ keymap_details = [
         ('cancel', 'Cancel'),
         ('done', 'Quit RetopoQuick'),
         ('done alt0', 'Quit RetopoQuick (alternative)'),
-        ('toggle ui', 'Toggle UI visibility'),
         ('toggle full area', 'Toggle full area (maximize the 3D view)'),
         ('blender passthrough', 'Blender passthrough'),
     ]),

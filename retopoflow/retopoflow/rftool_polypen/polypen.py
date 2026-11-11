@@ -100,16 +100,7 @@ class PolyPen(RFTool, PolyPen_Insert, PolyPen_LoopCut):
         return self._fsm.state in {'main', 'previs insert', 'loop cut'}
 
     def update_insert_mode(self):
-        mode = options['polypen insert mode']
-        self.ui_options_label.innerText = f'{self.label}: {mode}'
-        self.ui_insert_modes.dirty(cause='insert mode change', children=True)
-
-    @RFTool.on_ui_setup
-    def ui(self):
-        ui_options = self.document.body.getElementById('polypen-options')
-        self.ui_options_label = ui_options.getElementById('polypen-summary-label')
-        self.ui_insert_modes  = ui_options.getElementById('polypen-insert-modes')
-        self.update_insert_mode()
+        self.rfcontext.update_ui()          # (the insert mode is shown in Properties > Tool > RetopoQuick)
 
 
     @RFTool.on_reset

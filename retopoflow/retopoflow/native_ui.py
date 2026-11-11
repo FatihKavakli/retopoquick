@@ -78,11 +78,12 @@ SMART_FILL = [('bool', 'regional fill', 'Smart Fill', 'Hover an empty closed reg
 ADVANCED = [
     ('int',   'action dist', 'Action Distance', 'Pixels from the mouse within which tools act on geometry', (1, 200)),
     ('int',   'select dist', 'Select Distance', 'Pixels from the mouse within which geometry is selected', (1, 200)),
-    ('enum',  'source filter mode', 'Sources', 'Which visible objects are snapped to (applies the next time a session starts)',
-     [('ALL', 'All', 'Every visible mesh'), ('SELECTED', 'Selected', 'Only selected objects'),
-      ('SELECTABLE', 'Selectable', 'Only selectable objects'), ('OBJECT', 'Object', 'Only the named object'),
-      ('COLLECTION', 'Collection', 'Only objects in the named collection')]),
 ]
+# the former options window: its settings go to Advanced, by section. Not taken: what only the removed
+# in-viewport interface used (hiding Blender's header / panels, its tooltips), and what Symmetry shows
+OPTIONS_WINDOW = 'html/options_dialog.html'
+OPTIONS_WINDOW_SKIP = {'hide header panel', 'hide panels no overlap', 'show tooltips', 'tooltip delay',
+                       'symmetry view', 'symmetry effect', 'target alpha mirror', 'symmetry mirror input'}
 
 
 # ----------------------------------------------------------------------------- tool panels -> controls
@@ -131,12 +132,17 @@ def _num(rest, name, default):
 
 def tool_controls(name):
     '''[(heading, kind, key, label, tooltip, extra)] of a tool, radios merged into one enum.'''
-    out, enums = [list(b) for b in BRUSH.get(name, [])], {}
-    for rel in PANEL_FILES.get(name, []):
+    return parse_panels(PANEL_FILES.get(name, []), [list(b) for b in BRUSH.get(name, [])])
+
+
+def parse_panels(files, out, skip=()):
+    enums = {}
+    for rel in files:
         p = _PanelParser()
         p.feed((ROOT / rel).read_text(encoding='utf-8'))
         for c in p.out:
             label = c['label'] or p.labels.get(c['id'] or '', '') or c['key']
+            if c['key'] in skip: continue
             if c['kind'] == 'String' and c['value'] and c['value'].startswith('Bound'):
                 out.append([c['heading'], 'text', c['key'], label if label != c['key'] else 'Name', c['tooltip'], None])
             elif c['kind'] == 'String':
@@ -144,6 +150,8 @@ def tool_controls(name):
                     enums[c['key']] = [c['heading'], 'enum', c['key'], c['heading'] or label, c['tooltip'], []]
                     out.append(enums[c['key']])
                 enums[c['key']][5].append((c['value'], label, c['tooltip']))
+            elif c['key'] in skip:
+                continue
             elif c['kind'] == 'Bool':
                 out.append([c['heading'], 'bool', c['key'], label, c['tooltip'], None])
             else:
@@ -201,11 +209,72 @@ def _build_settings():
             if key in options.default_options: ann[prop_name(key)] = _make_prop(kind, key, label, tip, extra)
     for heading, kind, key, label, tip, extra in glob:
         if key in options.default_options: ann[prop_name(key)] = _make_prop(kind, key, label, tip, extra)
+    global ADVANCED_CONTROLS
+    ADVANCED_CONTROLS = parse_panels([OPTIONS_WINDOW], [], skip=OPTIONS_WINDOW_SKIP)      # (heading = its section)
+    for heading, kind, key, label, tip, extra in ADVANCED_CONTROLS:
+        if key in options.default_options: ann[prop_name(key)] = _make_prop(kind, key, label, tip, extra)
+    for tool, vals in SESSION_VALUES.items():
+        for attr, kind, label, tip, lo, hi in vals: ann[session_prop_name(tool, attr)] = _make_session_prop(tool, attr, label, tip, lo, hi)
     RetopoQuickSettings.__annotations__ = ann
     return ctl, glob
 
 
-CONTROLS, GLOBAL_CONTROLS = {}, []
+CONTROLS, GLOBAL_CONTROLS, ADVANCED_CONTROLS = {}, [], []
+
+
+# ----------------------------------------------------------------------------- session values / actions of the tools
+
+# (tool, attribute, kind, label, tooltip, min, max): the tool's own attribute (its setter re-solves / rebuilds)
+SESSION_VALUES = {
+    'Patches':    [('var_solution', 'int', 'Strategy', 'Which of the valid topology strategies (also Shift Wheel)', 0, 100),
+                   ('var_rings', 'int', 'Density (rings)', 'Rings of quads inside a hole (also = / -)', 0, 20),
+                   ('var_flow', 'int', 'Flow', 'Rotate the flow of the fill along its boundary (also Ctrl Alt Wheel)', -50, 50),
+                   ('var_smooth', 'int', 'Smoothing', 'Relax the generated vertices; the boundary stays (also Ctrl Wheel)', 0, 20),
+                   ('var_offset', 'int', 'Transition', 'Where the transition sits along the boundary (also Alt Wheel)', -50, 50),
+                   ('var_segments', 'int', 'Segments', 'Segments of a bridge / loft', 1, 500),
+                   ('var_steps', 'int', 'Steps', 'Steps of an open fill', 1, 500),
+                   ('var_twist', 'int', 'Twist', 'Twist of a bridge between loops', -50, 50)],
+    'PolyStrips': [('var_cut_count', 'int', 'Cut Count', 'Segments along the selected strip', 2, 500)],
+    'Contours':   [('var_cut_count', 'int', 'Cut Count', 'Vertices around the selected loop', 3, 500)],
+    'Strokes':    [('cross_count', 'int', 'Cross Count', 'Edges across the strip just made', 1, 500),
+                   ('loop_count', 'int', 'Loop Count', 'Loops along the strip just made', 1, 500)],
+}
+# (tool, method, argument, label, icon): buttons of the old panels
+SESSION_ACTIONS = {
+    'Patches':  [('fill_patch', None, 'Create Patch', 'CHECKMARK'), ('autofill', None, 'Auto Fill', 'AUTO'),
+                 ('toggle_interpolation', None, 'Toggle Interpolation', 'IPO_BEZIER'), ('reset_corners', None, 'Reset Corners', 'LOOP_BACK')],
+    'Contours': [('twist_selected', -1, 'Twist Left', 'TRIA_LEFT'), ('twist_selected', 1, 'Twist Right', 'TRIA_RIGHT')],
+    'Tweak':    [('reset_current_brush', None, 'Reset Brush', 'LOOP_BACK')] + [(m, n, f'{t} {n}', i) for n in (1, 2, 3, 4) for m, t, i in (('copy_preset_to_current', 'Use Preset', 'IMPORT'), ('copy_current_to_preset', 'Save to Preset', 'EXPORT'))],
+    'Relax':    [('reset_current_brush', None, 'Reset Brush', 'LOOP_BACK'), ('reset_algorithm_options', None, 'Reset Algorithm', 'LOOP_BACK'),
+                 ('disable_all_options', None, 'Disable All', 'X')] + [(m, n, f'{t} {n}', i) for n in (1, 2, 3, 4) for m, t, i in (('copy_preset_to_current', 'Use Preset', 'IMPORT'), ('copy_current_to_preset', 'Save to Preset', 'EXPORT'))],
+}
+
+
+def session_tool(name=None):
+    '''The running session's active tool (if it is `name`).'''
+    rf = _session()
+    t = getattr(rf, 'rftool', None) if rf is not None else None
+    return t if t is not None and (name is None or t.name == name) else None
+
+
+def session_prop_name(tool, attr): return f's_{tool}_{attr}'
+
+
+def _make_session_prop(tool, attr, label, tip, lo, hi):
+    def get(self):
+        t = session_tool(tool)
+        try: return int(getattr(t, attr)) if t is not None else 0
+        except Exception: return 0
+    def set(self, v):
+        t = session_tool(tool)
+        if t is None: return
+        try:
+            setattr(t, attr, int(v))
+            from ..addon_common.common.blender import tag_redraw_all
+            tag_redraw_all('RetopoQuick panel value')
+        except Exception as e:
+            print(f'RetopoQuick: {tool}.{attr}: {e}')
+    return IntProperty(name=label, description=tip, min=lo, max=hi, get=get, set=set)
 
 
 # ----------------------------------------------------------------------------- toolbar tools
@@ -328,10 +397,17 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
     def draw(self, context):
         rf = _session()
         col = self.layout.column(align=True)
-        if rf is not None:
-            col.label(text='Session running', icon='CHECKMARK')
-        else:
+        if rf is None:
             col.label(text='Choose a tool in the toolbar to start', icon='TOOL_SETTINGS')
+            return
+        # during the session the target is out of Edit Mode (Blender shows Object Mode tools): the tools are here
+        cur = _active_tool_name(context)
+        grid = col.grid_flow(columns=4, align=True, even_columns=True)
+        for idname, name, icon in TOOLS:
+            grid.operator(RETOPOQUICK_OT_session_tool.bl_idname, text=identity.tool_label(name), depress=(name == cur)).tool = name
+        T = getattr(rf, 'rftarget', None)
+        if T is not None:
+            col.label(text=f'Vertices {T.get_vert_count()}   Edges {T.get_edge_count()}   Faces {T.get_face_count()}')
 
 
 def _active_tool_name(context):
@@ -368,17 +444,93 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
             layout.label(text='No RetopoQuick tool is active')
             return
         layout.label(text=identity.tool_label(name), icon='TOOL_SETTINGS')
+        s = context.window_manager.retopoquick
+        if session_tool(name) is not None and (SESSION_VALUES.get(name) or SESSION_ACTIONS.get(name)):
+            box = layout.box()
+            t = session_tool(name)
+            for attr, kind, label, tip, lo, hi in SESSION_VALUES.get(name, []):
+                bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
+                row = box.row(); row.enabled = not getattr(bv, 'disabled', False)
+                row.prop(s, session_prop_name(name, attr), text=label)
+            grid = box.grid_flow(columns=2, align=True, even_columns=True)
+            for method, arg, label, icon in SESSION_ACTIONS.get(name, []):
+                op = grid.operator(RETOPOQUICK_OT_session_action.bl_idname, text=label, icon=icon)
+                op.tool, op.method = name, method
+                if arg is not None: op.arg, op.has_arg = arg, True
         controls = CONTROLS.get(name, [])
         if not controls:
             layout.label(text='This tool has no settings')
             return
-        _draw_controls(layout.column(), context.window_manager.retopoquick, controls)
+        _draw_controls(layout.column(), s, controls)
 
 
 def _target_object(context):
     rf = _session()
     if rf is not None and getattr(rf, 'rftarget', None) is not None: return rf.rftarget.obj
     return context.edit_object
+
+
+class RETOPOQUICK_OT_session_action(bpy.types.Operator):
+    """Run this action of the active RetopoQuick tool"""
+    bl_idname = 'retopoquick.session_action'
+    bl_label = 'RetopoQuick Tool Action'
+    bl_options = {'INTERNAL'}
+    tool: bpy.props.StringProperty()
+    method: bpy.props.StringProperty()
+    arg: bpy.props.IntProperty(default=0)
+    has_arg: bpy.props.BoolProperty(default=False)
+
+    @classmethod
+    def poll(cls, context): return _session() is not None
+
+    def execute(self, context):
+        allowed = {m for acts in SESSION_ACTIONS.values() for m, *_ in acts}
+        t = session_tool(self.tool)
+        if t is None or self.method not in allowed: return {'CANCELLED'}
+        fn = getattr(t, self.method)
+        fn(self.arg) if self.has_arg else fn()
+        from ..addon_common.common.blender import tag_redraw_all
+        tag_redraw_all('RetopoQuick panel action')
+        return {'FINISHED'}
+
+
+class RETOPOQUICK_OT_session_tool(bpy.types.Operator):
+    """Switch the running RetopoQuick session to this tool"""
+    bl_idname = 'retopoquick.session_tool'
+    bl_label = 'RetopoQuick Tool'
+    bl_options = {'INTERNAL'}
+    tool: bpy.props.StringProperty()
+
+    @classmethod
+    def poll(cls, context): return _session() is not None
+
+    def execute(self, context):
+        rf = _session()
+        t = next((x for x in rf.rftools if x.name == self.tool), None)
+        if t is None: return {'CANCELLED'}
+        rf.select_rftool(t)
+        return {'FINISHED'}
+
+
+class RETOPOQUICK_OT_session_symmetry(bpy.types.Operator):
+    """Toggle symmetry on this axis (the session's Mirror modifier)"""
+    bl_idname = 'retopoquick.session_symmetry'
+    bl_label = 'Symmetry Axis'
+    bl_options = {'INTERNAL'}
+    axis: bpy.props.EnumProperty(items=[('x', 'X', ''), ('y', 'Y', ''), ('z', 'Z', '')])
+
+    @classmethod
+    def poll(cls, context): return _session() is not None
+
+    def execute(self, context):
+        rf = _session()
+        mm = rf.rftarget.mirror_mod
+        rf.undo_push('symmetry')
+        setattr(mm, self.axis, not getattr(mm, self.axis))       # (the session's wrapper writes the modifier)
+        rf.rftarget.dirty()
+        from ..addon_common.common.blender import tag_redraw_all
+        tag_redraw_all('RetopoQuick symmetry')
+        return {'FINISHED'}
 
 
 class RETOPOQUICK_OT_symmetry_add(bpy.types.Operator):
@@ -409,6 +561,14 @@ class VIEW3D_PT_retopoquick_symmetry(RQPanel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        rf = _session()
+        if rf is not None and getattr(rf, 'rftarget', None) is not None:
+            mm = rf.rftarget.mirror_mod                     # the session holds the axes: go through it
+            row = layout.row(align=True)
+            for a in 'xyz':
+                row.operator(RETOPOQUICK_OT_session_symmetry.bl_idname, text=a.upper(), depress=bool(getattr(mm, a))).axis = a
+            _draw_controls(layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Symmetry'])
+            return
         ob = _target_object(context)
         mod = next((m for m in ob.modifiers if m.type == 'MIRROR'), None) if ob else None
         if mod is None:
@@ -459,9 +619,11 @@ class VIEW3D_PT_retopoquick_advanced(RQPanel, bpy.types.Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
-        _draw_controls(self.layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Advanced'])
+        _draw_controls(self.layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Advanced'] + ADVANCED_CONTROLS)
+        self.layout.operator('cgcookie.retopoflow_keymapeditor', text='Keymap Editor', icon='KEYINGSET')
 
 
+OPERATORS = [RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_session_action, RETOPOQUICK_OT_session_tool, RETOPOQUICK_OT_session_symmetry]
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
           VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced]
 
@@ -473,7 +635,7 @@ def register():
     CONTROLS, GLOBAL_CONTROLS = _build_settings()
     bpy.utils.register_class(RetopoQuickSettings)
     bpy.types.WindowManager.retopoquick = bpy.props.PointerProperty(type=RetopoQuickSettings)
-    bpy.utils.register_class(RETOPOQUICK_OT_symmetry_add)
+    for cls in OPERATORS: bpy.utils.register_class(cls)
     for cls in PANELS: bpy.utils.register_class(cls)
     prev = None
     for i, cls in enumerate(TOOL_CLASSES):
@@ -491,8 +653,9 @@ def unregister():
     for cls in reversed(PANELS):
         try: bpy.utils.unregister_class(cls)
         except Exception: pass
-    try: bpy.utils.unregister_class(RETOPOQUICK_OT_symmetry_add)
-    except Exception: pass
+    for cls in reversed(OPERATORS):
+        try: bpy.utils.unregister_class(cls)
+        except Exception: pass
     if hasattr(bpy.types.WindowManager, 'retopoquick'): del bpy.types.WindowManager.retopoquick
     try: bpy.utils.unregister_class(RetopoQuickSettings)
     except Exception: pass

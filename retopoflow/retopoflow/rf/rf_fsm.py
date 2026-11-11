@@ -114,7 +114,6 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         self.rftool._callback('target change')
         if self.rftool.rfwidget:
             self.rftool.rfwidget._callback_widget('target change')
-        self.update_ui_geometry()
         tag_redraw_all('RF_FSM target change')
 
     @CallGovernor.limit(fn_delay=lambda:options['view change delay'])
@@ -123,6 +122,40 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         if self.rftool.rfwidget:
             self.rftool.rfwidget._callback_widget('view change')
         tag_redraw_all('RF_FSM view change')
+
+    PASS_OUTSIDE_IGNORE = {'TIMER', 'TIMER_REPORT', 'TIMERREGION', 'NONE', 'WINDOW_DEACTIVATE'}
+    # what may reach Blender outside the view: the mouse (clicks, drags, wheel on panels) and the keys
+    # that type a number into a field. Other keys stay with the session: over the Outliner / Properties
+    # they could undo, delete objects or switch modes under the running session
+    PASS_OUTSIDE_MOUSE = {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE', 'LEFTMOUSE', 'MIDDLEMOUSE', 'RIGHTMOUSE',
+                          'WHEELUPMOUSE', 'WHEELDOWNMOUSE', 'WHEELINMOUSE', 'WHEELOUTMOUSE', 'TRACKPADPAN', 'TRACKPADZOOM',
+                          'MOUSEROTATE', 'MOUSESMARTZOOM', 'BUTTON4MOUSE', 'BUTTON5MOUSE'}
+    PASS_OUTSIDE_KEYS = {'ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE',
+                         'NUMPAD_0', 'NUMPAD_1', 'NUMPAD_2', 'NUMPAD_3', 'NUMPAD_4', 'NUMPAD_5', 'NUMPAD_6', 'NUMPAD_7',
+                         'NUMPAD_8', 'NUMPAD_9', 'PERIOD', 'NUMPAD_PERIOD', 'MINUS', 'NUMPAD_MINUS', 'BACK_SPACE',
+                         'RET', 'NUMPAD_ENTER', 'ESC', 'LEFT_ARROW', 'RIGHT_ARROW', 'LEFT_SHIFT', 'RIGHT_SHIFT'}
+
+    def should_pass_outside(self, context, event):
+        '''Native UI phase 2: during the session the Properties editor and the 3D View's own toolbar /
+        sidebar / header stay usable: mouse events (and number-entry keys) over them go to Blender,
+        unless something that started in the view is still going (an operation, a drag, a pie menu).'''
+        if event.type in self.PASS_OUTSIDE_IGNORE: return False
+        if event.type not in self.PASS_OUTSIDE_MOUSE:
+            if event.type not in self.PASS_OUTSIDE_KEYS or event.ctrl or event.alt or event.oskey: return False
+        if getattr(self, '_cc_stage', None) != 'main loop' or self.fsm.state != 'main': return False
+        if getattr(self, 'rftool', None) is not None and not self.rftool._fsm_in_main(): return False
+        if getattr(self.actions, 'mousedown', None) is not None: return False
+        area = getattr(self.actions, 'area', None)
+        if area is None: return False
+        x, y = event.mouse_x, event.mouse_y
+        inside = lambda r: r.width > 1 and r.height > 1 and r.x <= x < r.x + r.width and r.y <= y < r.y + r.height
+        if not inside(area):
+            # another area: only the Properties editor (its RetopoQuick and object settings); the
+            # Outliner and other editors stay locked (a click there can delete or select objects)
+            win = getattr(context, 'window', None) or getattr(self.actions, 'window', None)
+            screen = getattr(win, 'screen', None)
+            return bool(screen) and any(a.type == 'PROPERTIES' and inside(a) for a in screen.areas)
+        return any(inside(r) for r in area.regions if r.type in {'UI', 'TOOLS', 'HEADER', 'TOOL_HEADER', 'ASSET_SHELF', 'ASSET_SHELF_HEADER'})
 
     def should_pass_through(self, context, event):
         return self.actions.using('blender passthrough')
@@ -157,28 +190,6 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             # user wants to save?
             if self.actions.pressed('blender save'):
                 self.save_normal()
-                return
-
-            # toggle ui
-            if self.actions.pressed('toggle ui'):
-                # hide ui if main (or minimized main, tiny) is visible
-                ui_hide = self.ui_main.is_visible or self.ui_tiny.is_visible
-                if ui_hide:
-                    self.ui_hide = True
-                    self.ui_main.is_visible         = False
-                    self.ui_tiny.is_visible         = False
-                    self.ui_options.is_visible      = False
-                    self.ui_options_min.is_visible  = False
-                    self.ui_geometry.is_visible     = False
-                    self.ui_geometry_min.is_visible = False
-                else:
-                    self.ui_main.is_visible         =     options['show main window']
-                    self.ui_tiny.is_visible         = not options['show main window']
-                    self.ui_options.is_visible      =     options['show options window']
-                    self.ui_options_min.is_visible  = not options['show options window']
-                    self.ui_geometry.is_visible     =     options['show geometry window']
-                    self.ui_geometry_min.is_visible = not options['show geometry window']
-                    self.ui_hide = False
                 return
 
             # handle pie menu

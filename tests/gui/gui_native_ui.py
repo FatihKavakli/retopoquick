@@ -1,6 +1,7 @@
-"""G: native UI phase 1, in real Blender: Edit Mode toolbar tools, Properties > Tool panels.
+"""G: native UI phases 1 and 2, in real Blender: Edit Mode toolbar tools, Properties > Tool panels,
+no in-viewport windows / Blender lock during the session.
 
-    blender --factory-startup --python tests/gui/gui_native_ui.py -- --out tests/_out/gui_native_ui.json
+    blender --factory-startup --enable-event-simulate --python tests/gui/gui_native_ui.py -- --out tests/_out/gui_native_ui.json
 
 The toolbar is driven the way Blender's own toolbar button does it (wm.tool_set_by_id); the
 panels are drawn into a recording layout (their real draw functions, the real properties).
@@ -97,6 +98,113 @@ def end_session():
     yield 0.5
 
 
+def hole_scene():
+    if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
+    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=30, y_segments=30, size=4.0)
+    me = bpy.data.meshes.new('nu_source'); bm.to_mesh(me); bm.free()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new('nu_source', me))
+    bm = bmesh.new()
+    n, sz = 6, 0.5
+    vs = [[bm.verts.new((-1.5 + i * sz, -1.5 + j * sz, 0.01)) for j in range(n + 1)] for i in range(n + 1)]
+    for i in range(n):
+        for j in range(n):
+            if not (2 <= i < 4 and 2 <= j < 4): bm.faces.new((vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]))
+    me = bpy.data.meshes.new('nu_target'); bm.to_mesh(me); bm.free()
+    tgt = bpy.data.objects.new('nu_target', me); bpy.context.scene.collection.objects.link(tgt)
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    tgt.select_set(True); bpy.context.view_layer.objects.active = tgt
+    bpy.ops.object.mode_set(mode='EDIT')
+
+
+def phase2():
+    hole_scene()
+    yield 0.5
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    tools_w0 = next(r for r in area.regions if r.type == 'TOOLS').width
+    N().set_active_tool('retopoquick.draw')
+    yield from wait(session_ready)
+    rf = RF().instance
+    if rf is None:
+        record('phase 2: session started', False, {}); return
+    clean_session_ui()
+    yield 0.3
+    ids = ('maindialog', 'tinydialog', 'optionsdialog', 'optionsdialog-minimized', 'geometrydialog', 'geometrydialog-minimized')
+    found = [i for i in ids if rf.document.body.getElementById(i) is not None]
+    record('during the session: no in-viewport windows (tool buttons, options, geometry), no darkened Blender areas',
+           not found and rf.ui_main is None and not hasattr(rf, '_region_darkened'), {'found': found})
+    tools_w = next(r for r in area.regions if r.type == 'TOOLS').width
+    record('the Blender toolbar region stays (not hidden by the session)', tools_w0 > 1 and tools_w > 1, {'toolbar width before / during': [tools_w0, tools_w]})
+    # events over another area go to Blender; over the view to the session
+    props = next((a for a in win.screen.areas if a.type == 'PROPERTIES'), None)
+    view = next(r for r in area.regions if r.type == 'WINDOW')
+    win.event_simulate('MOUSEMOVE', 'NOTHING', x=view.x + view.width // 3, y=view.y + view.height // 3)
+    yield 0.3
+    m0 = rf.actions.mouse
+    if props is not None:
+        win.event_simulate('MOUSEMOVE', 'NOTHING', x=props.x + props.width // 2, y=props.y + props.height // 2)
+        yield 0.3
+    m1 = rf.actions.mouse
+    win.event_simulate('MOUSEMOVE', 'NOTHING', x=view.x + view.width // 2, y=view.y + view.height // 2)
+    yield 0.3
+    m2 = rf.actions.mouse
+    record('mouse events over the Properties editor are passed to Blender; over the view the session gets them',
+           props is not None and m1 == m0 and m2 is not None and m2 != m1, {'mouse before / over Properties / over view': [str(m0), str(m1), str(m2)]})
+    # the panel switches the session's tool
+    ov = {'window': win, 'area': area, 'region': view}
+    with bpy.context.temp_override(**ov):
+        bpy.ops.retopoquick.session_tool(tool='Patches')
+    yield 0.3
+    record('Properties > RetopoQuick tool row switches the session tool (Patch)', rf.rftool.name == 'Patches', {'tool': rf.rftool.label})
+    # Patch session values from the panel: strategy, density; Create Patch
+    tool = rf.rftool
+    T = rf.rftarget
+    mesh_ops = M('retopoflow.retopoflow.rfmesh.mesh_ops')
+    loops = mesh_ops.boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
+    outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
+    edges = []
+    for vs, closed in loops:
+        if not closed or outer in vs: continue
+        edges += [e for a, b in zip(vs, vs[1:] + vs[:1]) for e in a.link_edges if e.other_vert(a) is b]
+    rf.deselect_all(); rf.select([T._wrap_bmedge(e) for e in edges], supparts=False, only=False)
+    rf.get_accel_visible(force=True); tool.update()
+    yield 0.3
+    s = bpy.context.window_manager.retopoquick
+    n = len(tool.ps_solutions)
+    sol0 = tool.ps_params['solution']
+    s.s_Patches_var_solution = (sol0 + 1) % max(1, n)
+    sol1 = tool.ps_params['solution']
+    s.s_Patches_var_rings = 1
+    rings = tool.ps_params['rings']
+    f0 = len(T.bme.faces)
+    with bpy.context.temp_override(**ov):
+        bpy.ops.retopoquick.session_action(tool='Patches', method='fill_patch')
+    yield 0.3
+    f1 = len(rf.rftarget.bme.faces)
+    record('Patch in Properties during the session: Strategy and Density (rings) are the tool values; Create Patch makes the patch',
+           n >= 1 and (n == 1 or sol1 != sol0) and rings == 1 and f1 > f0, {'strategies': n, 'solution': [sol0, sol1], 'rings': rings, 'faces': [f0, f1]})
+    # symmetry through the session
+    x0 = rf.rftarget.mirror_mod.x
+    with bpy.context.temp_override(**ov):
+        bpy.ops.retopoquick.session_symmetry(axis='x')
+    x1 = rf.rftarget.mirror_mod.x
+    log = draw_panel(N().VIEW3D_PT_retopoquick_symmetry)
+    record('Symmetry in Properties during the session toggles the session symmetry (X)', x1 != x0 and any(e[0] == 'op' for e in log), {'x': [x0, x1]})
+    # Advanced: the former options window
+    adv = N().ADVANCED_CONTROLS
+    opts = M('retopoflow.config.options').options
+    d0 = opts['snap dist']
+    s.o_snap_dist = d0 + 3
+    ok = opts['snap dist'] == d0 + 3
+    s.o_snap_dist = d0
+    keys = {c[2] for c in adv}
+    record('Advanced: the former options window settings, by section (not the ones only the removed windows used)',
+           len(adv) >= 60 and ok and 'hide header panel' not in keys and 'show tooltips' not in keys, {'settings': len(adv)})
+    yield from end_session()
+
+
 def driver():
     # --- toolbar
     from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
@@ -129,7 +237,7 @@ def driver():
         rf.select_rftool(next(t for t in rf.rftools if t.name == name))      # (the session's own switch)
         yield 0.1
         log = draw_panel(N().VIEW3D_PT_retopoquick_tool)
-        props = [x[1] for x in log if x[0] == 'prop']
+        props = [x[1] for x in log if x[0] == 'prop' and x[1].startswith('o_')]     # (option settings; s_*: session values)
         want = [N().prop_name(c[2]) for c in N().CONTROLS[name]]
         per_tool[name] = (log[0][1] if log else None, len(props), props == want)
     record('Active Tool panel: follows the session tool and shows exactly its settings (generated from its own options panel), for all seven',
@@ -228,6 +336,7 @@ def driver():
            and N().active_tool_idname() == 'retopoquick.draw', {'toolbar': N().active_tool_idname()})
     if rf: clean_session_ui()
     yield from end_session()
+    yield from phase2()
 
 
 GEN = None

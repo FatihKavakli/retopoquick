@@ -102,6 +102,7 @@ class CookieCutter(
     def end_cancel(self): pass
     def end(self): pass
     def should_pass_through(self, context, event): return False
+    def should_pass_outside(self, context, event): return False     # events for other areas / regions
 
     ############################################################################
 

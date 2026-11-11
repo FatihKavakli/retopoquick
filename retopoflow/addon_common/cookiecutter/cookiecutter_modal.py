@@ -124,6 +124,10 @@ class CookieCutter_Modal:
 
         ret = None
 
+        # events over other areas / regions belong to Blender (e.g. Properties, the sidebar)
+        with self.try_exception('check event location'):
+            if self.should_pass_outside(self.context, self.event): return {'PASS_THROUGH'}
+
         if self._nav:
             self._nav = False
             self._nav_time = time.time()

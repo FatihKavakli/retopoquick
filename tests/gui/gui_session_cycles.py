@@ -939,6 +939,10 @@ def check_polypen(rf, rec, out):
     each insert mode, the Tri/Quad sequence, extrusion of an edge chain, a knife across target
     faces; mesh valid after every click, everything undone at the end.
     """
+    # (the real mouse cursor over the Properties editor: its events go to Blender since native UI
+    # phase 2; keep it over the view so the session state between the steps is the same every run)
+    w, ar, rg = view3d_context()
+    w.cursor_warp(rg.x + rg.width // 2, rg.y + rg.height // 2)
     from mathutils import Vector
     maths = sys.modules['retopoflow.addon_common.common.maths']
     opts = sys.modules['retopoflow.config.options'].options

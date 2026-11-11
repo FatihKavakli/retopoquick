@@ -126,20 +126,7 @@ class Strokes(RFTool, Strokes_Insert):
 
 
     def update_span_mode(self):
-        mode = options['strokes span insert mode']
-        self.ui_summary.innerText = f'{self.label}: {mode}'
-        self.ui_insert.dirty(cause='insert mode change', children=True)
-
-    @RFTool.on_ui_setup
-    def ui(self):
-        ui_options = self.document.body.getElementById('strokes-options')
-        self.ui_summary = ui_options.getElementById('strokes-summary')
-        self.ui_insert = ui_options.getElementById('strokes-insert-modes')
-        self.ui_radius = ui_options.getElementById('strokes-radius')
-        def dirty_radius():
-            self.ui_radius.dirty(cause='radius changed')
-        self.rfwidgets['brush'].get_radius_boundvar().on_change(dirty_radius)
-        self.update_span_mode()
+        self.rfcontext.update_ui()          # (the span mode is shown in Properties > Tool > RetopoQuick)
 
     @RFTool.on_reset
     def reset(self):

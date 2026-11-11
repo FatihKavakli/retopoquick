@@ -87,7 +87,6 @@ default_rf_keymaps = {
     'general help': ['F1'],
     'tool help': ['F2'],
 
-    'toggle ui': ['F9'],
     'reload css': ['F12'],
 
     'autosave': ['TIMER_AUTOSAVE'],

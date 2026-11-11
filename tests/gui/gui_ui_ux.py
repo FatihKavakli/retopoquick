@@ -163,19 +163,25 @@ def phase_settings_panels(rf):
     record('settings survive tool switching (PolyPen insert mode set, switched through 3 tools and back)',
            o['polypen insert mode'] == 'Tri-Only', {'mode': o['polypen insert mode']})
 
-    ui = rf.ui_options
-    masking = ui.getElementById('tweak-masking')
-    record('Tweak panel: masking is a collapsible section (details), brush type stays visible',
-           masking is not None and masking.tagName == 'details' and ui.getElementById('tweak-brush-type') is not None,
-           {'tag': getattr(masking, 'tagName', None)})
-    built = {t.name: len(rf.rftools_ui.get(t, [])) for t in rf.rftools}
-    record('every tool has its options panel built (once)', all(v >= 1 for k, v in built.items() if k != 'Loops') and
-           len(set(id(e) for es in rf.rftools_ui.values() for e in es)) == sum(built.values()), built)
+    # (native UI phase 2: the tool settings are in Properties > Tool > RetopoQuick, not an in-viewport window)
+    NU = sys.modules['retopoflow.retopoflow.native_ui']
+    def drawn(panel):
+        log = []
+        class L:
+            def __getattr__(self, name): return (lambda *a, **k: self)
+            def prop(self, data, prop, **k): log.append(prop); return self
+            def label(self, text='', **k): log.append(('label', text)); return self
+        panel.draw(type('P', (), {'layout': L()})(), bpy.context)
+        return log
     rf.select_rftool(tool(rf, 'Tweak'))
-    rf.update_ui()
-    vis = {t.name: any(e.get_is_visible() for e in rf.rftools_ui.get(t, [])) for t in rf.rftools if rf.rftools_ui.get(t)}
-    record('options window: with auto-hide only the active tool\'s panel is visible',
-           not o['tools autohide'] or [k for k, v in vis.items() if v] == ['Tweak'], vis)
+    tw = drawn(NU.VIEW3D_PT_retopoquick_tool)
+    record('Sculpt settings (Properties): brush type and the masking settings are there',
+           'o_tweak_brush_mode' in tw and 'o_tweak_mask_boundary' in tw and 'o_tweak_radius' in tw, {'settings': len([x for x in tw if isinstance(x, str)])})
+    built = {n: len(cs) for n, cs in NU.CONTROLS.items()}
+    record('every toolbar tool has its settings in Properties (Patch: its split angle; its live values during a session)',
+           all(v >= 1 for v in built.values()) and len(built) == 7, built)
+    record('Properties shows only the active tool\'s settings (Sculpt: no Relax settings)',
+           not any(isinstance(x, str) and x.startswith('o_relax') for x in tw), {})
 
     # messages: rip without a selection explains what to do (captured; no dialog)
     msgs = []
