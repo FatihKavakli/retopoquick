@@ -214,6 +214,9 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             ret = self.ch_handle_input() if hasattr(self, 'ch_handle_input') else None
             if ret:
                 return ret if isinstance(ret, str) else None
+            # Regional Auto Retopo: hovering an empty closed region (ghost fill, double-click creates it)
+            if hasattr(self, 'rg_handle_input') and self.rg_handle_input():
+                return
 
             # reload CSS
             if self.actions.pressed('reload css'):

@@ -316,6 +316,7 @@ keymap_details = [
         ('quick insert', 'Quick insert (Knife, Loops)'),
         ('increase count', 'Increase Count'),
         ('decrease count', 'Decrease Count'),
+        ('regional fill', 'Auto fill: create the ghost fill of the hovered empty region'),
         ('curve handles toggle', 'Curve Handles: show / hide'),
         ('curve handle type', 'Curve Handles: handle type (hovering a point)'),
         ('curve handle insert', 'Curve Handles: insert a point (hovering the curve)'),

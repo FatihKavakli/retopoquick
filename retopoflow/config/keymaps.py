@@ -120,6 +120,7 @@ default_rf_keymaps = {
 
     'increase count': ['EQUAL','SHIFT+EQUAL','SHIFT+UP_ARROW', 'SHIFT+WHEELUPMOUSE', 'PLUS'],
     'decrease count': ['MINUS','SHIFT+DOWN_ARROW','SHIFT+WHEELDOWNMOUSE'],
+    'regional fill': ['LEFTMOUSE+DOUBLE'],       # double-click a ghost fill (hovered empty region) to create it
     'curve handles toggle': ['ALT+C'],             # M19: show / hide the curve handles of the current tool
     'curve handle type':    ['V'],                 # (hovering a control point; otherwise V is rip)
     'curve handle insert':  ['I'],                 # (hovering the curve)

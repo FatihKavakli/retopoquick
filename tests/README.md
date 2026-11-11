@@ -162,6 +162,7 @@ Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped
 | `baseline/hotfix13a_baseline.json` | After HOTFIX 13A; the 19 G cycles plus the G scripts below (picking probe, PolyStrips and Strokes scenarios), one G test per setup / scenario. |
 | `baseline/m14_baseline.json` | After M14 (Contours); adds the Contours G scenarios (`gui_contours.py`) and the B method comparison (`test_contour_ops.py`, metrics in `_out/contours_methods.json`). |
 | `baseline/m15_baseline.json` | After M15 (Patch Solver); adds `test_patch_solver.py` (acceptance matrix 01-20) and the Patches G scenarios (`gui_patches.py`, also drawings in `_out/patches_visual/`). |
+| `baseline/regional_baseline.json` | After Regional Auto Retopo; adds `test_regional.py` and `gui_regional.py`. (`fixes_baseline.json`: after the critical tool fixes, adds `gui_tool_fixes.py`.) |
 | `baseline/m21_baseline.json` | After M21 (UI / UX); adds `test_ui_static.py` (static audit of panels, options, keymaps, status bars, icons: `python -B -m tests.common.ui_audit`) and `gui_ui_ux.py`. |
 | `baseline/m20_baseline.json` | After M20 (mesh cleanup / topology repair); adds `test_cleanup.py` and `gui_cleanup.py` (analyze, select, repairs through `bpy.ops`, undo / redo, scope, scale, preview, Topology Health panel). |
 | `baseline/m19_baseline.json` | After M19 (shared curve handles); adds `test_curve_handles.py` and `gui_curve_handles.py`. |

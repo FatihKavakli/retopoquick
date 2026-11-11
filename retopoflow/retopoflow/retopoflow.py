@@ -43,6 +43,7 @@ from .rf.rf_ui_alert        import RetopoFlow_UI_Alert
 from .rf.rf_undo            import RetopoFlow_Undo
 from .rf.rf_curvehandles    import RetopoFlow_CurveHandles
 from .rf.rf_statusbar       import RetopoFlow_StatusBar
+from .rf.rf_regional        import RetopoFlow_Regional
 from .rf.rf_updatersystem   import RetopoFlow_UpdaterSystem
 from .rf.rf_lifecycle       import RetopoFlow_Lifecycle
 
@@ -92,6 +93,7 @@ class RetopoFlow(
     RetopoFlow_Undo,
     RetopoFlow_CurveHandles,
     RetopoFlow_StatusBar,
+    RetopoFlow_Regional,
     RetopoFlow_UpdaterSystem,
 ):
 

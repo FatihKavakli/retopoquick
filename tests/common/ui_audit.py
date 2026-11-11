@@ -164,7 +164,7 @@ CONTEXTUAL = [
     {'quick insert', 'brush'},
     {'confirm', 'select single', 'pie menu confirm'},
     {'select single add', 'brush alt'},
-    {'select smart', 'brush'},
+    {'select smart', 'brush', 'regional fill'},                  # double-click: only over a ghost fill (Regional Auto Retopo)
     {'select smart add', 'brush alt', 'brush magnify'},
     {'select paint add', 'brush alt'},
     {'select box', 'action', 'confirm drag', 'brush', 'select paint', 'pie menu confirm'},   # Select tool: box

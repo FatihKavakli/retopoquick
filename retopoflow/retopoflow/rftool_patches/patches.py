@@ -514,36 +514,7 @@ class Patches(RFTool):
         self.fill_patch()
 
     def draw_solution(self, sol, alpha=0.2):
-        P2 = self.rfcontext.Point_to_Point2D
-        pv = sol.preview()
-        pts = [P2(Point(p)) for p in pv['points']]
-        line = themes['new'] if pv['valid'] else (1.0, 0.2, 0.2, 1.0)
-        fill = (line[0], line[1], line[2], line[3] * alpha)
-        odd = (1.0, 0.55, 0.1, 0.45)                 # triangles / n-gons: obvious
-        with Globals.drawing.draw(CC_2D_LINES) as draw:
-            draw.color(line)
-            for f in pv['faces']:
-                for k in range(len(f)):
-                    a, b = pts[f[k]], pts[f[(k + 1) % len(f)]]
-                    if a and b:
-                        draw.vertex(a); draw.vertex(b)
-        with Globals.drawing.draw(CC_2D_TRIANGLES) as draw:
-            for f in pv['faces']:
-                co = [pts[i] for i in f]
-                if not all(co): continue
-                draw.color(fill if len(f) == 4 else odd)
-                for k in range(1, len(co) - 1):
-                    draw.vertex(co[0]); draw.vertex(co[k]); draw.vertex(co[k + 1])
-        CC_DRAW.point_size(4)
-        with Globals.drawing.draw(CC_2D_POINTS) as draw:
-            draw.color(line)                          # the new vertices
-            for i, is_new in enumerate(pv['new']):
-                if is_new and pts[i]: draw.vertex(pts[i])
-        CC_DRAW.point_size(7)
-        with Globals.drawing.draw(CC_2D_POINTS) as draw:
-            draw.color((1.0, 0.2, 1.0, 1.0))         # poles (3 / 5 edges)
-            for i in pv['poles']:
-                if pts[i]: draw.vertex(pts[i])
+        self.rfcontext.draw_patch_preview(sol.preview(), fill_alpha=alpha)
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('main')

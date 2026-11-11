@@ -77,6 +77,9 @@ class RetopoFlow_StatusBar:
         hov = getattr(self, '_ch_hover', None)
         if hov is not None and self.ch_visible():
             return CURVE_HOVER.get(hov[1])
+        if self.__dict__.get('_rg_hover') is not None:          # (a plain dict lookup: this runs every event)
+            rg = self.rg_status()
+            if rg: return rg
         w = rftool.rfwidget
         if w is not None and w._fsm.state in WIDGET_STATES:
             return WIDGET_STATES[w._fsm.state]

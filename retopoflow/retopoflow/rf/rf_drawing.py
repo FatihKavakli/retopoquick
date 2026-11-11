@@ -32,7 +32,7 @@ from gpu_extras.presets import draw_texture_2d
 from ...addon_common.cookiecutter.cookiecutter import CookieCutter
 
 from ...addon_common.common import gpustate
-from ...addon_common.common.drawing import DrawCallbacks
+from ...addon_common.common.drawing import DrawCallbacks, CC_DRAW, CC_2D_POINTS, CC_2D_LINES, CC_2D_TRIANGLES
 from ...addon_common.common.globals import Globals
 from ...addon_common.common.profiler import profiler
 from ...addon_common.common.debug import tprint
@@ -418,6 +418,43 @@ class RetopoFlow_Drawing:
         if p is None: return
         theme = self.overlay_theme
         self.drawing.draw2D_point(p, theme.snap_color(res.kind), radius=6, border=2, borderColor=theme['snap border'])
+
+    def draw_patch_preview(self, pv, *, fill_alpha=0.2, line_alpha=1.0, point_size=4):
+        """
+        Topology that does not exist yet (Patch Solver preview data: points, faces, new, poles,
+        valid), in screen space: edges, a fill (triangles / n-gons orange), new vertices, poles.
+        Shared by Patches and Regional Auto Retopo; nothing here touches the mesh.
+        """
+        P2 = self.Point_to_Point2D
+        pts = [P2(Point(p)) for p in pv['points']]
+        base = themes['new'] if pv['valid'] else (1.0, 0.2, 0.2, 1.0)
+        line = (base[0], base[1], base[2], base[3] * line_alpha)
+        fill = (base[0], base[1], base[2], base[3] * fill_alpha)
+        odd = (1.0, 0.55, 0.1, 0.45 * max(line_alpha, fill_alpha * 2))      # triangles / n-gons: obvious
+        with Globals.drawing.draw(CC_2D_LINES) as draw:
+            draw.color(line)
+            for f in pv['faces']:
+                for k in range(len(f)):
+                    a, b = pts[f[k]], pts[f[(k + 1) % len(f)]]
+                    if a and b:
+                        draw.vertex(a); draw.vertex(b)
+        with Globals.drawing.draw(CC_2D_TRIANGLES) as draw:
+            for f in pv['faces']:
+                co = [pts[i] for i in f]
+                if not all(co): continue
+                draw.color(fill if len(f) == 4 else odd)
+                for k in range(1, len(co) - 1):
+                    draw.vertex(co[0]); draw.vertex(co[k]); draw.vertex(co[k + 1])
+        CC_DRAW.point_size(point_size)
+        with Globals.drawing.draw(CC_2D_POINTS) as draw:
+            draw.color(line)                          # the new vertices
+            for i, is_new in enumerate(pv['new']):
+                if is_new and pts[i]: draw.vertex(pts[i])
+        CC_DRAW.point_size(point_size + 3)
+        with Globals.drawing.draw(CC_2D_POINTS) as draw:
+            draw.color((1.0, 0.2, 1.0, line_alpha))   # poles (3 / 5 edges)
+            for i in pv['poles']:
+                if pts[i]: draw.vertex(pts[i])
 
     @DrawCallbacks.on_draw('post2d')
     def draw_merge_preview(self):
