@@ -174,7 +174,7 @@ class RetopoFlow_Drawing:
     def update_overlay_theme(self):
         self.overlay_theme = OverlayTheme(themes.overlay_theme_values(), options['overlay color overrides'])
         for problem in self.overlay_theme.problems:
-            print(f'RetopoFlow: overlay color override ignored: {problem}')
+            print(f'RetopoQuick: overlay color override ignored: {problem}')
 
     def show_overlay(self, kind, data, duration):
         '''Show transient feedback for `duration` s; one redraw is scheduled to remove it.'''

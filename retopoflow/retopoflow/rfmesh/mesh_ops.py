@@ -31,9 +31,9 @@ Rules (docs/architecture/ARCHITECTURE.md):
   After a rollback every element reference taken before it is invalid; callers must
   re-query (`alive()` filters references).
 - Returned elements are always valid BMesh elements; nothing invalid is returned.
-- Operations accept BMesh elements or RetopoFlow wrappers (anything with `.bmelem`) and
+- Operations accept BMesh elements or RetopoQuick wrappers (anything with `.bmelem`) and
   always return raw BMesh elements; wrapping is the caller's business.
-- No undo is implemented here: session undo stays with the caller (RetopoFlow's undo
+- No undo is implemented here: session undo stays with the caller (RetopoQuick's undo
   stack / Blender undo). `transaction()` only makes one operation atomic.
 
 Depends on bmesh/mathutils only (headless-testable).
@@ -56,7 +56,7 @@ class MeshOpError(ValueError):
 # ----------------------------------------------------------------------------- helpers
 
 def unwrap(elem):
-    '''RetopoFlow wrapper (RFVert/RFEdge/RFFace) or BMesh element -> BMesh element.'''
+    '''RetopoQuick wrapper (RFVert/RFEdge/RFFace) or BMesh element -> BMesh element.'''
     return getattr(elem, 'bmelem', elem)
 
 
@@ -195,7 +195,7 @@ def create_face(bme, verts, *, min_area=0.0, covering_face='return'):
     - A face with exactly these verts already exists: it is returned.
     - covering_face='return': if an existing face already uses all of `verts` (e.g. 3 verts
       of an existing quad), that face is returned instead of creating an overlapping face
-      (RetopoFlow 3's behavior). covering_face='error' raises instead.
+      (RetopoQuick 3's behavior). covering_face='error' raises instead.
     '''
     verts = [unwrap(v) for v in verts if v is not None]
     _require_valid('create_face', verts)

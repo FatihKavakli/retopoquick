@@ -42,7 +42,7 @@ from ...addon_common.common.debug import dprint
 
 class RetopoFlow_Normalize:
     '''
-    allows RetopoFlow to work with normalized lengths
+    allows RetopoQuick to work with normalized lengths
     '''
 
     def update_view_sessionoptions(self, context):
@@ -88,7 +88,7 @@ class RetopoFlow_Normalize:
         rf_target = RetopoFlow_Blender_Objects.get_target()
 
         sessionoptions['retopoflow']['target'] = rf_target.name
-        print(f'RetopoFlow: scaling to {factor=}, {view=}, {clip=}, {mesh=}')
+        print(f'RetopoQuick: scaling to {factor=}, {view=}, {clip=}, {mesh=}')
 
         # scale view
         orig_view = normalize_opts['view']
@@ -216,7 +216,7 @@ class RetopoFlow_Normalize:
 
     @staticmethod
     def end_normalize(context):
-        print('RetopoFlow: unscaling from unit box')
+        print('RetopoQuick: unscaling from unit box')
         # the view and clip distances belong to the session's 3D View; if it was closed, only
         # object scales are restored (RF3 'restored' the view of whichever 3D View remained)
         from ...addon_common.common.blender import BlenderSettings
@@ -227,11 +227,11 @@ class RetopoFlow_Normalize:
         if space is not None:
             RetopoFlow_Normalize._normalize_set(space=space, restore_all=True)
         else:
-            print('RetopoFlow: the 3D View of the session is closed; view and clip distances are not restored')
+            print('RetopoQuick: the 3D View of the session is closed; view and clip distances are not restored')
             RetopoFlow_Normalize._normalize_set(context=context, restore_all=True, keep_view=True)
 
     def start_normalize(self):
-        print('RetopoFlow: scaling to unit box')
+        print('RetopoQuick: scaling to unit box')
         self._normalize_set(
             factor=self.unit_scaling_factor,
             space=self.context.space_data,
@@ -255,14 +255,14 @@ class RetopoFlow_Normalize:
         r3d = space.region_3d
 
         # store original clip distances
-        print(f'RetopoFlow: storing clip distances: {space.clip_start} {space.clip_end}')
+        print(f'RetopoQuick: storing clip distances: {space.clip_start} {space.clip_end}')
         normalize_opts['clip distances'] = {
             'start': space.clip_start,
             'end':   space.clip_end,
         }
 
         # store original view
-        print(f'RetopoFlow: storing view: {r3d.view_location} {r3d.view_distance}')
+        print(f'RetopoQuick: storing view: {r3d.view_location} {r3d.view_distance}')
         normalize_opts['view'] = {
             'distance': r3d.view_distance,
             # a copy: r3d.view_location is a live reference to the 3D View's data, so storing
@@ -272,7 +272,7 @@ class RetopoFlow_Normalize:
         }
 
         # store original mesh scales
-        print('RetopoFlow: storing original mesh scales')
+        print('RetopoQuick: storing original mesh scales')
         sources = RetopoFlow_Blender_Objects.get_sources()
         rf_target = RetopoFlow_Blender_Objects.get_target()
         mesh_scales = {}
@@ -284,7 +284,7 @@ class RetopoFlow_Normalize:
         # written through SessionOptions so it is saved in the .blend for crash recovery
         sessionoptions['normalize', 'mesh matrices'] = self._store_matrices(chain(sources, [rf_target] if rf_target else []))
 
-        print('RetopoFlow: computing unit scaling factor')
+        print('RetopoQuick: computing unit scaling factor')
         normalize_opts['unit scaling factor'] = self._compute_unit_scaling_factor()
         print(f'  Unit scaling factor: {self.unit_scaling_factor}')
 

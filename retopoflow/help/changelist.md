@@ -1,5 +1,7 @@
 # RetopoFlow Change List
 
+RetopoQuick is based on RetopoFlow 3.4.11. The versions below are the RetopoFlow change history (the upstream project).
+
 This document contains details about what has changed in RetopoFlow since version 2.x.
 
 ### RetopoFlow 3.4.8&rarr;3.4.9

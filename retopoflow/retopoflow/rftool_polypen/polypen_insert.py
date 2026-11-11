@@ -159,10 +159,10 @@ class PolyPen_Insert():
             to_world = lambda co: Vector(self.rfcontext.rftarget.xform.l2w_point(Point(co)))
             problems = topology_check.check(bm, new, to_world=to_world, mirror_axes=axes, mirror_threshold=th)
             if problems:
-                dprint(f'PolyPen: not created: {problems}')
+                dprint(f'Draw: not created: {problems}')
                 self.rfcontext.undo_cancel()
                 if hasattr(self.rfcontext, 'show_overlay'):
-                    self.rfcontext.show_overlay('error', f'PolyPen: not created: {problems[0]}', self.rfcontext.ERROR_MESSAGE_DURATION)
+                    self.rfcontext.show_overlay('error', f'Draw: not created: {problems[0]}', self.rfcontext.ERROR_MESSAGE_DURATION)
                 return 'main'
         return ret
 

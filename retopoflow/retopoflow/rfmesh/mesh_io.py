@@ -20,7 +20,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 
 '''
-Mesh I/O between Blender objects and RetopoFlow BMeshes.
+Mesh I/O between Blender objects and RetopoQuick BMeshes.
 
 This module is the single owner of reading object data into a BMesh and writing a
 BMesh back to an object. Rules (see docs/architecture/ARCHITECTURE.md):
@@ -76,7 +76,7 @@ def bmesh_from_object(obj, *, deform=False, repair=True):
     finally:
         bpy.data.meshes.remove(tmp)
     if changed:
-        print(f'RetopoFlow: mesh data of "{obj.name}" is invalid; working on a repaired copy (original untouched)')
+        print(f'RetopoQuick: mesh data of "{obj.name}" is invalid; working on a repaired copy (original untouched)')
     return bme, changed
 
 

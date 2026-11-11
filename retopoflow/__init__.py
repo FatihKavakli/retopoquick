@@ -34,7 +34,7 @@ DeepDebug.init(
 # NOTE: the following lines are automatically updated based on hive.json
 #       if "warning" is present (not commented out), a warning icon will show in add-ons list
 bl_info = {
-    "name":         "RetopoFlow 3",
+    "name":         "RetopoQuick",
     "description":  "A suite of retopology tools for Blender through a unified retopology mode",
     "author":       "Orange Turbine: Jonathan Denning, Jonathan Lampel, Jonathan Williamson, Patrick Moore, Patrick Crawford, Christopher Gearhart, JF Matheu",
     "blender":      (3, 6, 0),
@@ -56,7 +56,7 @@ if bpy.app.background:
     term_printer.boxed(
         f'Blender is running in background',
         f'Skipping any further initialization',
-        title='RetopoFlow', margin=' ', sides='double', color='black', highlight='blue',
+        title='RetopoQuick', margin=' ', sides='double', color='black', highlight='blue',
     )
 
 # elif bpy.app.version < Hive.get_version('blender hard minimum version'):

@@ -40,11 +40,13 @@ from ...addon_common.common.maths import segment2D_intersection, Point2D, triang
 from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import iter_pairs, delay_exec, Dict
 from ...config.options import options, themes
+from ...config import identity
 
 
 class Select(RFTool):
     name        = 'Select'
-    description = 'Select geometry'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'select-icon.png'
     help        = 'select.md'
     shortcut    = 'select tool'

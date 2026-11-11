@@ -239,7 +239,7 @@ class RFTool:
             self.lifecycle.end_operation(f'exception: {type(e).__name__}: {e}', outcome='failed')
         rf = self.rfcontext
         if rf is not None and hasattr(rf, 'show_overlay'):
-            rf.show_overlay('error', f'{self.name} {state} failed and was undone', rf.ERROR_MESSAGE_DURATION)
+            rf.show_overlay('error', f'{self.label} {state} failed and was undone', rf.ERROR_MESSAGE_DURATION)
 
     def _undo_back_to(self, depth):
         st = getattr(self.rfcontext, '_undostack', None)

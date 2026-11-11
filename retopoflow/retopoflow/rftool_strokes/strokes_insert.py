@@ -380,10 +380,10 @@ class Strokes_Insert():
         return True
 
     def _sk_fail(self, e):
-        dprint(f'Strokes: {e}')
+        dprint(f'Trace: {e}')
         self.rfcontext.undo_cancel()
         if hasattr(self.rfcontext, 'show_overlay'):
-            self.rfcontext.show_overlay('error', f'Strokes: {e}', self.rfcontext.ERROR_MESSAGE_DURATION)
+            self.rfcontext.show_overlay('error', f'Trace: {e}', self.rfcontext.ERROR_MESSAGE_DURATION)
 
     @RFTool.dirty_when_done
     def create_strip_ws(self):

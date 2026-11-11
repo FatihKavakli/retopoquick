@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
-id = "retopoflow"
+id = "retopoflow"          # kept: the extension id (saved preferences, installed add-on identity)
 version = "3.4.11"
-name = "RetopoFlow 3"
-tagline = "A unified suite of retopology tools for Blender"
+name = "RetopoQuick"
+tagline = "Unified retopology tools for Blender, based on RetopoFlow"
 maintainer = "Orange Turbine - Dr. Jon Denning, Jonathan Williamson, Jonathan Lampel, JF Matheu <orangeturbine@cgcookie.com>"
 # Supported types: "add-on", "theme"
 type = "add-on"

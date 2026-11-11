@@ -1,5 +1,7 @@
 # RetopoFlow Updater System
 
+**RetopoQuick note:** this updater downloads and installs releases of RetopoFlow, the project RetopoQuick is based on. Installing one replaces RetopoQuick with RetopoFlow. To update RetopoQuick, install the newer RetopoQuick zip instead.
+
 Keep RetopoFlow up-to-date with the latest official releases using the updater system!
 
 1. Click the "Check for updates" button in the RetopoFlow menu.

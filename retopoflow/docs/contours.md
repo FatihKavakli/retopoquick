@@ -1,8 +1,8 @@
-# ![](images/contours-icon.png) Contours Help
+# ![](images/contours-icon.png) Contour Help
 
 Shortcut: {{ site.data.keymaps.contours_tool }}
 
-The Contours tool gives you a quick and easy way to retopologize cylindrical forms.
+The Contour tool gives you a quick and easy way to retopologize cylindrical forms.
 For example, it's ideal for organic forms, such as arms, legs, tentacles, tails, horns, etc.
 
 The tool works by drawing strokes perpendicular to the form to define the contour of the shape.
@@ -52,6 +52,6 @@ You may draw strokes in any order, from any direction.
 
 ## Tips
 
-- Extrude Contours from an existing edge loop by selecting it first.
-- Contours works with symmetry, enabling you to contour torsos and other symmetrical objects!
+- Extrude Contour from an existing edge loop by selecting it first.
+- Contour works with symmetry, enabling you to contour torsos and other symmetrical objects!
 

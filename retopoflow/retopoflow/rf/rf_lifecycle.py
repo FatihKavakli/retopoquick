@@ -22,15 +22,15 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 Session side of the tool lifecycle (see retopoflow/tool_lifecycle.py and RFTool):
 
-- RetopoFlow's own transform operations (G/R/S, smart selection painting) are tracked with the
+- RetopoQuick's own transform operations (G/R/S, smart selection painting) are tracked with the
   same ToolLifecycle, so an unfinished one is cancelled when the session ends.
 - shutdown_tools(): every tool and widget leaves its operation (cancelled, or confirmed on a
   commit) and releases its timers before the target is committed and the session torn down.
-- Session guard: things RetopoFlow cannot keep working through when they change under it
+- Session guard: things RetopoQuick cannot keep working through when they change under it
   (target object deleted or replaced, another object mode entered, workspace switched,
   the 3D View closed). Checked on every modal event; the session then ends predictably
   instead of operating on stale data. A different active object or selection is harmless
-  (RetopoFlow edits its own copy of the target) and is restored when the session ends.
+  (RetopoQuick edits its own copy of the target) and is restored when the session ends.
 '''
 
 import bpy
@@ -56,7 +56,7 @@ class RetopoFlow_Lifecycle:
     def setup_lifecycle(self):
         '''Called at the end of start(): remember what the session is bound to.'''
         states = set(self.fsm._fsm_states_handled) if hasattr(self.fsm, '_fsm_states_handled') else set()
-        self.lifecycle = ToolLifecycle('RetopoFlow', idle_states=(states - RF_OPERATION_STATES) | {'main', 'loading', None})
+        self.lifecycle = ToolLifecycle('RetopoQuick', idle_states=(states - RF_OPERATION_STATES) | {'main', 'loading', None})
         self._rf_idle_undo_depth = None
         self.fsm.add_transition_listener(self._rf_on_transition)
         self.lifecycle.end_hooks.append(lambda reason: self._rf_restore_after_operation())
@@ -115,7 +115,7 @@ class RetopoFlow_Lifecycle:
         try:
             self._cancel_rf_operation(reason)
         except Exception as e:
-            failures['RetopoFlow operation'] = f'{type(e).__name__}: {e}'
+            failures['RetopoQuick operation'] = f'{type(e).__name__}: {e}'
         for tool in getattr(self, 'rftools', []):
             try:
                 tool.deactivate(reason, commit=commit)
@@ -127,14 +127,14 @@ class RetopoFlow_Lifecycle:
             failures['fast update timer'] = f'{type(e).__name__}: {e}'
         if hasattr(self, 'lifecycle'): self.lifecycle.deactivate(reason)
         for k, v in failures.items():
-            print(f'RetopoFlow: shutting down {k} failed: {v}')
+            print(f'RetopoQuick: shutting down {k} failed: {v}')
         return failures
 
     def lifecycle_report(self):
         '''Live resources after shutdown (empty when everything was released).'''
         live = {t.name: t.lifecycle.live_names() for t in getattr(self, 'rftools', []) if t.lifecycle.live()}
         if hasattr(self, 'lifecycle') and self.lifecycle.live():
-            live['RetopoFlow'] = self.lifecycle.live_names()
+            live['RetopoQuick'] = self.lifecycle.live_names()
         return {'live resources': live, 'timers running': TimerHandler.live_count()}
 
     # ------------------------------------------------------------------ session guard
@@ -179,7 +179,7 @@ class RetopoFlow_Lifecycle:
         if not reason: return False
         self.guard_tripped = reason
         outcome = GUARD_OUTCOMES.get(reason, 'commit')
-        print(f'RetopoFlow: {reason}; ending the session ({outcome})')
+        print(f'RetopoQuick: {reason}; ending the session ({outcome})')
         if reason == 'workspace changed':
             win = self._guard['window']
             ws = bpy.data.workspaces.get(self._guard['workspace'])

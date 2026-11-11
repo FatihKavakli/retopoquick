@@ -1,8 +1,8 @@
-# RetopoFlow Keymap Editor
+# RetopoQuick Keymap Editor
 
-RetopoFlow has a very basic keymap editor to allow some customization of interaction.
+RetopoQuick has a very basic keymap editor to allow some customization of interaction.
 
-Start the editor by clicking the Keymap button in the Config section of the RetopoFlow Blender menu.
+Start the editor by clicking the Keymap button in the Config section of the RetopoQuick Blender menu.
 
 ![](images/keymap_button.png max-height:150px)
 
@@ -10,7 +10,7 @@ IMPORTANT: This editor is an early prototype, and not all keymap settings will w
 
 Navigate the action categories to find lists of actions, each with a set of interactions that can be customized.
 
-- Click on the big button with interactions as text (example: Ctrl+LMB) will edit that specific interaction for the RetopoFlow action.
+- Click on the big button with interactions as text (example: Ctrl+LMB) will edit that specific interaction for the RetopoQuick action.
 - Click on the button with a `✕` to delete that interaction.
 - Click the `+ Add New Keymap` to add a new interaction for the action.
 - Click the `Reset Keymap` button to reset that action's keymaps to the default interactions.

@@ -40,6 +40,7 @@ from ...addon_common.common.blender import tag_redraw_all
 from ...addon_common.common.drawing import DrawCallbacks
 
 from ...config.options import options, themes
+from ...config import identity
 from ...addon_common.common.debug import dprint
 from ..rfmesh import tweak_brush, mesh_ops
 from mathutils import Vector, Matrix
@@ -49,13 +50,14 @@ import time
 
 class Tweak(RFTool):
     name        = 'Tweak'
-    description = 'Adjust vertex positions with a smooth brush'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'tweak-icon.png'
     help        = 'tweak.md'
     shortcut    = 'tweak tool'
     quick_shortcut = 'tweak quick'
     statusbar_states = {'move': 'Tweaking: release to finish\t{{cancel}} Cancel the stroke'}
-    statusbar   = '{{brush}} Tweak (panel mode, Grab by default)\t{{brush pinch}} Pinch\t{{brush magnify}} Magnify\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
+    statusbar   = '{{brush}} Sculpt (panel mode, Grab by default)\t{{brush pinch}} Pinch\t{{brush magnify}} Magnify\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
     ui_config   = 'tweak_options.html'
 
     RFWidget_Default      = RFWidget_Default_Factory.create()
@@ -346,7 +348,7 @@ class Tweak(RFTool):
             self.rfcontext.undo_cancel()
             dprint(f'Tweak: stroke reverted: {problems[0]}')
             if hasattr(self.rfcontext, 'show_overlay'):
-                self.rfcontext.show_overlay('error', f'Tweak: stroke reverted ({problems[0]})', self.rfcontext.ERROR_MESSAGE_DURATION)
+                self.rfcontext.show_overlay('error', f'Sculpt: stroke reverted ({problems[0]})', self.rfcontext.ERROR_MESSAGE_DURATION)
         self.last_stroke_profile = dict(self._tw_prof, moved=len(self._tw_touched), problems=problems)
         return problems
 

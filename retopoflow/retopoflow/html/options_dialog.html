@@ -89,10 +89,10 @@ def mirror_changed(self):
             <summary title="General options">General</summary>
             <div class="contents">
                 <details>
-                    <summary title="These options control what runs when RetopoFlow starts and quits">Start Up and Quit</summary>
+                    <summary title="These options control what runs when RetopoQuick starts and quits">Start Up and Quit</summary>
                     <div class="contents">
                         <label>
-                            <input type="checkbox" checked="BoundBool('''options['welcome']''')" title="If enabled, the welcome message is displayed when RetopoFlow starts">
+                            <input type="checkbox" checked="BoundBool('''options['welcome']''')" title="If enabled, the welcome message is displayed when RetopoQuick starts">
                             Show Welcome on Start
                         </label>
                         <label>
@@ -108,7 +108,7 @@ def mirror_changed(self):
                             Confirm Quit on Tab
                         </label>
                         <label>
-                            <input type="checkbox" checked="BoundBool('''options['escape to quit']''')" title="Check to allow Esc key to quit RetopoFlow">
+                            <input type="checkbox" checked="BoundBool('''options['escape to quit']''')" title="Check to allow Esc key to quit RetopoQuick">
                             Escape to Quit
                         </label>
                     </div>
@@ -131,7 +131,7 @@ def mirror_changed(self):
                     </div>
                 </div>
                 <div class="collection">
-                    <h1 title="These options control the RetopoFlow UI">Interface</h1>
+                    <h1 title="These options control the RetopoQuick UI">Interface</h1>
                     <div class="contents">
                         <div class="labeled-input-text">
                             <label for="interface-ui-scale">UI Scale</label>
@@ -165,7 +165,7 @@ def mirror_changed(self):
                         </label>
                     </div>
                 </details>
-                <button title="Reset RetopoFlow back to factory settings" on_mouseclick="reset_options(self)">Reset All Settings</button>
+                <button title="Reset RetopoQuick back to factory settings" on_mouseclick="reset_options(self)">Reset All Settings</button>
             </div>
         </details>
         <details id="display-options">
@@ -179,11 +179,11 @@ def mirror_changed(self):
                             Hide Overlays
                         </label>
                         <label>
-                            <input type="checkbox" checked="BoundBool('''options['hide header panel']''')" title="If enabled, header panel of 3D Viewport is hidden when starting RetopoFlow.">
+                            <input type="checkbox" checked="BoundBool('''options['hide header panel']''')" title="If enabled, header panel of 3D Viewport is hidden when starting RetopoQuick.">
                             Hide Header
                         </label>
                         <label>
-                            <input type="checkbox" checked="BoundBool('''options['hide panels no overlap']''')" title="If enabled, panels of 3D Viewport are hidden when starting RetopoFlow with region overlap disabled.  Enabling this option can cause a slight jump when starting and ending RetopoFlow.">
+                            <input type="checkbox" checked="BoundBool('''options['hide panels no overlap']''')" title="If enabled, panels of 3D Viewport are hidden when starting RetopoQuick with region overlap disabled.  Enabling this option can cause a slight jump when starting and ending RetopoQuick.">
                             Hide Panels With No Region Overlap
                         </label>
                         <div class="collection">
@@ -225,11 +225,11 @@ def mirror_changed(self):
                             <div class="contents">
                                 <div class="labeled-input-text">
                                     <label for="brush-min-alpha">Min Alpha</label>
-                                    <input id="brush-min-alpha" type="number" value="BoundFloat('''options['brush min alpha']''', min_value=0.0, max_value=1.0)" title="Minimum alpha for Tweak and Relax brushes">
+                                    <input id="brush-min-alpha" type="number" value="BoundFloat('''options['brush min alpha']''', min_value=0.0, max_value=1.0)" title="Minimum alpha for Sculpt and Relax brushes">
                                 </div>
                                 <div class="labeled-input-text">
                                     <label for="brush-max-alpha">Max Alpha</label>
-                                    <input id="brush-max-alpha" type="number" value="BoundFloat('''options['brush max alpha']''', min_value=0.0, max_value=1.0)" title="Minimum alpha for Tweak and Relax brushes">
+                                    <input id="brush-max-alpha" type="number" value="BoundFloat('''options['brush max alpha']''', min_value=0.0, max_value=1.0)" title="Minimum alpha for Sculpt and Relax brushes">
                                 </div>
                             </div>
                         </div>
@@ -338,15 +338,15 @@ def mirror_changed(self):
                                         <input id="indiv-alpha-vert-warning" type="number" value="BoundFloat('''options['target alpha point warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning target vertices'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-vert-mirror">Mirror</label>
+                                        <label for="indiv-alpha-vert-mirror">Symmetry</label>
                                         <input id="indiv-alpha-vert-mirror" type="number" value="BoundFloat('''options['target alpha point mirror']''', min_value=0.0, max_value=1.0)" title='Set transparency of mirrored target vertices'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-vert-mirror-selected">Mirror Selected</label>
+                                        <label for="indiv-alpha-vert-mirror-selected">Symmetry Selected</label>
                                         <input id="indiv-alpha-vert-mirror-selected" type="number" value="BoundFloat('''options['target alpha point mirror selected']''', min_value=0.0, max_value=1.0)" title='Set transparency of selected, mirrored target vertices'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-vert-mirror-warning">Mirror Warning</label>
+                                        <label for="indiv-alpha-vert-mirror-warning">Symmetry Warning</label>
                                         <input id="indiv-alpha-vert-mirror-warning" type="number" value="BoundFloat('''options['target alpha point mirror warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning, mirrored target vertices'>
                                     </div>
                                     <div class="labeled-input-text">
@@ -371,15 +371,15 @@ def mirror_changed(self):
                                         <input id="indiv-alpha-edge-warning" type="number" value="BoundFloat('''options['target alpha line warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning target edges'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-edge-mirror">Mirror</label>
+                                        <label for="indiv-alpha-edge-mirror">Symmetry</label>
                                         <input id="indiv-alpha-edge-mirror" type="number" value="BoundFloat('''options['target alpha line mirror']''', min_value=0.0, max_value=1.0)" title='Set transparency of mirrored target edges'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-edge-mirror-selected">Mirror Selected</label>
+                                        <label for="indiv-alpha-edge-mirror-selected">Symmetry Selected</label>
                                         <input id="indiv-alpha-edge-mirror-selected" type="number" value="BoundFloat('''options['target alpha line mirror selected']''', min_value=0.0, max_value=1.0)" title='Set transparency of selected, mirrored target edges'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-edge-mirror-warning">Mirror Warning</label>
+                                        <label for="indiv-alpha-edge-mirror-warning">Symmetry Warning</label>
                                         <input id="indiv-alpha-edge-mirror-warning" type="number" value="BoundFloat('''options['target alpha line mirror warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning, mirrored target edges'>
                                     </div>
                                 </div>
@@ -400,15 +400,15 @@ def mirror_changed(self):
                                         <input id="indiv-alpha-face-warning" type="number" value="BoundFloat('''options['target alpha poly warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning target faces'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-face-mirror">Mirror</label>
+                                        <label for="indiv-alpha-face-mirror">Symmetry</label>
                                         <input id="indiv-alpha-face-mirror" type="number" value="BoundFloat('''options['target alpha poly mirror']''', min_value=0.0, max_value=1.0)" title='Set transparency of mirrored target faces'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-face-mirror-selected">Mirror Selected</label>
+                                        <label for="indiv-alpha-face-mirror-selected">Symmetry Selected</label>
                                         <input id="indiv-alpha-face-mirror-selected" type="number" value="BoundFloat('''options['target alpha poly mirror selected']''', min_value=0.0, max_value=1.0)" title='Set transparency of selected, mirrored target faces'>
                                     </div>
                                     <div class="labeled-input-text">
-                                        <label for="indiv-alpha-face-mirror-warning">Mirror Warning</label>
+                                        <label for="indiv-alpha-face-mirror-warning">Symmetry Warning</label>
                                         <input id="indiv-alpha-face-mirror-warning" type="number" value="BoundFloat('''options['target alpha poly mirror warning']''', min_value=0.0, max_value=1.0)" title='Set transparency of warning, mirrored target faces'>
                                     </div>
                                 </div>
@@ -530,7 +530,7 @@ def mirror_changed(self):
             </div>
         </details>
         <details id='source-options'>
-            <summary title="Which visible objects RetopoFlow snaps to. A change applies the next time RetopoFlow starts.">Sources</summary>
+            <summary title="Which visible objects RetopoQuick snaps to. A change applies the next time RetopoQuick starts.">Sources</summary>
             <div class="contents">
                 <div class="collection">
                     <h1>Snap To</h1>
@@ -540,7 +540,7 @@ def mirror_changed(self):
                             All
                         </label>
                         <label class='third-size'>
-                            <input type="radio" name="source-filter" value="SELECTED" checked="BoundString('''options['source filter mode']''')" title="Only objects that are selected when RetopoFlow starts">
+                            <input type="radio" name="source-filter" value="SELECTED" checked="BoundString('''options['source filter mode']''')" title="Only objects that are selected when RetopoQuick starts">
                             Selected
                         </label>
                         <label class='third-size'>
@@ -686,7 +686,7 @@ def mirror_changed(self):
                 </div>
                 <label>
                     <input type="checkbox" checked="BoundBool('''options['symmetry mirror input']''')" title='If checked, input will be mirrored to "correct" side of symmetry.  Otherwise it will be clamped or clipped.'>
-                    Mirror Input
+                    Symmetry
                 </label>
                 <div class="collection">
                     <h1>Merge / Apply</h1>
@@ -695,7 +695,7 @@ def mirror_changed(self):
                             <label for="merge-apply-threshold">Threshold</label>
                             <input id="merge-apply-threshold" type="number" value="BoundFloat('''self.rftarget.mirror_mod.symmetry_threshold''', min_value=0.0, step_size=0.00001)" title='Distance within which mirrored vertices will be merged'> <!-- scrub -->
                         </div>
-                        <button title="Apply mirror symmetry to target mesh" on_mouseclick="self.apply_mirror_symmetry()">Apply Mirror</button>
+                        <button title="Apply the symmetry (the Mirror modifier) to the target mesh" on_mouseclick="self.apply_mirror_symmetry()">Apply Symmetry</button>
                     </div>
                 </div>
                 <div class="collection">

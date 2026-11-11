@@ -1,8 +1,8 @@
-# ![](images/polypen-icon.png) PolyPen Help
+# ![](images/polypen-icon.png) Draw Help
 
 Shortcut: {{polypen tool}}
 
-The PolyPen tool provides absolute control for creating complex topology on a vertex-by-vertex basis (e.g., low-poly game models).
+The Draw tool provides absolute control for creating complex topology on a vertex-by-vertex basis (e.g., low-poly game models).
 This tool lets you insert vertices, extrude edges, fill faces, and transform the subsequent geometry all within one tool and in just a few clicks.
 
 ![](images/help_polypen.png)
@@ -46,7 +46,7 @@ This tool lets you insert vertices, extrude edges, fill faces, and transform the
 ## Insertion Modes
 
 Creating vertices/edges/faces is dependent on the selected mode and the selected geometry.
-Switch between modes using the PolyPen Options, or hold {{pie menu alt0}} to bring up a the PolyPen pie menu.
+Switch between modes using the Draw Options, or hold {{pie menu alt0}} to bring up a the Draw pie menu.
 
 ![](images/help_polypen_modes_options_pie.png max-height:250px)
 
@@ -54,7 +54,7 @@ Switch between modes using the PolyPen Options, or hold {{pie menu alt0}} to bri
 
 ### Triangle/Quad Insert Mode
 
-The Tri/Quad mode is the normal mode for PolyPen.
+The Tri/Quad mode is the normal mode for Draw.
 
 - When nothing is selected, a new vertex is added.
 - When a single vertex is selected, an edge is added between mouse and selected vertex.
@@ -91,4 +91,4 @@ The Edge-Only mode inserts only edges.
 
 ## Additional Tips
 
-The PolyPen tool can be used like a knife, cutting vertices into existing edges for creating new topology routes.
+The Draw tool can be used like a knife, cutting vertices into existing edges for creating new topology routes.

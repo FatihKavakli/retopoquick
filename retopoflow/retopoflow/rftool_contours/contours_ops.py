@@ -107,7 +107,7 @@ class Contours_Ops:
         except contour_ops.ContourError as e:
             dprint(f'Contours ({method}): {e}')
             if hasattr(rf, 'show_overlay'):
-                rf.show_overlay('error', f'Contours ({method}): {e}', rf.ERROR_MESSAGE_DURATION)
+                rf.show_overlay('error', f'Contour ({method}): {e}', rf.ERROR_MESSAGE_DURATION)
             return []
         self.ct_last_info = dict(info, method=method, closed=closed)
         mark = True if closed else None
@@ -292,7 +292,7 @@ class Contours_Ops:
                         nonlocal new_edges
                         f0 = next(iter(v0.shared_faces(v1)), None)
                         if not f0:
-                            self.rfcontext.alert_user('The new cut could not be connected: two of its vertices do not share a face. The cut was undone; try cutting the loop at a different place.', title='Contours', level='warning')
+                            self.rfcontext.alert_user('The new cut could not be connected: two of its vertices do not share a face. The cut was undone; try cutting the loop at a different place.', title='Contour', level='warning')
                             self.rfcontext.undo_cancel()
                             return
                         f1 = f0.split(v0, v1)

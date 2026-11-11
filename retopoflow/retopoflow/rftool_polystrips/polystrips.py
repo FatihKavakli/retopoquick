@@ -60,6 +60,7 @@ from ...addon_common.common.profiler import profiler
 from ...addon_common.common.utils import iter_pairs
 
 from ...config.options import options, themes
+from ...config import identity
 
 from ..rfwidgets.rfwidget_brushstroke import RFWidget_BrushStroke_Factory
 from ..rfwidgets.rfwidget_default     import RFWidget_Default_Factory
@@ -70,7 +71,8 @@ from ...addon_common.common.boundvar import BoundBool, BoundInt, BoundFloat, Bou
 
 class PolyStrips(RFTool, PolyStrips_Props, PolyStrips_Ops):
     name        = 'PolyStrips'
-    description = 'Create and edit strips of quads'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'polystrips-icon.png'
     help        = 'polystrips.md'
     shortcut    = 'polystrips tool'

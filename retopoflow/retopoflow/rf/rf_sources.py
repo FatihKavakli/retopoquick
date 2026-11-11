@@ -276,7 +276,7 @@ class RetopoFlow_Sources:
             'One of the sources has inward facing normals.',
             'Inward facing normals will cause new geometry to be created incorrectly or to prevent it from being selected.',
             '',
-            'Possible fix: exit RetopoFlow, switch to Edit Mode on the source mesh, recalculate normals, then try RetopoFlow again.',
+            'Possible fix: exit RetopoQuick, switch to Edit Mode on the source mesh, recalculate normals, then try RetopoQuick again.',
         ])]
 
         self.alert_user(

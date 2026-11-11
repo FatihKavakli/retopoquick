@@ -164,7 +164,7 @@ def override_version_settings(**kwargs):
     if 'github'         in kwargs: retopoflow_product['github']         = kwargs['github']
     if 'blendermarket'  in kwargs: retopoflow_product['blender market'] = kwargs['blendermarket']
 
-print(f'RetopoFlow git: {retopoflow_product["git version"]}')
+print(f'RetopoQuick git: {retopoflow_product["git version"]}')
 
 
 ###########################################
@@ -558,7 +558,7 @@ class Options:
                 Options.fndb = bpy.utils.user_resource("DATAFILES", path=retopoflow_files['options filename'], create=False)
             else:
                 Options.fndb = get_path_from_addon_root(retopoflow_files['options filename'])
-            print(f'RetopoFlow options path: {Options.fndb}')
+            print(f'RetopoQuick options path: {Options.fndb}')
             self.read()
             self['version update'] = (self['rf version'] != retopoflow_product['version'])
             self['rf version'] = retopoflow_product['version']
@@ -951,20 +951,20 @@ class SessionOptions:
     textblockname = retopoflow_datablocks['blender state']
 
     userfriendlytext = normalize_triplequote('''
-        RetopoFlow customizes several aspects of Blender for optimal retopology
+        RetopoQuick customizes several aspects of Blender for optimal retopology
         experience by overriding viewport settings, rendering settings, mesh sizes,
         and so on.  This text block is used to store the previous options and settings
-        that RetopoFlow overrides when it starts, so that they can be restored when
-        RetopoFlow quits.
+        that RetopoQuick overrides when it starts, so that they can be restored when
+        RetopoQuick quits.
 
         Normally, this text block is never seen.  However, if Blender happens to crash or
-        is closed before RetopoFlow was able to restore the Blender options and settings,
-        these changes will remain in the last saved .blend file.  RetopoFlow will use
+        is closed before RetopoQuick was able to restore the Blender options and settings,
+        these changes will remain in the last saved .blend file.  RetopoQuick will use
         this information to restore everything back to normal the next time the .blend
         file is opened.
 
-        If you see this text block, RetopoFlow has not finished restoring the Blender
-        settings.  In the 3D View, click RetopoFlow > Recover: Finish Auto Save Recovery.
+        If you see this text block, RetopoQuick has not finished restoring the Blender
+        settings.  In the 3D View, click RetopoQuick > Recover: Finish Auto Save Recovery.
     ''')
 
     default = {

@@ -21,7 +21,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 
 '''
 Shared Curve Handle System (M19): control points and handles over a topology path, used by every
-RetopoFlow tool (through rf/rf_curvehandles.py) and by Edit as Curve outside RetopoFlow.
+RetopoQuick tool (through rf/rf_curvehandles.py) and by Edit as Curve outside RetopoQuick.
 
     selection --adapter--> CurvePath (ordered path points + which mesh vertices follow them)
               --> CurveHandleSet (control points: AUTO / VECTOR / CORNER handles, piecewise cubic Bezier)

@@ -113,26 +113,26 @@ class RetopoFlow_Blender_Objects:
             if obj.library is not None or not obj.is_editable: continue
             if RetopoFlow_Blender_Objects.is_valid_source(obj, ignore_unused_mark=True):
                 # set as source
-                obj['RetopoFlow'] = 'source'
+                obj['RetopoQuick'] = 'source'
             elif RetopoFlow_Blender_Objects.is_valid_target(obj):
-                obj['RetopoFlow'] = 'target'
+                obj['RetopoQuick'] = 'target'
             else:
-                obj['RetopoFlow'] = 'unused'
+                obj['RetopoQuick'] = 'unused'
 
     @staticmethod
     def unmark_sources_target():
         for obj in bpy.data.objects:
-            if obj.library is not None or 'RetopoFlow' not in obj: continue
-            del obj['RetopoFlow']
+            if obj.library is not None or 'RetopoQuick' not in obj: continue
+            del obj['RetopoQuick']
 
     @staticmethod
     def any_marked_sources_target():
-        return any('RetopoFlow' in obj for obj in bpy.data.objects)
+        return any('RetopoQuick' in obj for obj in bpy.data.objects)
 
     @staticmethod
     def get_sources_target_mark(obj):
-        if 'RetopoFlow' not in obj: return None
-        return obj['RetopoFlow']
+        if 'RetopoQuick' not in obj: return None
+        return obj['RetopoQuick']
 
     @staticmethod
     def get_sources(*, ignore_active=False, ignore_unused_mark=False):
@@ -153,8 +153,8 @@ class RetopoFlow_Blender_Objects:
 
         for o in bpy.data.objects: o.select_set(False)
 
-        mesh = bpy.data.meshes.new('RetopoFlow')
-        obj = object_data_add(context, mesh, name='RetopoFlow')
+        mesh = bpy.data.meshes.new('RetopoQuick')
+        obj = object_data_add(context, mesh, name='RetopoQuick')
 
         obj.select_set(True)
         context.view_layer.objects.active = obj

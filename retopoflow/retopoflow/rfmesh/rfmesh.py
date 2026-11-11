@@ -1369,7 +1369,7 @@ class RFMesh():
 
 class RFSource(RFMesh):
     '''
-    RFSource is a source object for RetopoFlow.  Source objects
+    RFSource is a source object for RetopoQuick.  Source objects
     are the high-resolution meshes being retopologized.
     '''
 
@@ -1432,7 +1432,7 @@ class RFSource(RFMesh):
 
 class RFTarget(RFMesh):
     '''
-    RFTarget is a target object for RetopoFlow.  Target objects
+    RFTarget is a target object for RetopoQuick.  Target objects
     are the low-resolution, retopologized meshes.
     '''
 

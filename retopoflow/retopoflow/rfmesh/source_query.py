@@ -33,7 +33,7 @@ Source geometry query engine: which objects are sources, and where their surface
   transforms; for non-uniform scale/shear they use a world-space BVH, because the nearest
   point in object space is not the nearest point in world space there.
 - Caching: BVHs are cached per object (building one costs about 0.3 s per million
-  triangles and RetopoFlow queries every frame). An entry is invalidated by depsgraph
+  triangles and RetopoQuick queries every frame). An entry is invalidated by depsgraph
   geometry updates of the object or its data (mesh edits, modifier changes, shape keys,
   re-evaluation after unhide), by a changed object identity or data block, and wholesale on
   undo/redo/file load. Transforms are never cached: the matrix is read at query time.

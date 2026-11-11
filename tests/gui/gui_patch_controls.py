@@ -188,7 +188,7 @@ def phase_controls(rf):
     rf.update_statusbar(force=True)
     st = rf.substitute_keymaps(rf._statusbar_raw or '')
     record('status bar: the Patch keys and the current solution (no solution text drawn in the viewport)',
-           st.startswith('Patches:') and 'Density' in st and 'Flow' in st and ('grid' in st or 'inset' in st), {'status': st[:220]})
+           st.startswith('Patch:') and 'Density' in st and 'Flow' in st and ('grid' in st or 'inset' in st), {'status': st[:220]})
 
     # corner drag: move a corner to the next boundary vertex, preview re-solves, Esc restores
     tool.ps_params.update(solution=0, rings=0, flow=0, smooth=0, offset=0)

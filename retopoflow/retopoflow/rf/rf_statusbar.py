@@ -87,14 +87,14 @@ class RetopoFlow_StatusBar:
         own = getattr(rftool, 'statusbar_states', {})
         text = own.get(tstate, TOOL_STATES.get(tstate))
         if callable(text): text = text(rftool)
-        if text: return f'{rftool.name}: {text}'
+        if text: return f'{rftool.label}: {text}'
         text = rftool.statusbar
         if self.ch_option_key() in options.default_options and rftool.name not in ('Tweak', 'Relax'):
-            text += '\t{{curve handles toggle}} ' + ('Hide' if self.ch_visible() else 'Show') + ' curve handles'
+            text += '\t{{curve handles toggle}} ' + ('Hide' if self.ch_visible() else 'Show') + ' Curve'
             note = getattr(self, '_ch_note', None) if self.ch_visible() else None
             if note: text += '\t' + note
         ret = getattr(self, '_rftool_return', None)
-        prefix = f'{ret.name} → {rftool.name}' if ret and ret != rftool else rftool.name
+        prefix = f'{ret.label} → {rftool.label}' if ret and ret != rftool else rftool.label
         return f'{prefix}: {text}'
 
     def update_statusbar(self, *, force=False):

@@ -22,7 +22,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 Standalone Edit Mode helper operators (M18): Relax, Even, Twist Loops, Diamond Bevel, Rotate
 Topology, Edit as Curve / Apply Curve (AutoFill: blenderregister, M15). Normal Blender operators:
-F3, menus, Python, one undo step, redo panel. They do not need a RetopoFlow session.
+F3, menus, Python, one undo step, redo panel. They do not need a RetopoQuick session.
 
 Pipeline of every mesh operator (HelperOperator.execute):
     poll (mesh object in Edit Mode)
@@ -44,7 +44,7 @@ from mathutils.bvhtree import BVHTree
 
 def edit_space(context, obj):
     '''(to_world, to_local, project(p) -> point | None, mirror axes, mirror threshold) for `obj`.
-    to_local clamps to the Mirror modifier's real side when it clips (RetopoFlow's convention).'''
+    to_local clamps to the Mirror modifier's real side when it clips (RetopoQuick's convention).'''
     M = obj.matrix_world.copy()
     Mi = M.inverted_safe()
     mirror = next((m for m in obj.modifiers if m.type == 'MIRROR' and m.show_viewport), None)
@@ -69,17 +69,17 @@ def edit_space(context, obj):
                 return h.location if h is not None else None
             project.surface = lambda p: (lambda h: (h.location, h.normal) if h is not None else None)(index.nearest(p))
     except Exception as e:
-        print(f'RetopoFlow helper operators: no source projection ({e})')
+        print(f'RetopoQuick helper operators: no source projection ({e})')
     th = (mirror.merge_threshold if mirror else 0.0) * 1.01 + 1e-9
     return to_world, to_local, project, (axes if clip else ()), th
 
 
 def rf_session_running():
-    '''A RetopoFlow session holds its own copy of the target mesh: editing the Blender mesh under it
+    '''A RetopoQuick session holds its own copy of the target mesh: editing the Blender mesh under it
     would be overwritten / desynchronise it, so the standalone operators are not offered then.'''
     import sys
     mod = sys.modules.get(__package__ + '.retopoflow')
-    rf = getattr(mod, 'RetopoFlow', None) if mod else None
+    rf = getattr(mod, 'RetopoQuick', None) if mod else None
     return bool(rf is not None and getattr(rf, 'instance', None) is not None)
 
 
@@ -181,7 +181,7 @@ class HelperOperator:
 class MESH_OT_RetopoFlow_Relax(HelperOperator, Operator):
     """Relax the selected vertices towards an even arrangement on the surface (the Relax Brush's algorithm)"""
     bl_idname = 'cgcookie.retopoflow_helper_relax'
-    bl_label = 'Relax (RetopoFlow)'
+    bl_label = 'Relax (RetopoQuick)'
 
     iterations: IntProperty(name='Iterations', description='Relax steps (more = stronger)', min=1, max=200, default=5)
     strength: FloatProperty(name='Strength', description='How far each step moves', min=0.0, max=1.0, default=0.5)
@@ -206,7 +206,7 @@ class MESH_OT_RetopoFlow_Relax(HelperOperator, Operator):
 class MESH_OT_RetopoFlow_Even(HelperOperator, Operator):
     """Evenly space the selection: edge paths along their curve (corners kept), face regions by equalizing their faces"""
     bl_idname = 'cgcookie.retopoflow_helper_even'
-    bl_label = 'Even (RetopoFlow)'
+    bl_label = 'Even (RetopoQuick)'
 
     preserve_sharp: BoolProperty(name='Preserve Sharp Angles', description='Corners sharper than the angle (and sharp-marked edges) stay', default=True)
     sharp_angle: FloatProperty(name='Sharp Angle', subtype='ANGLE', min=0.0, max=3.14159, default=0.7854)
@@ -241,7 +241,7 @@ class MESH_OT_RetopoFlow_Even(HelperOperator, Operator):
 class MESH_OT_RetopoFlow_TwistLoops(HelperOperator, Operator):
     """Twist the selected edge loops about their own axes, interpolated from the first loop (0) to the last (full angle)"""
     bl_idname = 'cgcookie.retopoflow_helper_twist_loops'
-    bl_label = 'Twist Loops (RetopoFlow)'
+    bl_label = 'Twist (RetopoQuick)'
 
     angle: FloatProperty(name='Angle', subtype='ANGLE', default=0.7854)
     retain_shape: BoolProperty(name='Retain Shape', description='Slide the vertices along each loop (off: turn each loop rigidly)', default=True)
@@ -260,9 +260,9 @@ class MESH_OT_RetopoFlow_TwistLoops(HelperOperator, Operator):
 
 
 class MESH_OT_RetopoFlow_DiamondBevel(HelperOperator, Operator):
-    """Crease the selected edge chain: two parallel edge rows, inner ends capped with diamond quads (RetopoFlow Diamond Bevel)"""
+    """Crease the selected edge chain: two parallel edge rows, inner ends capped with diamond quads (RetopoQuick Diamond)"""
     bl_idname = 'cgcookie.retopoflow_helper_diamond_bevel'
-    bl_label = 'Diamond Bevel (RetopoFlow)'
+    bl_label = 'Diamond (RetopoQuick)'
 
     width: FloatProperty(name='Width', description='Offset of the new rows, as a fraction of the side edges', min=0.05, max=0.45, default=0.25)
 
@@ -278,7 +278,7 @@ class MESH_OT_RetopoFlow_DiamondBevel(HelperOperator, Operator):
 class MESH_OT_RetopoFlow_RotateTopology(HelperOperator, Operator):
     """Rotate the topology of the selected face region along its boundary (the shape and the boundary stay)"""
     bl_idname = 'cgcookie.retopoflow_helper_rotate_topology'
-    bl_label = 'Rotate Topology (RetopoFlow)'
+    bl_label = 'Flow Rotate (RetopoQuick)'
 
     steps: IntProperty(name='Steps', description='Boundary vertices the grid corners move', min=-32, max=32, default=1)
 
@@ -293,9 +293,9 @@ class MESH_OT_RetopoFlow_RotateTopology(HelperOperator, Operator):
 
 
 class MESH_OT_RetopoFlow_EditAsCurve(Operator):
-    """Edit the selection with curve handles (edge paths, face strips, face patches): a Bezier curve object made by the shared Curve Handle System; apply it with Apply Curve"""
+    """Edit the selection with the Curve system (edge paths, face strips, face patches): a Bezier curve object; apply it with Apply Curve"""
     bl_idname = 'cgcookie.retopoflow_helper_edit_as_curve'
-    bl_label = 'Edit as Curve (RetopoFlow)'
+    bl_label = 'Curve Edit (RetopoQuick)'
     bl_options = {'REGISTER', 'UNDO'}
 
     spacing: IntProperty(name='Spacing', description='A control point every N path points (plus corners and ends)', min=1, max=64, default=4)
@@ -316,7 +316,7 @@ class MESH_OT_RetopoFlow_EditAsCurve(Operator):
             try: sets.append(curve_handles.CurveHandleSet(path, spacing=self.spacing))
             except curve_handles.CurveError: pass
         if not sets:
-            self.report({'WARNING'}, 'Edit as Curve: select edge paths, face strips or a face patch')
+            self.report({'WARNING'}, 'Curve Edit: select edge paths, face strips or a face patch')
             return {'CANCELLED'}
         for seq in (bm.verts, bm.edges, bm.faces): seq.index_update()
         cu = bpy.data.curves.new(f'{obj.name}_EditCurve', 'CURVE')
@@ -351,14 +351,14 @@ class MESH_OT_RetopoFlow_EditAsCurve(Operator):
         cobj.select_set(True)
         context.view_layer.objects.active = cobj
         bpy.ops.object.mode_set(mode='EDIT')
-        self.report({'INFO'}, f'Edit as Curve: {len(sets)} curve(s); edit them, then run Apply Curve')
+        self.report({'INFO'}, f'Curve Edit: {len(sets)} curve(s); edit them, then run Apply Curve')
         return {'FINISHED'}
 
 
 class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
     """Move the mesh onto the edited curve (shared Curve Handle System deformation) and remove the curve"""
     bl_idname = 'cgcookie.retopoflow_helper_apply_curve'
-    bl_label = 'Apply Curve (RetopoFlow)'
+    bl_label = 'Apply Curve (RetopoQuick)'
     bl_options = {'REGISTER', 'UNDO'}
 
     snap: EnumProperty(name='Snap', items=SNAP_ITEMS, default='ORIGINAL')
@@ -381,7 +381,7 @@ class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
         for seq in (bm.verts, bm.edges, bm.faces): seq.ensure_lookup_table()
         if [len(bm.verts), len(bm.edges), len(bm.faces)] != list(cobj['rf_edit_counts']):
             bm.free()
-            self.report({'WARNING'}, 'Apply Curve: the mesh changed since Edit as Curve; nothing applied')
+            self.report({'WARNING'}, 'Apply Curve: the mesh changed since Curve Edit; nothing applied')
             return {'CANCELLED'}
         sel = cobj['rf_edit_selection']
         for x in list(bm.verts) + list(bm.edges) + list(bm.faces): x.select = False
@@ -399,7 +399,7 @@ class CURVE_OT_RetopoFlow_ApplyCurve(Operator):
         if len(sets) != len(splines) or any(len(hs.ctrl) != len(sp.bezier_points) for hs, sp in zip(sets, splines)):
             bm.free()
             self.report({'WARNING'}, 'Apply Curve: control points or splines were added / removed; nothing applied '
-                                     '(insert / remove points with the RetopoFlow curve handles instead)')
+                                     '(insert / remove points with the RetopoQuick Curve instead)')
             return {'CANCELLED'}
         Mc = cobj.matrix_world
         surface = None
@@ -506,7 +506,7 @@ class CleanupProps:
 class MESH_OT_RetopoFlow_CleanupAnalyze(CleanupProps, Operator):
     """Analyze the mesh for cleanup issues (does not change anything); results in the Topology Health panel"""
     bl_idname = 'cgcookie.retopoflow_helper_cleanup_analyze'
-    bl_label = 'Analyze Topology (RetopoFlow)'
+    bl_label = 'Analyze Topology (RetopoQuick)'
     bl_options = {'REGISTER'}                    # read only: no undo step
 
     @classmethod
@@ -530,7 +530,7 @@ class MESH_OT_RetopoFlow_CleanupAnalyze(CleanupProps, Operator):
 class MESH_OT_RetopoFlow_CleanupSelect(CleanupProps, Operator):
     """Select (and frame) the elements of one cleanup category"""
     bl_idname = 'cgcookie.retopoflow_helper_cleanup_select'
-    bl_label = 'Select Topology Issue (RetopoFlow)'
+    bl_label = 'Select Topology Issue (RetopoQuick)'
     bl_options = {'REGISTER', 'UNDO'}
 
     category: EnumProperty(name='Category', items=[(c, CATEGORY_LABELS[c], '') for c in CATEGORY_LABELS])
@@ -566,7 +566,7 @@ class MESH_OT_RetopoFlow_CleanupSelect(CleanupProps, Operator):
 class MESH_OT_RetopoFlow_CleanupRepair(CleanupProps, HelperOperator, Operator):
     """Repair one kind of cleanup issue (preview and confirm; one undo step; validated afterwards)"""
     bl_idname = 'cgcookie.retopoflow_helper_cleanup_repair'
-    bl_label = 'Repair Topology (RetopoFlow)'
+    bl_label = 'Repair (RetopoQuick)'
 
     operation: EnumProperty(name='Operation', items=[
         ('MERGE', 'Merge by Distance', 'Merge duplicate vertices'),
@@ -574,7 +574,7 @@ class MESH_OT_RetopoFlow_CleanupRepair(CleanupProps, HelperOperator, Operator):
         ('LOOSE', 'Delete Loose', 'Delete loose vertices (and optionally loose edges / small islands)'),
         ('NORMALS', 'Recalculate Normals', 'Consistent winding on the components with flipped faces'),
         ('INTERIOR', 'Delete Interior Faces', 'Delete faces whose every edge has more than two faces'),
-        ('HOLES', 'Fill Holes', 'Fill holes with the Patch Solver (AutoFill); ambiguous holes stay open'),
+        ('HOLES', 'Fill Holes', 'Fill holes with the Patch Solver (Auto Fill); ambiguous holes stay open'),
         ('TRIANGULATE', 'Triangulate', 'Triangulate the chosen kind of faces'),
         ('SNAP', 'Snap to Source', 'Move vertices off the source surface back onto it')], default='MERGE')
     preserve_boundaries: BoolProperty(name='Preserve Boundaries', description='Merging onto a boundary vertex keeps the boundary in place', default=True)
@@ -677,7 +677,7 @@ class MESH_OT_RetopoFlow_CleanupRepair(CleanupProps, HelperOperator, Operator):
 class VIEW3D_PT_retopoflow_health(bpy.types.Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = 'RetopoFlow'
+    bl_category = 'RetopoQuick'
     bl_label = 'Topology Health'
     bl_context = 'mesh_edit'
 
@@ -722,17 +722,17 @@ class VIEW3D_PT_retopoflow_health(bpy.types.Panel):
 
 class VIEW3D_MT_retopoflow_helpers(Menu):
     bl_idname = 'VIEW3D_MT_retopoflow_helpers'
-    bl_label = 'RetopoFlow'
+    bl_label = 'RetopoQuick'
 
     def draw(self, context):
         layout = self.layout
         for op in (MESH_OT_RetopoFlow_Relax, MESH_OT_RetopoFlow_Even, MESH_OT_RetopoFlow_TwistLoops,
                    MESH_OT_RetopoFlow_DiamondBevel, MESH_OT_RetopoFlow_RotateTopology, MESH_OT_RetopoFlow_EditAsCurve):
-            layout.operator(op.bl_idname, text=op.bl_label.replace(' (RetopoFlow)', ''))
-        layout.operator('cgcookie.retopoflow_autofill', text='AutoFill')
+            layout.operator(op.bl_idname, text=op.bl_label.replace(' (RetopoQuick)', ''))
+        layout.operator('cgcookie.retopoflow_autofill', text='Auto Fill')
         layout.separator()
         layout.operator(MESH_OT_RetopoFlow_CleanupAnalyze.bl_idname, text='Analyze Topology', icon='VIEWZOOM')
-        layout.operator_menu_enum(MESH_OT_RetopoFlow_CleanupRepair.bl_idname, 'operation', text='Repair Topology')
+        layout.operator_menu_enum(MESH_OT_RetopoFlow_CleanupRepair.bl_idname, 'operation', text='Repair')
 
 
 def menu_func(self, context):
@@ -740,7 +740,7 @@ def menu_func(self, context):
 
 
 def curve_menu_func(self, context):
-    self.layout.operator(CURVE_OT_RetopoFlow_ApplyCurve.bl_idname, text='Apply Curve (RetopoFlow)')
+    self.layout.operator(CURVE_OT_RetopoFlow_ApplyCurve.bl_idname, text='Apply Curve (RetopoQuick)')
 
 
 CLASSES = [MESH_OT_RetopoFlow_Relax, MESH_OT_RetopoFlow_Even, MESH_OT_RetopoFlow_TwistLoops,

@@ -248,7 +248,7 @@ def get_keymaps(*, force_reload=False):
 
         # apply custom keymaps
         path_custom = options.get_path('keymaps filename')
-        print(f'RetopoFlow keymaps path: {path_custom}')
+        print(f'RetopoQuick keymaps path: {path_custom}')
         if os.path.exists(path_custom):
             try:
                 keymap_custom = json.load(open(path_custom, 'rt'))

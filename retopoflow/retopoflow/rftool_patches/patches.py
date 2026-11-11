@@ -48,6 +48,7 @@ from ...addon_common.common.boundvar import BoundInt
 from ...addon_common.common.drawing import DrawCallbacks
 
 from ...config.options import options, themes, visualization
+from ...config import identity
 from ...addon_common.common.debug import dprint
 from ..rfmesh import patch_solver, mesh_ops, topology_check
 
@@ -56,7 +57,8 @@ from mathutils import Vector
 
 class Patches(RFTool):
     name        = 'Patches'
-    description = 'Fill holes in your topology'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'patches-icon.png'
     help        = 'patches.md'
     shortcut    = 'patches tool'
@@ -594,7 +596,7 @@ class Patches(RFTool):
         sol = self.ps_current()
         if sol is None or not sol.valid:
             if hasattr(rf, 'show_overlay'):
-                rf.show_overlay('error', 'Patches: ' + (('invalid solution: ' + '; '.join(sol.problems)) if sol else (self.ps_message or 'nothing to fill')),
+                rf.show_overlay('error', 'Patch: ' + (('invalid solution: ' + '; '.join(sol.problems)) if sol else (self.ps_message or 'nothing to fill')),
                                 rf.ERROR_MESSAGE_DURATION)
             return
         to_world, to_local, project, axes, th = self._ps_space()
@@ -603,12 +605,12 @@ class Patches(RFTool):
             new = patch_solver.commit(rf.rftarget.bme, sol, self.ps_input, to_local=to_local)
         except mesh_ops.MeshOpError as e:
             rf.undo_cancel()
-            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patches: {e}', rf.ERROR_MESSAGE_DURATION)
+            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patch: {e}', rf.ERROR_MESSAGE_DURATION)
             return
         problems = topology_check.check(rf.rftarget.bme, new, to_world=to_world, mirror_axes=axes, mirror_threshold=th)
         if problems:
             rf.undo_cancel()
-            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patches: not created: {problems[0]}', rf.ERROR_MESSAGE_DURATION)
+            if hasattr(rf, 'show_overlay'): rf.show_overlay('error', f'Patch: not created: {problems[0]}', rf.ERROR_MESSAGE_DURATION)
             return
         rf.deselect_all()
         outer = patch_solver.patch_border(new)

@@ -52,6 +52,7 @@ from ...addon_common.common.drawing import DrawCallbacks
 from ...addon_common.common.timerhandler import StopwatchHandler
 from ...addon_common.terminal.term_printer import sprint
 from ...config.options import options, themes
+from ...config import identity
 
 from .strokes_insert import Strokes_Insert
 from .strokes_utils import (
@@ -64,7 +65,8 @@ from .strokes_utils import (
 
 class Strokes(RFTool, Strokes_Insert):
     name        = 'Strokes'
-    description = 'Insert edge strips and extrude edges into a patch'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'strokes-icon.png'
     help        = 'strokes.md'
     shortcut    = 'strokes tool'
@@ -125,7 +127,7 @@ class Strokes(RFTool, Strokes_Insert):
 
     def update_span_mode(self):
         mode = options['strokes span insert mode']
-        self.ui_summary.innerText = f'Strokes: {mode}'
+        self.ui_summary.innerText = f'{self.label}: {mode}'
         self.ui_insert.dirty(cause='insert mode change', children=True)
 
     @RFTool.on_ui_setup

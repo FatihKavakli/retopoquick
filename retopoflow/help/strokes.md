@@ -1,9 +1,9 @@
-# ![](images/strokes-icon.png) Strokes Help 
+# ![](images/strokes-icon.png) Trace Help 
 
 Shortcut: {{strokes tool}}
 
 
-The Strokes tool helps fill in holes in your topology.
+The Trace tool helps fill in holes in your topology.
 This tool lets you insert edge strips and extruding edges by brushing a stroke on the source.
 
 ![](images/help_strokes.png)
@@ -46,7 +46,7 @@ This tool lets you insert edge strips and extruding edges by brushing a stroke o
 ## Span Insertion Modes
 
 When extruding a strip, you can specify the number of spans to create using two different modes: Brush Size and Fixed.
-Switch between span insert modes using the Strokes Options, or hold {{pie menu alt0}} to bring up a the Strokes pie menu.
+Switch between span insert modes using the Trace Options, or hold {{pie menu alt0}} to bring up a the Trace pie menu.
 
 If the Span Insert Mode is set to Brush Size, the number of spans will be created to have a size approximately the size of the brush.
 This means that a smaller brush will insert more, smaller spans, and a larger brush will insert fewer, larger spans.
@@ -66,4 +66,4 @@ Creating geometry is dependent on your selection:
 
 Note: only edges on boundary of target are considered in selection.
 
-If stroke starts or ends on existing vertex, the Strokes tool will try to bridge the extruded geometry.
+If stroke starts or ends on existing vertex, the Trace tool will try to bridge the extruded geometry.

@@ -34,6 +34,7 @@ from ..rftool_relax.relax           import Relax
 from ..rftool import RFTool
 
 from ...config.options import options
+from ...config import identity
 
 class RetopoFlow_Tools:
 
@@ -90,7 +91,7 @@ class RetopoFlow_Tools:
 
         self.update_statusbar(force=True)       # M21: contextual status bar (rf_statusbar.py)
         ret = self._rftool_return
-        self.header_text_set(f'RetopoFlow: {ret.name} → {rftool.name} (quick switch)' if ret and ret != rftool else f'RetopoFlow: {rftool.name}')
+        self.header_text_set(f'{identity.PRODUCT_NAME}: {ret.label} → {rftool.label} (quick switch)' if ret and ret != rftool else f'{identity.PRODUCT_NAME}: {rftool.label}')
 
     def select_rftool(self, rftool, *, reset=True):
         self._rftool_return = None          # was `self.rftool_return` (typo, RF3-011)

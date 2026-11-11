@@ -69,12 +69,12 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             message = normalize_triplequote(f'''
                     Could not write options to file (incorrect permissions).
 
-                    Check that you have permission to write to `{retopoflow_files["options filename"]}` to the RetopoFlow add-on folder.
+                    Check that you have permission to write to `{retopoflow_files["options filename"]}` to the RetopoQuick add-on folder.
 
-                    Or, try: uninstall RetopoFlow from Blender, restart Blender, then install the latest version of RetopoFlow from the Blender Market.
+                    Or, try: uninstall RetopoQuick from Blender, restart Blender, then install the latest version of RetopoQuick from the Blender Market.
 
-                    Note: You can continue using RetopoFlow, but any changes to options will not be saved.
-                    This error will not be reported again during the current RetopoFlow session.
+                    Note: You can continue using RetopoQuick, but any changes to options will not be saved.
+                    This error will not be reported again during the current RetopoQuick session.
             ''')
             self.alert_user(message, level='error')
 
@@ -184,7 +184,7 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             # handle pie menu
             if self.actions.pressed('pie menu'):
                 self.show_pie_menu([
-                    {'text':rftool.name, 'image':rftool.icon, 'value':rftool}
+                    {'text':rftool.label, 'image':rftool.icon, 'value':rftool}
                     for rftool in self.rftools
                 ], self.select_rftool, highlighted=self.rftool)
                 return
@@ -220,7 +220,7 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
 
             # reload CSS
             if self.actions.pressed('reload css'):
-                print('RetopoFlow: Reloading stylings')
+                print('RetopoQuick: Reloading stylings')
                 self.reload_stylings()
                 return
 

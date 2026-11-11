@@ -83,7 +83,7 @@ class RetopoFlow_Blender_Save:
 
     @staticmethod
     def recovery_revert():
-        print('RetopoFlow: recovering from auto save')
+        print('RetopoQuick: recovering from auto save')
 
         # the rotate object should not exist, but just in case
         if retopoflow_datablocks['rotate object'] in bpy.data.objects:
@@ -95,7 +95,7 @@ class RetopoFlow_Blender_Save:
         # restore blender settings
         if sessionoptions.has_session_data():
             data = dict(sessionoptions['blender'])
-            print(f'RetopoFlow: Restoring Session Data')
+            print(f'RetopoQuick: Restoring Session Data')
             print(f'  {data}')
             bs = BlenderSettings(init_storage=data)
             bs.restore_all()
@@ -204,7 +204,7 @@ class RetopoFlow_Blender_Save:
                 'The Auto Save option in Blender (Edit > Preferences > Save & Load > Auto Save) is currently disabled.',
                 'Your changes will _NOT_ be saved automatically!',
                 '',
-                '''<label><input type="checkbox" checked="BoundBool(opt_autosave)">Check Auto Save option when RetopoFlow starts</label>''',
+                '''<label><input type="checkbox" checked="BoundBool(opt_autosave)">Check Auto Save option when RetopoQuick starts</label>''',
             ])]
 
         if not good_unsaved:
@@ -213,7 +213,7 @@ class RetopoFlow_Blender_Save:
                 'You are currently working on an _UNSAVED_ Blender file.',
                 f'Your changes will be saved to `{path_autosave}` when you press `{save}`',
                 '',
-                '''<label><input type="checkbox" checked="BoundBool(opt_unsaved)">Run check for unsaved .blend file when RetopoFlow starts</label>''',
+                '''<label><input type="checkbox" checked="BoundBool(opt_unsaved)">Run check for unsaved .blend file when RetopoQuick starts</label>''',
             ])]
         else:
             message += ['Press `%s` any time to save your changes.' % (save)]
@@ -289,7 +289,7 @@ class RetopoFlow_Blender_Save:
                 try:
                     RetopoFlow_Blender_Save._write_emergency_file()
                 except Exception as e:
-                    print(f'RetopoFlow: emergency save failed: {e}')
+                    print(f'RetopoQuick: emergency save failed: {e}')
                 return None
             token = draw_registry.add_timer(None, deferred, 0.0)
             return
@@ -312,16 +312,16 @@ class RetopoFlow_Blender_Save:
             self.done(emergency_bail=True)
             show_error_message(
                 '\n'.join([
-                    'RetopoFlow crashed unexpectedly.',
+                    'RetopoQuick crashed unexpectedly.',
                     'Be sure to save your work, and report what happened so that we can try fixing it.',
                 ]),
-                title='RetopoFlow Error',
+                title='RetopoQuick Error',
             )
 
     def save_backup(self):
         if hasattr(self, '_backup_broken'): return
         if self.last_change_count == self.change_count:
-            print(f'RetopoFlow: skipping backup save (no changes detected)')
+            print(f'RetopoQuick: skipping backup save (no changes detected)')
             return True
 
         if not hasattr(self, '_backup_save_attempts'): self._backup_save_attempts = 0
@@ -329,7 +329,7 @@ class RetopoFlow_Blender_Save:
         filepath = options.get_auto_save_filepath()
         filepath1 = f'{filepath}1'
 
-        print(f'RetopoFlow: saving backup to {filepath}')
+        print(f'RetopoQuick: saving backup to {filepath}')
         errors = {}
 
         if os.path.exists(filepath):
@@ -409,5 +409,5 @@ class RetopoFlow_Blender_Save:
                     )
         # note: filepath might not be set until after save
         filepath = os.path.abspath(bpy.data.filepath)
-        print(f'RetopoFlow: saved to {filepath}')
+        print(f'RetopoQuick: saved to {filepath}')
 

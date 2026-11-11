@@ -123,7 +123,7 @@ class RetopoFlow(
     #     self.scene = scene_duplicate(name='RetopoFlow')
 
     def start(self):
-        bpy.ops.ed.undo_push(message="RetopoFlow Entry")
+        bpy.ops.ed.undo_push(message="RetopoQuick Entry")
 
         sw = StopWatch()
 
@@ -134,40 +134,40 @@ class RetopoFlow(
         self.scene = self.context.scene
         self.view_layer = self.context.view_layer
 
-        print(f'RetopoFlow: Starting... keymaps and actions {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... keymaps and actions {sw.elapsed():0.2f}')
 
         # start loading
-        self.statusbar_text_set('RetopoFlow is loading...')
+        self.statusbar_text_set('RetopoQuick is loading...')
 
         # DO THESE BEFORE SWITCHING TO OBJECT MODE BELOW AND BEFORE SETTING UP SOURCES AND TARGET!
         # we need to store which objects are sources and which is target
         self.mark_sources_target()
 
-        print(f'RetopoFlow: Starting... statusbar and marking {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... statusbar and marking {sw.elapsed():0.2f}')
 
         ui_core.ASYNC_IMAGE_LOADING = options['async image loading']
         self.loading_done = False
         self.init_undo()   # hack to work around issue #949
 
-        print(f'RetopoFlow: Starting... undo {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... undo {sw.elapsed():0.2f}')
 
         # self.store_window_state(self.actions.r3d, self.actions.space)
 
         bpy.ops.object.mode_set(mode='OBJECT')
         self.init_normalize()       # get scaling factor to fit all sources into unit box
 
-        print(f'RetopoFlow: Starting... normalizing {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... normalizing {sw.elapsed():0.2f}')
 
         self.setup_ui_blender()
-        print(f'RetopoFlow: Starting... Blender UI {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... Blender UI {sw.elapsed():0.2f}')
         self.reload_stylings()
-        print(f'RetopoFlow: Starting... stylings {sw.elapsed():0.2f}')
+        print(f'RetopoQuick: Starting... stylings {sw.elapsed():0.2f}')
 
         self.setup_lifecycle()
 
         # the rest of setup is handled in `loading` state
         self.fsm.force_set_state('loading')
-        print(f'RetopoFlow: Starting Total: {sw.total_elapsed():0.2f}')
+        print(f'RetopoQuick: Starting Total: {sw.total_elapsed():0.2f}')
 
 
     def _flush_target(self):
@@ -185,7 +185,7 @@ class RetopoFlow(
             bpy.ops.object.mode_set(mode='EDIT')
         failures_ui = {}
         commit = getattr(self, '_done', None) == 'commit'
-        failures = run_isolated('RetopoFlow: ending session', [
+        failures = run_isolated('RetopoQuick: ending session', [
             # first: unfinished operations end (cancelled unless committing) and every tool
             # timer stops, before the target is written and anything is torn down
             ('tools',            lambda: self.shutdown_tools(commit=commit)),
@@ -226,9 +226,9 @@ class RetopoFlow(
         for attr in ('rfcontext', 'drawing', 'actions', 'document'):
             if getattr(RFTool, attr, None) is not None: setattr(RFTool, attr, None)
         try:
-            bpy.ops.ed.undo_push(message="RetopoFlow Exit")
+            bpy.ops.ed.undo_push(message="RetopoQuick Exit")
         except Exception as e:
-            print(f'RetopoFlow: could not push exit undo step: {e}')
+            print(f'RetopoQuick: could not push exit undo step: {e}')
 
 
 
@@ -258,8 +258,8 @@ class RetopoFlow(
                 ('Setting up source mesh(es)',          self.setup_sources),
                 ('Setting up symmetry data structures', self.setup_sources_symmetry),    # must be called after self.setup_target()!!
                 ('Setting up rotation target',          self.setup_rotate_about_active),
-                ('Setting up RetopoFlow states',        self.setup_states),
-                ('Setting up RetopoFlow tools',         self.setup_rftools),
+                ('Setting up RetopoQuick states',        self.setup_states),
+                ('Setting up RetopoQuick tools',         self.setup_rftools),
                 ('Setting up grease marks',             self.setup_grease),
                 ('Setting up visualizations',           self.setup_drawing),
                 ('Setting up user interface',           self.setup_ui),                  # must be called after self.setup_target() and self.setup_rftools()!!
@@ -286,12 +286,12 @@ class RetopoFlow(
             self.done(cancel=True, emergency_bail=True)
             show_error_message(
                 [
-                    'An unexpected error occurred while trying to start RetopoFlow.',
+                    'An unexpected error occurred while trying to start RetopoQuick.',
                     'Please consider reporting this issue so that we can fix it.',
                     BlenderPopupOperator('cgcookie.retopoflow_web_blendermarket', icon='URL'),
                     BlenderPopupOperator('cgcookie.retopoflow_web_github_newissue', icon='URL'),
                 ],
-                title='RetopoFlow Error',
+                title='RetopoQuick Error',
             )
             return
 
@@ -303,11 +303,11 @@ class RetopoFlow(
             d['stage_data'] = None
             start_time = time.time()
             try:
-                print(f'RetopoFlow: {stage_name}')
+                print(f'RetopoQuick: {stage_name}')
                 stage_fn()
                 print(f'  elapsed: {(time.time() - start_time):0.2f} secs')
             except Exception as e:
-                print(f'RetopoFlow Exception: {e}')
+                print(f'RetopoQuick Exception: {e}')
                 debugger.print_exception()
                 d['broken'] = True
             return
@@ -315,7 +315,7 @@ class RetopoFlow(
         d['i_stage'] += 1
         if d['i_stage'] == len(d['stages']):
             # done with all stages!
-            print('RetopoFlow: done with start')
+            print('RetopoQuick: done with start')
             self.loading_done = True
             self.fsm.force_set_state('main')
             self.document.body.delete_child(d['ui_window'])

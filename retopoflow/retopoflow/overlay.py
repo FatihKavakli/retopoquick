@@ -20,10 +20,10 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 '''
-Viewport overlay logic shared by RetopoFlow's drawing (no bpy / gpu needed, headless-testable).
+Viewport overlay logic shared by RetopoQuick's drawing (no bpy / gpu needed, headless-testable).
 
 - Color roles: one named role per kind of overlay (selection, hover, snapping, previews, brush,
-  boundary, error, ...). Every color RetopoFlow draws is looked up by role, so a single option
+  boundary, error, ...). Every color RetopoQuick draws is looked up by role, so a single option
   ('overlay color overrides') can change any of them. Values are validated and normalized.
 - Screen scale: sizes are given in logical pixels and scaled by Blender's UI scale
   (Preferences > Interface > Resolution Scale, OS DPI) and line widths by its pixel size.
@@ -45,7 +45,7 @@ class ScreenScale:
     '''
     Logical pixels -> screen pixels. `ui_scale` is Blender's preferences.system.ui_scale (OS DPI x
     resolution scale; 0 in background mode), `pixel_size` its preferences.system.pixel_size
-    (suggested line width), `custom` RetopoFlow's own multiplier.
+    (suggested line width), `custom` RetopoQuick's own multiplier.
     '''
     MIN_SCALE = 0.25
 

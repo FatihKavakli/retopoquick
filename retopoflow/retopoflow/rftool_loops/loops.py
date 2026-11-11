@@ -49,11 +49,13 @@ from ...addon_common.common.utils import iter_pairs
 from .loops_insert import Loops_Insert
 
 from ...config.options import options, themes
+from ...config import identity
 
 
 class Loops(RFTool, Loops_Insert):
     name        = 'Loops'
-    description = 'Edge loops creation, shifting, and deletion'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'loops-icon.png'
     help        = 'loops.md'
     shortcut    = 'loops tool'

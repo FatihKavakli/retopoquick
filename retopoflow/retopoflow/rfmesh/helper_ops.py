@@ -31,7 +31,7 @@ They work on a BMesh + to_world / to_local and reuse the shared cores:
 
 Positions are computed in world space (non-uniform object scale is handled by to_world /
 to_local); every topology change runs in a mesh_ops transaction and is rolled back when the
-result does not validate. Nothing here depends on a RetopoFlow session.
+result does not validate. Nothing here depends on a RetopoQuick session.
 '''
 
 import math
@@ -245,7 +245,7 @@ def loop_sequence(edges):
     not form one unambiguous sequence.
     '''
     loops = [verts for verts, closed in edge_paths(edges) if closed]
-    if not loops: raise HelperError('Twist Loops: select one or more closed edge loops')
+    if not loops: raise HelperError('Twist: select one or more closed edge loops')
     of = {v: i for i, lp in enumerate(loops) for v in lp}
     nbr = {i: set() for i in range(len(loops))}
     for i, lp in enumerate(loops):
@@ -256,7 +256,7 @@ def loop_sequence(edges):
     if len(loops) == 1: return loops
     ends = [i for i, s in nbr.items() if len(s) == 1]
     if any(len(s) > 2 for s in nbr.values()) or len(ends) != 2 or any(not s for s in nbr.values()):
-        raise HelperError('Twist Loops: the selected loops do not form one sequence of cross sections')
+        raise HelperError('Twist: the selected loops do not form one sequence of cross sections')
     order, prev, cur = [ends[0]], None, ends[0]
     while len(order) < len(loops):
         nxt = next(j for j in nbr[cur] if j != prev)
@@ -292,7 +292,7 @@ def twist_loops(bme, edges, *, angle, to_world, to_local, retain_shape=True, pro
         else:
             c = sum(pts, Vector()) / len(pts)
             ax = _newell(pts)
-            if ax.length < 1e-12: raise HelperError('Twist Loops: a loop has no area to turn about')
+            if ax.length < 1e-12: raise HelperError('Twist: a loop has no area to turn about')
             R = Matrix.Rotation(a, 3, ax.normalized())
             new = [c + R @ (p - c) for p in pts]
         for v, q in zip(lp, new):
@@ -321,22 +321,22 @@ def diamond_bevel(bme, edges, *, width=0.25, to_world, to_local):
     '''
     paths = edge_paths(edges)
     if len(paths) != 1 or paths[0][1]:
-        raise HelperError('Diamond Bevel: select one connected, open chain of edges')
+        raise HelperError('Diamond: select one connected, open chain of edges')
     chain = paths[0][0]
     n = len(chain) - 1
     cedges = [mesh_ops.edge_between(chain[i], chain[i + 1]) for i in range(n)]
     for e in cedges:
         if len(e.link_faces) != 2 or any(len(f.verts) != 4 for f in e.link_faces):
-            raise HelperError('Diamond Bevel: every chain edge needs a quad on both sides')
+            raise HelperError('Diamond: every chain edge needs a quad on both sides')
     for i, v in enumerate(chain):
         inner = 0 < i < n
         val = len(v.link_edges)
         if inner and (val != 4 or any(len(f.verts) != 4 for f in v.link_faces) or v.is_boundary):
-            raise HelperError('Diamond Bevel: the chain must run through regular (valence 4) vertices')
+            raise HelperError('Diamond: the chain must run through regular (valence 4) vertices')
         if not inner and val not in (3, 4):
-            raise HelperError('Diamond Bevel: unsupported vertex at a chain end (poles are not supported)')
+            raise HelperError('Diamond: unsupported vertex at a chain end (poles are not supported)')
         if not inner and val == 4 and any(len(f.verts) != 4 for f in v.link_faces):
-            raise HelperError('Diamond Bevel: unsupported faces around a chain end')
+            raise HelperError('Diamond: unsupported faces around a chain end')
     # left / right faces of every chain edge, consistently
     sides = []
     f0 = cedges[0].link_faces
@@ -346,7 +346,7 @@ def diamond_bevel(bme, edges, *, width=0.25, to_world, to_local):
         if i > 0:
             prev_side = _side_edge(chain[i], sides[-1][0], cedges[i - 1])
             left = fa if prev_side in fa.edges else (fb if prev_side in fb.edges else None)
-            if left is None: raise HelperError('Diamond Bevel: the chain does not follow an edge loop')
+            if left is None: raise HelperError('Diamond: the chain does not follow an edge loop')
         right = fb if left is fa else fa
         sides.append((left, right))
     # side edges per chain vertex (left, right), from the faces next to the chain
@@ -389,7 +389,7 @@ def diamond_bevel(bme, edges, *, width=0.25, to_world, to_local):
         new_edges = [e for e in new_edges if e.is_valid]
         faces = {f for e in new_edges for f in e.link_faces} | {f for v in chain for f in v.link_faces}
         probs = topology_check.check(bme, list(faces), to_world=to_world)
-        if probs: raise HelperError(f'Diamond Bevel: result not valid ({probs[0]})')
+        if probs: raise HelperError(f'Diamond: result not valid ({probs[0]})')
         return new_edges
 
 
@@ -403,15 +403,15 @@ def rotate_topology(bme, faces, *, steps=1, to_world, to_local, project=None):
     Returns the new faces. HelperError (mesh unchanged) when the region cannot be re-filled.
     '''
     faces = [f for f in faces if f.is_valid]
-    if not faces: raise HelperError('Rotate Topology: select faces')
+    if not faces: raise HelperError('Flow Rotate: select faces')
     settings = patch_solver.Settings()
     pin = patch_solver.extract(bme, faces=faces, to_world=to_world, settings=settings)
     if pin.kind != 'REPLACE' or len(pin.boundaries) != 1:
-        raise HelperError(f'Rotate Topology: {pin.message or "select one region of faces with one outer boundary"}')
+        raise HelperError(f'Flow Rotate: {pin.message or "select one region of faces with one outer boundary"}')
     b = pin.boundaries[0]
     m = len(b.verts)
     cs = sorted(b.corners)
-    if len(cs) != 4: raise HelperError('Rotate Topology: the region needs four corners')
+    if len(cs) != 4: raise HelperError('Flow Rotate: the region needs four corners')
     new_cs = sorted((c + steps) % m for c in cs)
     overrides = {b.verts[c]: False for c in cs}
     overrides.update({b.verts[c]: True for c in new_cs})
@@ -421,5 +421,5 @@ def rotate_topology(bme, faces, *, steps=1, to_world, to_local, project=None):
     valid = [s for s in sols if s.valid and s.kind == 'GRID']
     if not valid:
         why = sols[0].problems[0] if sols and sols[0].problems else 'no grid for these corners'
-        raise HelperError(f'Rotate Topology: {why}')
+        raise HelperError(f'Flow Rotate: {why}')
     return patch_solver.commit(bme, valid[0], pin, to_local=to_local)

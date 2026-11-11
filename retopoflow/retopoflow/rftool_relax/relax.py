@@ -43,12 +43,14 @@ from ...addon_common.common.utils import iter_pairs, delay_exec
 from ...addon_common.common.drawing import DrawCallbacks
 from ...addon_common.common.debug import dprint
 from ...config.options import options, themes
+from ...config import identity
 from ..rfmesh import tweak_brush, relax_solver
 
 
 class Relax(RFTool):
     name        = 'Relax'
-    description = 'Relax the vertex positions to smooth out topology'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'relax-icon.png'
     help        = 'relax.md'
     shortcut    = 'relax tool'

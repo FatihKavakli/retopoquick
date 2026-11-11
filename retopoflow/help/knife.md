@@ -1,14 +1,14 @@
-# ![](images/knife-icon.png) Knife Help
+# ![](images/knife-icon.png) Cut Help
 
 Shortcut: {{knife tool}}
 
 Quick Shortcut: {{knife quick}}
 
-The Knife tool allows you to cut into the existing geometry similarly to Blender's Knife tool.
+The Cut tool allows you to cut into the existing geometry similarly to Blender's Knife tool.
 
 ![](images/help_knife.png)
 
-Note: the Knife tool will only cut into existing geometry; it will not create new vertices, edges, or faces.
+Note: the Cut tool will only cut into existing geometry; it will not create new vertices, edges, or faces.
 
 If nothing is selected, the first insert will
 

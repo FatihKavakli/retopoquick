@@ -2,25 +2,25 @@
 
 Help Shortcut: {{ site.data.keymaps.general_help }}
 
-When RetopoFlow Mode is enabled, certain shortcuts are available regardless of the tool selected.
+When RetopoQuick Mode is enabled, certain shortcuts are available regardless of the tool selected.
 For tool-specific help, select the tool from the Tools panel, and either press {{ site.data.keymaps.tool_help }} or click Tool Help.
 
 View the [table of contents](table_of_contents.md) for all built-in documentation by pressing {{ site.data.keymaps.all_help }} at any time.
 
-Below is a brief description of some of the features in RetopoFlow.
+Below is a brief description of some of the features in RetopoQuick.
 For more details, see the tooltips when hovering or the product documentation page.
 
 
-## RetopoFlow Shortcuts
+## RetopoQuick Shortcuts
 
 
 | :--- | :--- | :--- |
-| {{ site.data.keymaps.done }}, {{ site.data.keymaps.done_alt0 }} | : | quit RetopoFlow |
+| {{ site.data.keymaps.done }}, {{ site.data.keymaps.done_alt0 }} | : | quit RetopoQuick |
 | {{ site.data.keymaps.blender_save }}   | : | save blend file (same as Blender's save) |
 | {{ site.data.keymaps.general_help }}   | : | view general help (this document) |
 | {{ site.data.keymaps.all_help }}       | : | view all help documents (table of contents) |
 | {{ site.data.keymaps.tool_help }}      | : | view help for currently selected tool |
-| {{ site.data.keymaps.toggle_ui }}      | : | toggle on/off main RF windows |
+| {{ site.data.keymaps.toggle_ui }}      | : | toggle on/off main RetopoQuick windows |
 
 ## Tool Shortcuts
 
@@ -29,14 +29,14 @@ The shortcuts for each tool is a number at top of keyboard (not numpad numbers).
 
 
 | :--- | :--- | :--- | :--- |
-| {{ site.data.keymaps.contours_tool }}   | : | Contours   | [help](contours.md)   |
-| {{ site.data.keymaps.polystrips_tool }} | : | PolyStrips | [help](polystrips.md) |
-| {{ site.data.keymaps.strokes_tool }}    | : | Strokes    | [help](strokes.md)    |
-| {{ site.data.keymaps.patches_tool }}    | : | Patches    | [help](patches.md)    |
-| {{ site.data.keymaps.polypen_tool }}    | : | PolyPen    | [help](polypen.md)    |
-| {{ site.data.keymaps.knife_tool }}      | : | Knife      | [help](knife.md)      |
+| {{ site.data.keymaps.contours_tool }}   | : | Contour   | [help](contours.md)   |
+| {{ site.data.keymaps.polystrips_tool }} | : | Build | [help](polystrips.md) |
+| {{ site.data.keymaps.strokes_tool }}    | : | Trace    | [help](strokes.md)    |
+| {{ site.data.keymaps.patches_tool }}    | : | Patch    | [help](patches.md)    |
+| {{ site.data.keymaps.polypen_tool }}    | : | Draw    | [help](polypen.md)    |
+| {{ site.data.keymaps.knife_tool }}      | : | Cut      | [help](knife.md)      |
 | {{ site.data.keymaps.loops_tool }}      | : | Loops      | [help](loops.md)      |
-| {{ site.data.keymaps.tweak_tool }}      | : | Tweak      | [help](tweak.md)      |
+| {{ site.data.keymaps.tweak_tool }}      | : | Sculpt      | [help](tweak.md)      |
 | {{ site.data.keymaps.relax_tool }}      | : | Relax      | [help](relax.md)      |
 | {{ site.data.keymaps.select_tool }}     | : | Select     | [help](select.md)     |
 
@@ -50,13 +50,13 @@ Press {{ site.data.keymaps.pie_menu }} at any time to show the tool pie menu.
 ## Quick Tool Shortcuts
 
 Pressing the tool's quick shortcut will temporarily switch to that tool.
-RetopoFlow will switch back to the previously selected tool once you are done.
+RetopoQuick will switch back to the previously selected tool once you are done.
 
 
 | :--- | :--- | :--- |
 | {{ site.data.keymaps.loops_quick }}  | : | Loops |
-| {{ site.data.keymaps.knife_quick }}  | : | Knife |
-| {{ site.data.keymaps.tweak_quick }}  | : | Tweak |
+| {{ site.data.keymaps.knife_quick }}  | : | Cut |
+| {{ site.data.keymaps.tweak_quick }}  | : | Sculpt |
 | {{ site.data.keymaps.relax_quick }}  | : | Relax |
 | {{ site.data.keymaps.select_quick }} | : | Select |
 
@@ -64,7 +64,7 @@ RetopoFlow will switch back to the previously selected tool once you are done.
 ## Universal Shortcuts
 
 The following shortcuts work across all the tools, although each tool may have a distinct way of performing the action.
-For example, pressing `G` in Contours will slide the selected loop.
+For example, pressing `G` in Contour will slide the selected loop.
 
 
 | :--- | :--- | :--- |
@@ -120,7 +120,7 @@ Pressing and holding {{ site.data.keymaps.delete_pie_menu }} will bring up a Del
 
 ## General Options
 
-The UI Scale option controls how large or small RetopoFlow will draw things.
+The UI Scale option controls how large or small RetopoQuick will draw things.
 Larger numbers produce larger fonts, thicker lines, larger vertices, etc.
 
 If the Auto Hide Tool Options is checked, the options for the currently selected tool will be shown, but all other tool options will be hidden.

@@ -42,6 +42,7 @@ from ...addon_common.common import blender_preferences as bprefs
 from ...addon_common.common.blender import tag_redraw_all
 
 from ...config.options import options
+from ...config import identity
 
 from .contours_ops import Contours_Ops
 from .contours_props import Contours_Props
@@ -59,7 +60,8 @@ from ..rfwidgets.rfwidget_linecut import RFWidget_LineCut_Factory
 
 class Contours(RFTool, Contours_Ops, Contours_Props, Contours_Utils):
     name        = 'Contours'
-    description = 'Retopologize cylindrical forms, like arms and legs'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'contours-icon.png'
     help        = 'contours.md'
     shortcut    = 'contours tool'

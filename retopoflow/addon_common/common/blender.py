@@ -1136,7 +1136,7 @@ class ModifierWrapper_Mirror:
         '''
         Wrap the object's existing Mirror modifier, or return a wrapper with no modifier
         that creates one (with defaults) only when symmetry is actually enabled.
-        Starting RetopoFlow therefore no longer adds an unused Mirror modifier.
+        Starting RetopoQuick therefore no longer adds an unused Mirror modifier.
         '''
         return ModifierWrapper_Mirror.get_from_object(obj) or ModifierWrapper_Mirror(obj, None)
 

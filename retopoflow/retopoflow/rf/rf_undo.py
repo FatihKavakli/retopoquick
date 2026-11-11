@@ -111,7 +111,7 @@ class RetopoFlow_Undo:
             # since it started): undo all of it, like a cancel
             op = tool.lifecycle.operation
             key = self._undostack.top_key() if hasattr(self, '_undostack') else op['state']
-            print(f'RetopoFlow: {tool.name} {op["state"]} failed ({type(e).__name__}: {e}); undoing the operation')
+            print(f'RetopoQuick: {tool.name} {op["state"]} failed ({type(e).__name__}: {e}); undoing the operation')
             try:
                 tool._undo_back_to(op['undo_depth'])
             finally:
@@ -119,13 +119,13 @@ class RetopoFlow_Undo:
             self._undo_event_depth = len(self._undostack._undo) if hasattr(self, '_undostack') else None
             self.last_rolled_back_action = key
             if hasattr(self, 'show_overlay'):
-                self.show_overlay('error', f'{tool.name} {op["state"]} failed and was undone', self.ERROR_MESSAGE_DURATION)
+                self.show_overlay('error', f'{tool.label} {op["state"]} failed and was undone', self.ERROR_MESSAGE_DURATION)
             return
         depth = getattr(self, '_undo_event_depth', None)
         if depth is None or not hasattr(self, '_undostack'): return
         if len(self._undostack._undo) <= depth: return       # nothing pushed in this event
         key = self._undostack.top_key()
-        print(f'RetopoFlow: action "{key}" failed ({type(e).__name__}: {e}); restoring the mesh as it was before it')
+        print(f'RetopoQuick: action "{key}" failed ({type(e).__name__}: {e}); restoring the mesh as it was before it')
         self.undo_cancel()
         self._undo_event_depth = len(self._undostack._undo)
         self.last_rolled_back_action = key

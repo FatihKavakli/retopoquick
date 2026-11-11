@@ -1,5 +1,5 @@
 <details id='tweak-options'>
-    <summary>Tweak</summary>
+    <summary>Sculpt</summary>
     <div class="contents">
         <div class="collection" id="tweak-brush-type">
             <h1>Brush Type</h1>
@@ -47,15 +47,15 @@
                 <h1>Boundary</h1>
                 <div class='contents'>
                     <label class='third-size'>
-                        <input type="radio" title='Tweak vertices not along boundary' value='exclude' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
+                        <input type="radio" title='Move vertices not along boundary' value='exclude' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
                         Exclude
                     </label>
                     <label class='third-size'>
-                        <input type="radio" title='Tweak vertices along boundary, but move them by sliding along boundary' value='slide' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
+                        <input type="radio" title='Move vertices along boundary, but move them by sliding along boundary' value='slide' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
                         Slide
                     </label>
                     <label class="third-size">
-                        <input type="radio" title="Tweak all vertices within brush, regardless of being along boundary" value='include' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
+                        <input type="radio" title="Move all vertices within brush, regardless of being along boundary" value='include' checked="BoundString('''options['tweak mask boundary']''')" name='tweak-boundary'>
                         Include
                     </label>
                 </div>
@@ -64,15 +64,15 @@
                 <h1>Symmetry</h1>
                 <div class='contents'>
                     <label class='third-size'>
-                        <input type="radio" title='Tweak vertices not along symmetry plane' value='exclude' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
+                        <input type="radio" title='Move vertices not along symmetry plane' value='exclude' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
                         Exclude
                     </label>
                     <label class='third-size'>
-                        <input type="radio" title='Tweak vertices along symmetry plane, but move them by sliding along symmetry plane' value='maintain' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
+                        <input type="radio" title='Move vertices along symmetry plane, but move them by sliding along symmetry plane' value='maintain' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
                         Slide
                     </label>
                     <label class='third-size'>
-                        <input type="radio" title='Tweak all vertices within brush, regardless of being along symmetry plane' value='include' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
+                        <input type="radio" title='Move all vertices within brush, regardless of being along symmetry plane' value='include' checked="BoundString('''options['tweak mask symmetry']''')" name='tweak-symmetry'>
                         Include
                     </label>
                 </div>
@@ -81,11 +81,11 @@
                 <h1>Occluded</h1>
                 <div class='contents'>
                     <label class='half-size'>
-                        <input type="radio" title="Tweak only vertices not occluded by other geometry" value='exclude' checked="BoundString('''options['tweak mask occluded']''')" name='tweak-occluded'>
+                        <input type="radio" title="Move only vertices not occluded by other geometry" value='exclude' checked="BoundString('''options['tweak mask occluded']''')" name='tweak-occluded'>
                         Exclude
                     </label>
                     <label class='half-size'>
-                        <input type="radio" title="Tweak all vertices within brush, regardless of occlusion" value='include' checked="BoundString('''options['tweak mask occluded']''')" name='tweak-occluded'>
+                        <input type="radio" title="Move all vertices within brush, regardless of occlusion" value='include' checked="BoundString('''options['tweak mask occluded']''')" name='tweak-occluded'>
                         Include
                     </label>
                 </div>
@@ -94,15 +94,15 @@
                 <h1>Selected</h1>
                 <div class="contents">
                     <label class="third-size">
-                        <input type="radio" title='Tweak only unselected vertices' value='exclude' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
+                        <input type="radio" title='Move only unselected vertices' value='exclude' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
                         Exclude
                     </label>
                     <label class="third-size">
-                        <input type="radio" title='Tweak only selected vertices' value='only' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
+                        <input type="radio" title='Move only selected vertices' value='only' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
                         Only
                     </label>
                     <label class="third-size">
-                        <input type="radio" title='Tweak all vertices within brush, regardless of selection' value='all' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
+                        <input type="radio" title='Move all vertices within brush, regardless of selection' value='all' checked="BoundString('''options['tweak mask selected']''')" name='tweak-selected'>
                         All
                     </label>
                 </div>

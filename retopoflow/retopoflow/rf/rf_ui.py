@@ -66,8 +66,8 @@ class RetopoFlow_UI:
         try:
             self.undo_rollback_failed_action(e)
         except Exception as e2:
-            print(f'RetopoFlow: rolling back the failed action failed: {e2}')
-        self.alert_user(title=self.rftool.name if self.rftool else None, message=message, level='exception', msghash=h)
+            print(f'RetopoQuick: rolling back the failed action failed: {e2}')
+        self.alert_user(title=self.rftool.label if self.rftool else None, message=message, level='exception', msghash=h)
         self.rftool._reset()
 
 
@@ -115,7 +115,7 @@ class RetopoFlow_UI:
         self.blender_shading_update()
         self.quadview_hide()
         self.region_darken()
-        self.header_text_set('RetopoFlow')
+        self.header_text_set('RetopoQuick')
         self.statusbar_text_set('')
         if add_rotate: self.setup_rotate_about_active()
         if hide_target: self.hide_target()
@@ -146,7 +146,7 @@ class RetopoFlow_UI:
         if matcap:
             if matcap not in bpy.context.preferences.studio_lights:
                 path_rf_matcap = os.path.join(get_path_from_addon_root('matcaps'), matcap)
-                print(f'RetopoFlow: Loading maptcap {matcap} {path_rf_matcap}')
+                print(f'RetopoQuick: Loading maptcap {matcap} {path_rf_matcap}')
                 ret = bpy.context.preferences.studio_lights.load(path_rf_matcap, 'MATCAP')
                 if not ret: matcap = None
             if matcap:
@@ -160,7 +160,7 @@ class RetopoFlow_UI:
         def restore_edit_mode_keys():
             for key in self.EDIT_MODE_KEYS:
                 self._storerestore.restore(key)
-        return run_isolated('RetopoFlow: restoring Blender state', [
+        return run_isolated('RetopoQuick: restoring Blender state', [
             ('rotate object',      self.end_rotate_about_active),
             ('target visibility',  self.teardown_target),
             ('object scales',      lambda: self.end_normalize(self.context)),
@@ -336,14 +336,14 @@ class RetopoFlow_UI:
                 nonlocal self, humanread        # IMPORTANT: need this so that these are captured
                 shortcut = humanread({rftool.shortcut})
                 quick = humanread({rftool.quick_shortcut}) if rftool.quick_shortcut else ''
-                title = f'{rftool.name}: {rftool.description}. Shortcut: {shortcut}.'
+                title = f'{rftool.label}: {rftool.description}. Shortcut: {shortcut}.'
                 if quick: title += f' Quick: {quick}.'
                 val = f'{rftool.name.lower()}'
                 ui_tools.append_child(UI_Element.fromHTML(
                     f'<label title="{title}" class="tool">'
                     f'''<input type="radio" id="tool-{val}" value="{val}" name="tool" class="tool" on_input="if this.checked: self.select_rftool(rftool)">'''
                     f'<img src="{rftool.icon}" title="{title}">'
-                    f'<span title="{title}">{rftool.name}</span>'
+                    f'<span title="{title}">{rftool.label}</span>'
                     f'</label>'
                 )[0])
                 ui_ttools.append_child(UI_Element.fromHTML(

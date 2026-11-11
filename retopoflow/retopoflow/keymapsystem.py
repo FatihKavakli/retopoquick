@@ -50,7 +50,7 @@ class RetopoFlow_OpenKeymapSystem(CookieCutter, RetopoFlow_KeymapSystem, RetopoF
         # self.overlays_hide()
         self.quadview_hide()
         self.region_darken()
-        self.header_text_set('RetopoFlow Keymap Config System`')
+        self.header_text_set('RetopoQuick Keymap Config System`')
 
     def start(self):
         ui_core.ASYNC_IMAGE_LOADING = options['async image loading']

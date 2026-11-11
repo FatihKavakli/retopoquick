@@ -83,9 +83,9 @@ class PolyStrips_Ops:
 
     def _ps_reject(self, message):
         rf = self.rfcontext
-        dprint(f'PolyStrips: {message}')
+        dprint(f'Build: {message}')
         if hasattr(rf, 'show_overlay'):
-            rf.show_overlay('error', f'PolyStrips: {message}', rf.ERROR_MESSAGE_DURATION)
+            rf.show_overlay('error', f'Build: {message}', rf.ERROR_MESSAGE_DURATION)
 
     def _ps_pixel_size(self, xy, depth_point):
         """World size of one pixel at the depth of `depth_point` (brush sizing)."""

@@ -90,12 +90,13 @@ def phase_statusbar(rf):
     for name in TOOLS:
         rf.select_rftool(tool(rf, name))
         texts[name] = shown(rf)
-    ok = all(texts[n].startswith(f'{n}:') for n in TOOLS) and all('{{' not in t for t in texts.values())
+    LABEL = lambda n: tool(rf, n).label                              # display names (RetopoQuick)
+    ok = all(texts[n].startswith(f'{LABEL(n)}:') for n in TOOLS) and all('{{' not in t for t in texts.values())
     record('status bar: each tool shows its own idle text with the current keys (no raw {{...}})', ok, texts)
-    record('header shows the active tool', headers[-len(TOOLS):] == [f'RetopoFlow: {n}' for n in TOOLS], {'headers': headers[-3:]})
+    record('header shows the active tool', headers[-len(TOOLS):] == [f'RetopoQuick: {LABEL(n)}' for n in TOOLS], {'headers': headers[-3:]})
     record('status bar: Select tool has no doubled colon after keys', '::' not in texts['Select'], {'Select': texts['Select']})
     record('status bar: curve handle tools mention the Alt C toggle, brushes do not',
-           'Hide curve handles' in texts['PolyStrips'] and 'Show curve handles' in texts['PolyPen'] and 'curve handles' not in texts['Tweak'],
+           'Hide Curve' in texts['PolyStrips'] and 'Show Curve' in texts['PolyPen'] and 'Curve' not in texts['Tweak'],
            {k: texts[k] for k in ('PolyStrips', 'PolyPen', 'Tweak')})
 
     # quick switch: "A -> B" in status and header, back to A's own text afterwards
@@ -105,7 +106,7 @@ def phase_statusbar(rf):
     rf.quick_restore_rftool()
     back = shown(rf)
     record('quick switch: status bar and header say PolyPen → Tweak, then PolyPen again (no stale text)',
-           q.startswith('PolyPen → Tweak:') and 'quick switch' in qh and back.startswith('PolyPen:') and '→' not in back,
+           q.startswith('Draw → Sculpt:') and 'quick switch' in qh and back.startswith('Draw:') and '→' not in back,
            {'quick': q[:60], 'header': qh, 'after': back[:60]})
 
     # tool states: the text follows the state and goes back to idle (resolution in the live session)
@@ -116,7 +117,7 @@ def phase_statusbar(rf):
     rf.update_statusbar()
     idle = shown(rf)
     record('status bar: PolyPen moving shows confirm / cancel keys, insert preview shows the insert mode, idle text comes back',
-           mv.startswith('PolyPen: Moving:') and 'Cancel' in mv and 'Esc' in mv and 'Quad-Only' in pv and idle.startswith('PolyPen:') and 'Moving' not in idle,
+           mv.startswith('Draw: Moving:') and 'Cancel' in mv and 'Esc' in mv and 'Quad-Only' in pv and idle.startswith('Draw:') and 'Moving' not in idle,
            {'move': mv, 'previs': pv, 'idle': idle[:50]})
     rf.select_rftool(tool(rf, 'Tweak'))
     tw = with_state(tool(rf, 'Tweak')._fsm, 'move', lambda: (rf.update_statusbar(), shown(rf))[1])
@@ -138,7 +139,7 @@ def phase_statusbar(rf):
     rf._ch_hover = None
     rf.update_statusbar()
     record('status bar: hovering a curve point lists its keys (type / remove), leaving it restores the tool text',
-           'Curve point' in hp and 'Handle type' in hp and shown(rf).startswith('PolyStrips:'), {'hover': hp, 'after': shown(rf)[:40]})
+           'Curve point' in hp and 'Handle type' in hp and shown(rf).startswith('Build:'), {'hover': hp, 'after': shown(rf)[:40]})
 
     # written only on change: cheap per event
     n = 2000
@@ -200,7 +201,7 @@ def phase_settings_panels(rf):
         rf.show_pie_menu = real
         del rf.show_pie_menu
     record('pie menu (Q): lists every tool once, the active tool highlighted',
-           sorted(got.get('names', [])) == sorted(TOOLS) and got.get('hl') == rf.rftool, {k: v for k, v in got.items() if k != 'hl'})
+           sorted(got.get('names', [])) == sorted(tool(rf, n).label for n in TOOLS) and got.get('hl') == rf.rftool, {k: v for k, v in got.items() if k != 'hl'})
     o['polypen insert mode'] = before[0]
 
 
@@ -244,7 +245,7 @@ def phase_blender():
     # start-operator tooltips: what the tool does and its in-session keys (current keymap)
     descs = {n: getattr(bpy.types, f'CGCOOKIE_OT_retopoflow_{n.lower()}').description(bpy.context, None) for n in ('PolyPen', 'Tweak')}
     record('start operators: tooltip says what the tool does and its RetopoFlow shortcut (and the quick key)',
-           'In RetopoFlow:' in descs['PolyPen'] and '5' in descs['PolyPen'] and 'quick switch' in descs['Tweak'], descs)
+           'In RetopoQuick:' in descs['PolyPen'] and '5' in descs['PolyPen'] and 'quick switch' in descs['Tweak'], descs)
     # RetopoFlow edit-mesh menu: cleanup entries
     H = sys.modules['retopoflow.retopoflow.helper_operators']
     log = []

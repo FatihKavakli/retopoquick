@@ -1,14 +1,14 @@
-# RetopoFlow Warnings
+# RetopoQuick Warnings
 
-RetopoFlow might present a warning if it detects a situation which is not ideal to start in.
+RetopoQuick might present a warning if it detects a situation which is not ideal to start in.
 
 ![](images/warnings.png max-height:300px)
 
 
 ## Installation: Invalid add-on folder name
 
-Parts of RetopoFlow can fail if the add-on folder name contains letters that are not alphanumeric character (i.e., `a-z`, `A-Z`, `0-9`).
-This happens when RetopoFlow is installed from a zip file that was not packaged correctly.
+Parts of RetopoQuick can fail if the add-on folder name contains letters that are not alphanumeric character (i.e., `a-z`, `A-Z`, `0-9`).
+This happens when RetopoQuick is installed from a zip file that was not packaged correctly.
 
 In particular, the zip file created by GitHub (either Code > Download Zip or Releases > Download Source) will use folder names with invalid characters, usually a dash.
 
@@ -18,19 +18,19 @@ Our recommended solution is to uninstall the unofficially packaged RetopoFlow an
 
 ## Installation: Unexpected runtime error
 
-An unexpected error was thrown while RetopoFlow is enabled.
+An unexpected error was thrown while RetopoQuick is enabled.
 This could be due to an issue with installing, but it might be due to an unexpected system setup.
 
-Try uninstalling RetopoFlow, restart Blender, and then install an officially packaged RetopoFlow from Blender Market.
+Try uninstalling RetopoQuick, restart Blender, and then install an officially packaged RetopoQuick from Blender Market.
 
 Please report it as a [new issue](https://github.com/CGCookie/retopoflow/issues/new) so that we can fix it.
 
 
 ## Installation: Incorrect version error
 
-The installed version of RetopoFlow requires a later version of Blender for correct use.
+The installed version of RetopoQuick requires a later version of Blender for correct use.
 For example, RetopoFlow v3.4 requires Blender 3.4 or later.
-RetopoFlow may still work on a previous version of Blender, but we cannot provide support if you encounter a bug.
+RetopoQuick may still work on a previous version of Blender, but we cannot provide support if you encounter a bug.
 
 Different versions of RetopoFlow are available on the [Blender Market](https://blendermarket.com/products/retopoflow) and on [GitHub](https://github.com/CGCookie/retopoflow).
 
@@ -38,27 +38,27 @@ Different versions of RetopoFlow are available on the [Blender Market](https://b
 
 ## Setup: Local View
 
-RetopoFlow is can work fine in Local View, but sometimes it can behave unexpectedly.
-If you notice unexpected behavior, try exiting Local View before starting RetopoFlow.
+RetopoQuick is can work fine in Local View, but sometimes it can behave unexpectedly.
+If you notice unexpected behavior, try exiting Local View before starting RetopoQuick.
 
 
 ## Setup: Source / Target Meshes
 
-RetopoFlow requires at least source mesh to start.
+RetopoQuick requires at least source mesh to start.
 A source mesh can be any visible mesh that is not being edited.
 
-RetopoFlow assumes that the edited mesh is the target mesh.
-If the edited mesh is not visible, RetopoFlow cannot start.
+RetopoQuick assumes that the edited mesh is the target mesh.
+If the edited mesh is not visible, RetopoQuick cannot start.
 
 See [Quick Start Guide](quick_start.md) for more details.
 
 
 ## Setup: Non-Invertible Matrix
 
-RetopoFlow is designed to work with sources and targets that have invertible transformation matrices.
-RetopoFlow will warn if a source object or the target object has a transformation matrix that is not invertible (ex: one of the scale transform values is near 0).
+RetopoQuick is designed to work with sources and targets that have invertible transformation matrices.
+RetopoQuick will warn if a source object or the target object has a transformation matrix that is not invertible (ex: one of the scale transform values is near 0).
 
-While RetopoFlow will still start and operate when an object has a non-invertible matrix, the results and behaviors are undefined.
+While RetopoQuick will still start and operate when an object has a non-invertible matrix, the results and behaviors are undefined.
 
 
 ## Setup: Source Has Armature
@@ -75,8 +75,8 @@ Until we fix this, use one of the following to workaround this limitation:
 
 ## Performance: Target/Sources Too Large
 
-RetopoFlow is designed to perform well on _typical_ production retopology scenarios.
-Running RetopoFlow on source/target meshes beyond a reasonable range is possible, but it will result in slower performance and a poorer experience.
+RetopoQuick is designed to perform well on _typical_ production retopology scenarios.
+Running RetopoQuick on source/target meshes beyond a reasonable range is possible, but it will result in slower performance and a poorer experience.
 
 A typical retopology workflow would involve <{[warning max sources]} polygons in total for all source meshes and <{[warning max target]} polygons for the target mesh.
 Beyond these counts is the point at which Blender starts to slow down, and there's not a lot we can do to be faster than Blender itself.
@@ -100,14 +100,14 @@ If your total source mesh(es) polygon count exceeds the {[warning max sources]} 
 
 ## Layout: Quad View / Multiple 3D Views
 
-RetopoFlow is designed to work in a single 3D view.
-Running RetopoFlow with Quad View turned on or with multiple 3D Views can result in RetopoFlow showing up in every 3D View, but only allowing interaction in one.
+RetopoQuick is designed to work in a single 3D view.
+Running RetopoQuick with Quad View turned on or with multiple 3D Views can result in RetopoQuick showing up in every 3D View, but only allowing interaction in one.
 
 
 ## Layout: Locked View
 
-If either Lock to Object or Lock to 3D View are enabled, navigating in RetopoFlow can be incorrect.
-Disable either of these settings in the 3D View Sidebar (`N`) before starting RetopoFlow.
+If either Lock to Object or Lock to 3D View are enabled, navigating in RetopoQuick can be incorrect.
+Disable either of these settings in the 3D View Sidebar (`N`) before starting RetopoQuick.
 
 ![View Locks](images/warning_viewlock.png max-height:103px)
 
@@ -139,8 +139,8 @@ Clicking the "Finish Auto Save Recovery" button will recover the original visual
 
 ## Inverted Normals
 
-If a source mesh is detected to have inward facing normals, RetopoFlow will report a warning.
+If a source mesh is detected to have inward facing normals, RetopoQuick will report a warning.
 Inward facing normals will cause new geometry to be created incorrectly or to prevent it from being selected.
 
-Possible fix: exit RetopoFlow, switch to Edit Mode on the source mesh, recalculate normals, then try RetopoFlow again.
+Possible fix: exit RetopoQuick, switch to Edit Mode on the source mesh, recalculate normals, then try RetopoQuick again.
 

@@ -1,9 +1,9 @@
-# ![](images/patches-icon.png) Patches Help
+# ![](images/patches-icon.png) Patch Help
 
 Shortcut: {{patches tool}}
 
 
-The Patches tool helps fill in holes in your topology.
+The Patch tool helps fill in holes in your topology.
 Select the strip of boundary edges that you wish to fill.
 
 ![](images/help_patches.png)
@@ -40,7 +40,7 @@ Select the strip of boundary edges that you wish to fill.
 
 ## Notes
 
-The Patches tool currently only handles a limited number of selected regions.
+The Patch tool currently only handles a limited number of selected regions.
 More support coming soon!
 
 - 2 connected strips in an L-shape
@@ -51,5 +51,5 @@ More support coming soon!
 
 If no pre-visualized regions show after selection, no geometry will be created after pressing {{fill}}.
 
-Adjust the Angle parameter to help Patches determine which connected edges should be in the same strip.
+Adjust the Angle parameter to help Patch determine which connected edges should be in the same strip.
 Alternatively, you can manually toggle vertex corners using {{action alt0}}.

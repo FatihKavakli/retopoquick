@@ -179,7 +179,7 @@ class RetopoFlow_Regional:
         sol, pin, msg = self.rg_solution(region)
         to_world, to_local, project, axes, th = self.rg_space()
         def fail(text):
-            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Auto fill: {text}', self.ERROR_MESSAGE_DURATION)
+            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Smart Fill: {text}', self.ERROR_MESSAGE_DURATION)
             return None
         if sol is None: return fail(msg or 'no valid solution')
         sol.problems = patch_solver.validate(self.rftarget.bme, sol.B, to_world=to_world, to_local=to_local,
@@ -208,10 +208,10 @@ class RetopoFlow_Regional:
         r = getattr(self, '_rg_hover', None)
         if r is None or r.key == getattr(self, '_rg_dismissed', None): return None
         sol, pin, msg = self.rg_solution(r)
-        if sol is None: return f'Auto fill: {msg}'
+        if sol is None: return f'Smart Fill: {msg}'
         q = sol.quality or {}
         extra = ', '.join(x for x in (f"{q['tris']} tri" if q.get('tris') else '', f"{q['poles']} poles" if q.get('poles') else '') if x)
-        return f'Auto fill: {{{{regional fill}}}} create {q.get("faces", len(sol.B.faces))} faces ({sol.kind.lower()}{", " + extra if extra else ""})\t{{{{cancel}}}} Hide'
+        return f'Smart Fill: {{{{regional fill}}}} create {q.get("faces", len(sol.B.faces))} faces ({sol.kind.lower()}{", " + extra if extra else ""})\t{{{{cancel}}}} Hide'
 
     # ------------------------------------------------------------------ drawing
 

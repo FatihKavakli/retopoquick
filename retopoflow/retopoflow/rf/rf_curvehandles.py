@@ -20,7 +20,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 
 '''
-Curve handles inside RetopoFlow (M19): ONE layer for every non-brush tool, driven by the selection
+Curve handles inside RetopoQuick (M19): ONE layer for every non-brush tool, driven by the selection
 (rfmesh/curve_handles.py builds the paths: edge paths from PolyPen / Strokes / any edge selection,
 face strips from PolyStrips, face patches). Visibility per tool (on by default in PolyStrips and
 Strokes, RF4), Alt C toggles it.
@@ -137,7 +137,7 @@ class RetopoFlow_CurveHandles:
                 except curve_handles.CurveError:
                     pass
         except Exception as e:
-            print(f'RetopoFlow curve handles: {e}')
+            print(f'RetopoQuick curve handles: {e}')
             self._ch_sets = []
         self._ch_screen = {}
         pending, self._ch_pending = getattr(self, '_ch_pending', None), None
@@ -145,7 +145,7 @@ class RetopoFlow_CurveHandles:
         # faces selected but no ordered strip among them: say why there are no handles (status bar)
         self._ch_note = None
         if not self._ch_sets and any(f.select for f in self.rftarget.bme.faces):
-            self._ch_note = 'Curve handles need 3+ quads in a row'
+            self._ch_note = 'Curve needs 3+ quads in a row'
         self._ch_key = key
         return self._ch_sets
 
@@ -357,7 +357,7 @@ class RetopoFlow_CurveHandles:
         except curve_handles.CurveError as e:
             hs.restore(snap)
             self.undo_cancel()
-            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Curve handles: {e}', self.ERROR_MESSAGE_DURATION)
+            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Curve: {e}', self.ERROR_MESSAGE_DURATION)
             return
         self.ch_write(hs)
         tag_redraw_all('curve handle edit')
@@ -444,7 +444,7 @@ class RetopoFlow_CurveHandles:
         problems = tweak_brush.validate_region(faces, to_world)
         if problems:
             self.ch_drag_cancel()
-            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Curve handles: reverted ({problems[0]})', self.ERROR_MESSAGE_DURATION)
+            if hasattr(self, 'show_overlay'): self.show_overlay('error', f'Curve: reverted ({problems[0]})', self.ERROR_MESSAGE_DURATION)
         return problems
 
     def ch_drag_cancel(self):

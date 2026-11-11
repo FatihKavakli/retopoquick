@@ -48,7 +48,7 @@ class Hive:
         if same: return
 
         # changes detected!  update!
-        term_printer.boxed('RetopoFlow: UPDATING __init__.py!', color='black', highlight='yellow', margin=' ')
+        term_printer.boxed('RetopoQuick: UPDATING __init__.py!', color='black', highlight='yellow', margin=' ')
         init_file = open(init_filepath, 'rt').read()
         insert = '\n' + '\n'.join([
             f'''{f'    "{k}":':20s}{f'"{v}"' if isinstance(v, str) else f'{v}'},'''

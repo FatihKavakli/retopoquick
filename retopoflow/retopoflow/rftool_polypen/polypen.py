@@ -52,11 +52,13 @@ from ..rfmesh import polypen_ops, selection as selection_ops
 
 
 from ...config.options import options, themes
+from ...config import identity
 
 
 class PolyPen(RFTool, PolyPen_Insert):
     name        = 'PolyPen'
-    description = 'Create complex topology on vertex-by-vertex basis'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'polypen-icon.png'
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
@@ -96,7 +98,7 @@ class PolyPen(RFTool, PolyPen_Insert):
 
     def update_insert_mode(self):
         mode = options['polypen insert mode']
-        self.ui_options_label.innerText = f'PolyPen: {mode}'
+        self.ui_options_label.innerText = f'{self.label}: {mode}'
         self.ui_insert_modes.dirty(cause='insert mode change', children=True)
 
     @RFTool.on_ui_setup

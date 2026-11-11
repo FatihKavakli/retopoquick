@@ -69,7 +69,7 @@ def get_environment_details():
     return [
         f'Environment:',
         f'',
-        f'- RetopoFlow: {retopoflow_product["version"]}',
+        f'- RetopoQuick: {retopoflow_product["version"]}',
         f'- Build: {build_info}',
         f'- Blender: {blender_version} {blender_branch} {blender_date}',
         f'- Platform: {platform_system}, {platform_release}, {platform_version}, {platform_machine}, {platform_processor}',
@@ -139,7 +139,7 @@ class RetopoFlow_UI_Alert:
         msg_report = None
         issue_body_report = None
 
-        if title is None and self.rftool: title = self.rftool.name
+        if title is None and self.rftool: title = self.rftool.label
 
         def screenshot():
             ss_filename = retopoflow_files['screenshot filename']
@@ -267,16 +267,16 @@ class RetopoFlow_UI_Alert:
 
             if level == 'assert':
                 title = 'Internal Check Failed' + (f': {title}' if title else '')
-                desc = 'RetopoFlow found an internal inconsistency and stopped the current action.'
+                desc = 'RetopoQuick found an internal inconsistency and stopped the current action.'
             else:
                 title = 'Unexpected Error' + (f': {title}' if title else '')
-                desc = 'RetopoFlow hit an unexpected error and stopped the current action.'
+                desc = 'RetopoQuick hit an unexpected error and stopped the current action.'
 
             message = '\n'.join([
                 desc,
                 '',
                 'The unfinished action was rolled back, the tool was reset and an emergency save was made. '
-                'You can keep working, or exit RetopoFlow.',
+                'You can keep working, or exit RetopoQuick.',
                 '',
                 'If this happens again, open *Technical details* below and report it so we can fix it.',
                 ])

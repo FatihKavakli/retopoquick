@@ -38,13 +38,14 @@ from bpy.app.handlers import persistent
 from ..addon_common.hive.hive import Hive
 from ..addon_common.common.decorators import add_cache
 from ..addon_common.cookiecutter.cookiecutter import CookieCutter
+from ..config import identity
 
 
 import_succeeded = False
 
 try:
     if "retopoflow" in locals():
-        print('RetopoFlow: RELOADING!')
+        print('RetopoQuick: RELOADING!')
         # reloading RF modules
         importlib.reload(retopoflow)
         importlib.reload(image_preloader)
@@ -56,7 +57,7 @@ try:
         importlib.reload(cookiecutter)
         importlib.reload(rftool)
     else:
-        print('RetopoFlow: Initial load')
+        print('RetopoQuick: Initial load')
         from ..config import options as configoptions
         from . import retopoflow
         from . import helpsystem
@@ -75,10 +76,10 @@ try:
     import_succeeded = True
     RFTool = rftool.RFTool
 except ModuleNotFoundError as e:
-    print('RetopoFlow: ModuleNotFoundError caught when trying to enable add-on!')
+    print('RetopoQuick: ModuleNotFoundError caught when trying to enable add-on!')
     print(e)
 except Exception as e:
-    print('RetopoFlow: Unexpected Exception caught when trying to enable add-on!')
+    print('RetopoQuick: Unexpected Exception caught when trying to enable add-on!')
     print(e)
     from ..addon_common.common.debug import Debugger
     message,h = Debugger.get_exception_info_and_hash()
@@ -119,10 +120,10 @@ def create_help_builtin_operator(label, filename):
     if key not in create_help_builtin_operator._cache:
         idname = label.replace(' ', '')
         class VIEW3D_OT_RetopoFlow_Help(helpsystem.RetopoFlow_OpenHelpSystem):
-            """Open RetopoFlow Help System"""
+            """Open RetopoQuick Help System"""
             bl_idname = f'cgcookie.retopoflow_help_{idname.lower()}'
-            bl_label = f'RF Help: {label}'
-            bl_description = f'Open RetopoFlow Help System: {label}'
+            bl_label = f'RetopoQuick Help: {label}'
+            bl_description = f'Open RetopoQuick Help System: {label}'
             bl_space_type = "VIEW_3D"
             bl_region_type = "TOOLS"
             bl_options = set()
@@ -138,10 +139,10 @@ def create_help_online_operator(label, filename):
     if key not in create_help_online_operator._cache:
         idname = label.replace(' ', '')
         class VIEW3D_OT_RetopoFlow_Online(Operator):
-            """Open RetopoFlow Help Online"""
+            """Open the online help (the RetopoFlow documentation site)"""
             bl_idname = f'cgcookie.retopoflow_online_{idname.lower()}'
-            bl_label = f'RF Online: {label}'
-            bl_description = f'Open RetopoFlow Help Online: {label}'
+            bl_label = f'Online Help (RetopoFlow site): {label}'
+            bl_description = f'Open the online help on the RetopoFlow documentation site (the project RetopoQuick is based on): {label}'
             bl_space_type = "VIEW_3D"
             bl_region_type = "TOOLS"
             bl_options = set()
@@ -181,8 +182,8 @@ def create_toggle_operator(name, label, description, boundbool):
     idname = label.replace(' ', '')
     class VIEW3D_OT_RetopoFlow_Toggle(Operator):
         bl_idname = f'cgcookie.retopoflow_toggle_{idname.lower()}'
-        bl_label = f'RF Toggle: {label}'
-        bl_description = f'Toggle RetopoFlow value: {label}'
+        bl_label = f'RetopoQuick Toggle: {label}'
+        bl_description = f'Toggle RetopoQuick value: {label}'
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = set()
@@ -221,7 +222,7 @@ create_webpage_operator(
 @add_to_registry
 class VIEW3D_OT_RetopoFlow_EnableDebugging(Operator):
     bl_idname = "cgcookie.retopoflow_enabledebugging"
-    bl_label = "RetopoFlow: Enable Debugging"
+    bl_label = "RetopoQuick: Enable Debugging"
     bl_description = "Enables deep debugging (requires restarting Blender)"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'TOOLS'
@@ -238,7 +239,7 @@ class VIEW3D_OT_RetopoFlow_EnableDebugging(Operator):
 @add_to_registry
 class VIEW3D_OT_RetopoFlow_DisableDebugging(Operator):
     bl_idname = "cgcookie.retopoflow_disabledebugging"
-    bl_label = "RetopoFlow: Disable Debugging"
+    bl_label = "RetopoQuick: Disable Debugging"
     bl_description = "Disables deep debugging (requires restarting Blender)"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'TOOLS'
@@ -256,7 +257,7 @@ class VIEW3D_OT_RetopoFlow_DisableDebugging(Operator):
 @add_to_registry
 class VIEW3D_OT_RetopoFlow_OpenDebugging(Operator):
     bl_idname = "cgcookie.retopoflow_opendebugging"
-    bl_label = "RetopoFlow: Open Debugging Info"
+    bl_label = "RetopoQuick: Open Debugging Info"
     bl_description = "Opens deep debugging info in a text editor"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'TOOLS'
@@ -285,7 +286,7 @@ class VIEW3D_OT_RetopoFlow_OpenDebugging(Operator):
 @add_to_registry
 class VIEW3D_OT_RetopoFlow_ClearDebugging(Operator):
     bl_idname = "cgcookie.retopoflow_cleardebugging"
-    bl_label = "RetopoFlow: Clear Debugging Info"
+    bl_label = "RetopoQuick: Clear Debugging Info"
     bl_description = "Deletes any deep debugging info"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'TOOLS'
@@ -321,20 +322,20 @@ if import_succeeded:
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_UpdaterSystem(updatersystem.RetopoFlow_OpenUpdaterSystem):
-        """Open RetopoFlow Updater System"""
+        """Open RetopoQuick Updater System"""
         bl_idname = "cgcookie.retopoflow_updater"
         bl_label = "Updater"
-        bl_description = "Open RetopoFlow Updater"
+        bl_description = "Open RetopoQuick Updater"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = set()
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_KeymapEditor(keymapsystem.RetopoFlow_OpenKeymapSystem):
-        """Open RetopoFlow Keymap Editor"""
+        """Open RetopoQuick Keymap Editor"""
         bl_idname = "cgcookie.retopoflow_keymapeditor"
         bl_label = "Keymap Editor"
-        bl_description = "Open RetopoFlow Keymap Editor"
+        bl_description = "Open RetopoQuick Keymap Editor"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = set()
@@ -344,7 +345,7 @@ if import_succeeded:
 
 if import_succeeded:
     '''
-    M15: Patch AutoFill as a normal Blender Edit Mode operator (outside RetopoFlow too): the same
+    M15: Patch AutoFill as a normal Blender Edit Mode operator (outside RetopoQuick too): the same
     Patch Solver as the Patches tool, one Blender undo step, its settings in the redo panel.
     '''
 
@@ -355,10 +356,10 @@ if import_succeeded:
 
     @add_to_registry
     class MESH_OT_RetopoFlow_AutoFill(Operator):
-        """Fill the selected boundary (hole, edges, loops, n-gon, corner) with the RetopoFlow Patch Solver's best valid solution"""
+        """Fill the selected boundary (hole, edges, loops, n-gon, corner) with the RetopoQuick Patch Solver's best valid solution"""
         bl_idname = 'cgcookie.retopoflow_autofill'
-        bl_label = 'Patch AutoFill'
-        bl_description = 'Fill the selection with the RetopoFlow Patch Solver (does nothing if the boundary is unsupported or ambiguous)'
+        bl_label = 'Auto Fill'
+        bl_description = 'Fill the selection with the RetopoQuick Patch Solver (does nothing if the boundary is unsupported or ambiguous)'
         bl_options = {'REGISTER', 'UNDO'}
 
         solution: IntProperty(name='Solution', description='Valid solution, best ranked first', min=0, default=0)
@@ -383,7 +384,7 @@ if import_succeeded:
             verts = [v for v in bm.verts if v.select]
             sel = {'edges': edges} if edges else ({'faces': ngons} if ngons else ({'verts': verts} if len(verts) == 1 else {}))
             if not sel:
-                self.report({'WARNING'}, 'Patch AutoFill: select boundary edges, a corner vertex or an n-gon')
+                self.report({'WARNING'}, 'Auto Fill: select boundary edges, a corner vertex or an n-gon')
                 return {'CANCELLED'}
             to_world, to_local, project, axes, th = _autofill_space(context, obj)
             st = patch_solver.Settings(split_angle=self.split_angle, solution=self.solution, offset=self.offset,
@@ -392,7 +393,7 @@ if import_succeeded:
                 new, sol, pin = patch_solver.autofill(bm, settings=st, to_world=to_world, to_local=to_local,
                                                       project=project, mirror_axes=axes, mirror_threshold=th, **sel)
             except mesh_ops.MeshOpError as e:
-                self.report({'WARNING'}, f'Patch AutoFill: {e}')
+                self.report({'WARNING'}, f'Auto Fill: {e}')
                 return {'CANCELLED'}
             # M16A / M18: like the Patches tool, the patch's outer edges are selected (not its faces)
             for x in list(bm.faces) + list(bm.edges) + list(bm.verts): x.select = False
@@ -400,22 +401,22 @@ if import_succeeded:
                 e.select = True
                 for v in e.verts: v.select = True
             bmesh.update_edit_mesh(obj.data)
-            self.report({'INFO'}, f'Patch AutoFill: {sol.describe()}')
+            self.report({'INFO'}, f'Auto Fill: {sol.describe()}')
             return {'FINISHED'}
 
     def _autofill_menu(self, context):
-        self.layout.operator('cgcookie.retopoflow_autofill', text='Patch AutoFill (RetopoFlow)')
+        self.layout.operator('cgcookie.retopoflow_autofill', text='Auto Fill (RetopoQuick)')
 
     '''
-    create operators to start RetopoFlow
+    create operators to start RetopoQuick
     '''
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_NewTarget_Cursor(Operator):
-        """Create new target object+mesh at the 3D Cursor and start RetopoFlow"""
+        """Create new target object+mesh at the 3D Cursor and start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow_newtarget_cursor"
-        bl_label = "RF: New target at Cursor"
-        bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nCreate new target mesh based on the cursor and start RetopoFlow"
+        bl_label = "RetopoQuick: New target at Cursor"
+        bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nCreate new target mesh based on the cursor and start RetopoQuick"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
@@ -437,10 +438,10 @@ if import_succeeded:
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_NewTarget_Active(Operator):
-        """Create new target object+mesh at the active source and start RetopoFlow"""
+        """Create new target object+mesh at the active source and start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow_newtarget_active"
-        bl_label = "RF: New target at Active"
-        bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nCreate new target mesh based on the active source and start RetopoFlow"
+        bl_label = "RetopoQuick: New target at Active"
+        bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nCreate new target mesh based on the active source and start RetopoQuick"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
@@ -466,9 +467,9 @@ if import_succeeded:
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_Continue_Active(Operator):
-        """Continue with active target object+mesh and start RetopoFlow"""
+        """Continue with active target object+mesh and start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow_continue_active"
-        bl_label = "RF: Continue with Active Target"
+        bl_label = "RetopoQuick: Continue with Active Target"
         bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nContinue editing with active target"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
@@ -496,9 +497,9 @@ if import_succeeded:
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_LastTool(retopoflow.RetopoFlow):
-        """Start RetopoFlow"""
+        """Start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow"
-        bl_label = "Start RetopoFlow"
+        bl_label = "Start RetopoQuick"
         bl_description = "A suite of retopology tools for Blender through a unified retopology mode.\nStart with last used tool"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
@@ -506,23 +507,23 @@ if import_succeeded:
 
     @add_to_registry
     class VIEW3D_OT_RetopoFlow_Warnings(retopoflow.RetopoFlow):
-        """Start RetopoFlow"""
+        """Start RetopoQuick"""
         bl_idname = "cgcookie.retopoflow_warnings"
-        bl_label = "Start RetopoFlow (with warnings)"
+        bl_label = "Start RetopoQuick (with warnings)"
         bl_description = "\nWARNINGS were detected!\n\nA suite of retopology tools for Blender through a unified retopology mode.\nStart with last used tool"
         bl_space_type = "VIEW_3D"
         bl_region_type = "TOOLS"
         bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
 
     def tool_description(rftool):
-        '''Start-operator tooltip: what the tool does, and its keys inside RetopoFlow (current keymap).'''
-        text = f'Start RetopoFlow with {rftool.name}: {rftool.description}'
+        '''Start-operator tooltip: what the tool does, and its keys inside the session (current keymap).'''
+        text = f'Start {identity.PRODUCT_NAME} with {rftool.label}: {rftool.description}'
         try:
             from ..config.keymaps import get_keymaps
             from ..addon_common.common.human_readable import convert_actions_to_human_readable
             km = get_keymaps()
             keys = convert_actions_to_human_readable(km.get(rftool.shortcut, []), sep=' / ', onlyfirst=2)
-            if keys: text += f'.\nIn RetopoFlow: {keys} switches to {rftool.name}'
+            if keys: text += f'.\nIn {identity.PRODUCT_NAME}: {keys} switches to {rftool.label}'
             quick = getattr(rftool, 'quick_shortcut', None)
             qkeys = convert_actions_to_human_readable(km.get(quick, []), sep=' / ', onlyfirst=1) if quick else ''
             if qkeys: text += f' ({qkeys}: quick switch, back on release)'
@@ -531,13 +532,14 @@ if import_succeeded:
         return text
 
     def VIEW3D_OT_RetopoFlow_Tool_Factory(rftool):
-        name = rftool.name
+        name = rftool.name                      # internal id (operator id, starting tool option)
+        label = rftool.label                    # display name
         tool_desc = rftool.description          # (not `description`: the class defines a description() method)
         class VIEW3D_OT_RetopoFlow_Tool(retopoflow.RetopoFlow):
-            """Start RetopoFlow with a specific tool"""
+            """Start RetopoQuick with a specific tool"""
             bl_idname = f'cgcookie.retopoflow_{name.lower()}'
-            bl_label = f'RF: {name}'
-            bl_description = f'Start RetopoFlow with {name}: {tool_desc}'
+            bl_label = f'{identity.PRODUCT_NAME}: {label}'
+            bl_description = f'Start {identity.PRODUCT_NAME} with {label}: {tool_desc}'
             bl_space_type = "VIEW_3D"
             bl_region_type = "TOOLS"
             bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
@@ -566,7 +568,7 @@ if import_succeeded:
     class VIEW3D_OT_RetopoFlow_RecoverOpen(Operator):
         bl_idname = 'cgcookie.retopoflow_recover_open'
         bl_label = 'Recover: Open Last Auto Save'
-        bl_description = 'Recover by opening last file automatically saved by RetopoFlow'
+        bl_description = 'Recover by opening last file automatically saved by RetopoQuick'
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'TOOLS'
         bl_options = set()
@@ -585,7 +587,7 @@ if import_succeeded:
     class VIEW3D_OT_RetopoFlow_RecoverFolder(Operator):
         bl_idname = 'cgcookie.retopoflow_recover_folder'
         bl_label = 'Recover: Open Folder With Last Auto Save'
-        bl_description = 'Open folder containing last file automatically saved by RetopoFlow'
+        bl_description = 'Open folder containing last file automatically saved by RetopoQuick'
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'TOOLS'
         bl_options = set()
@@ -606,7 +608,7 @@ if import_succeeded:
     class VIEW3D_OT_RetopoFlow_RecoverDelete(Operator):
         bl_idname = 'cgcookie.retopoflow_recover_delete'
         bl_label = 'Permanently Delete Last Auto Save'
-        bl_description = 'Delete last file automatically saved by RetopoFlow'
+        bl_description = 'Delete last file automatically saved by RetopoQuick'
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'TOOLS'
         bl_options = set()
@@ -707,14 +709,14 @@ if import_succeeded:
     expand_advanced_op = create_toggle_operator(
         'expand_advanced',
         'Expand Advanced',
-        'Expand Advanced RetopoFlow Panel',
+        'Expand Advanced RetopoQuick Panel',
         BoundBool('''options['expand advanced panel']'''),
     )
 
     @add_to_registry
     class VIEW3D_PT_RetopoFlow(Panel):
-        """RetopoFlow Blender Menu"""
-        bl_label = 'RetopoFlow'
+        """RetopoQuick Blender Menu"""
+        bl_label = 'RetopoQuick'
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'HEADER'
         # bl_ui_units_x = 12
@@ -732,7 +734,7 @@ if import_succeeded:
                     else:
                         self.layout.operator('cgcookie.retopoflow', text="", icon='MOD_DATA_TRANSFER')
                 if cookiecutter.is_broken:
-                    self.layout.popover('VIEW3D_PT_RetopoFlow', text='RetopoFlow BROKEN')
+                    self.layout.popover('VIEW3D_PT_RetopoFlow', text='RetopoQuick BROKEN')
                 else:
                     self.layout.popover('VIEW3D_PT_RetopoFlow')
 
@@ -750,7 +752,7 @@ if import_succeeded:
                 if False:
                     # currently editing target, so show RF tools
                     for c in RF_tool_classes:
-                        layout.operator(c.bl_idname, text=c.rf_starting_tool, icon_value=c.icon_id)
+                        layout.operator(c.bl_idname, text=identity.tool_label(c.rf_starting_tool), icon_value=c.icon_id)
                 else:
                     col = layout.column(align=True)
                     col.operator('cgcookie.retopoflow')
@@ -1025,7 +1027,7 @@ if import_succeeded:
                     tab.operator('cgcookie.retopoflow_recover_finish', text='Finish Auto Save Recovery', icon='RECOVER_LAST')
                 if warnings['save: has auto save']:
                     box = section.subbox()
-                    box.label(text=f'Found RetopoFlow auto save', icon='DOT')
+                    box.label(text=f'Found RetopoQuick auto save', icon='DOT')
 
                     tab = box.row(align=True)
                     tab.label(icon='BLANK1')
@@ -1063,7 +1065,7 @@ if import_succeeded:
             if False:
                 # currently editing target, so show RF tools
                 for c in RF_tool_classes:
-                    layout.operator(c.bl_idname, text=c.rf_starting_tool, icon_value=c.icon_id)
+                    layout.operator(c.bl_idname, text=identity.tool_label(c.rf_starting_tool), icon_value=c.icon_id)
             else:
                 col = layout.column(align=True)
                 col.operator('cgcookie.retopoflow')
@@ -1085,7 +1087,7 @@ if import_succeeded:
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'HEADER'
         bl_parent_id = 'VIEW3D_PT_RetopoFlow'
-        bl_label = 'Start RetopoFlow'
+        bl_label = 'Start RetopoQuick'
 
         @classmethod
         def poll(cls, context):
@@ -1246,7 +1248,7 @@ if import_succeeded:
             layout = self.layout
             if configoptions.retopoflow_product['git version']:
                 box = layout.box().column(align=True)
-                box.label(text='RetopoFlow under Git control') #, icon='DOT')
+                box.label(text='RetopoQuick under Git control') #, icon='DOT')
                 box.label(text='Use Git to Pull latest updates') #, icon='DOT')
                 # col.operator('cgcookie.retopoflow_updater', text='Updater System', icon='SETTINGS')
             else:
@@ -1270,8 +1272,8 @@ if not import_succeeded:
 
     @add_to_registry
     class VIEW3D_PT_RetopoFlow(Panel):
-        """RetopoFlow Blender Menu"""
-        bl_label = "RetopoFlow (broken)"
+        """RetopoQuick Blender Menu"""
+        bl_label = "RetopoQuick (broken)"
         bl_space_type = 'VIEW_3D'
         bl_region_type = 'HEADER'
 
@@ -1283,7 +1285,7 @@ if not import_succeeded:
             layout = self.layout
 
             box = layout.box()
-            box.label(text='RetopoFlow cannot start.', icon='ERROR')
+            box.label(text='RetopoQuick cannot start.', icon='ERROR')
 
             box = layout.box()
             tw_p = textwrap.TextWrapper(width=36)
@@ -1295,10 +1297,10 @@ if not import_succeeded:
 
                 If that does not work, please try:
 
-                - remove RetopoFlow from Blender,
+                - remove RetopoQuick from Blender,
                 - restart Blender,
                 - download the latest version from the Blender Market, then
-                - install RetopoFlow in Blender.
+                - install RetopoQuick in Blender.
 
                 If you continue to see this error, contact us through the Blender Market Inbox, and we will work to get it fixed!
             ''')
@@ -1345,7 +1347,7 @@ def unregister():
         try:
             options.clean(force=True)    # flush option changes still waiting for the write timer
         except Exception as e:
-            print(f'RetopoFlow: could not save options while unregistering: {e}')
+            print(f'RetopoQuick: could not save options while unregistering: {e}')
         from .rfmesh.source_query import uninstall_all as _uninstall_source_cache
         _uninstall_source_cache()        # remove depsgraph/undo/load handlers of the source cache
     try:
@@ -1355,23 +1357,23 @@ def unregister():
         from .retopoflow import RetopoFlow
         rf = RetopoFlow.instance
         if rf is not None and getattr(rf, '_cc_stage', None) not in (None, 'quit'):
-            print('RetopoFlow: add-on disabled during a session; ending the session')
+            print('RetopoQuick: add-on disabled during a session; ending the session')
             rf.cancel(bpy.context)
     except Exception as e:
-        print(f'RetopoFlow: could not end the running session while unregistering: {e}')
+        print(f'RetopoQuick: could not end the running session while unregistering: {e}')
     try:
         from ..addon_common.common.timerhandler import TimerHandler
         stopped = TimerHandler.stop_all()
-        if stopped: print(f'RetopoFlow: stopped {stopped} timer(s) while unregistering')
+        if stopped: print(f'RetopoQuick: stopped {stopped} timer(s) while unregistering')
     except Exception as e:
-        print(f'RetopoFlow: could not stop timers while unregistering: {e}')
+        print(f'RetopoQuick: could not stop timers while unregistering: {e}')
     try:
         # viewport draw handlers and overlay timers of a session that is still running (the add-on
         # is being disabled or Blender quits): nothing may keep drawing with unloaded code
         from ..addon_common.common import draw_registry
         for token, err in draw_registry.remove_all().items():
-            print(f'RetopoFlow: removing draw handler {token} while unregistering failed: {err}')
+            print(f'RetopoQuick: removing draw handler {token} while unregistering failed: {err}')
     except Exception as e:
-        print(f'RetopoFlow: could not remove draw handlers while unregistering: {e}')
+        print(f'RetopoQuick: could not remove draw handlers while unregistering: {e}')
     bpy.types.VIEW3D_MT_editor_menus.remove(VIEW3D_PT_RetopoFlow.draw_popover)
     for cls in reversed(RF_classes): bpy.utils.unregister_class(cls)

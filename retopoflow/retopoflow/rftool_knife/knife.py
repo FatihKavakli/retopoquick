@@ -49,11 +49,13 @@ from ...addon_common.common.drawing import DrawCallbacks
 from .knife_insert import Knife_Insert
 
 from ...config.options import options, themes
+from ...config import identity
 
 
 class Knife(RFTool, Knife_Insert):
     name        = 'Knife'
-    description = 'Cut complex topology into existing geometry on vertex-by-vertex basis'
+    label       = identity.tool_label(name)          # display name (the internal `name` is kept)
+    description = identity.tool_description(name)
     icon        = 'knife-icon.png'
     help        = 'knife.md'
     shortcut    = 'knife tool'

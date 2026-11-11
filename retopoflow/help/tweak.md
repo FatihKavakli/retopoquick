@@ -1,11 +1,11 @@
-# ![](images/tweak-icon.png) Tweak Help
+# ![](images/tweak-icon.png) Sculpt Help
 
 Shortcut: {{tweak tool}}
 
 Quick Shortcut: {{tweak quick}}
 
 
-The Tweak tool allows you to easily adjust vertex positions with a brush.
+The Sculpt tool allows you to easily adjust vertex positions with a brush.
 
 ![](images/help_tweak.png)
 
@@ -30,39 +30,39 @@ To quickly switch between presets, use the {{pie menu alt0}} pie menu.
 
 ## Masking
 
-Tweak has several options to control which vertices are or are not moved.
+Sculpt has several options to control which vertices are or are not moved.
 Each option is below, along with setting and description.
 
 ### Boundary
 
 |  |  |  |
 | --- | --- | --- |
-| Exclude  | : | Tweak vertices not along boundary |
-| Slide    | : | Tweak vertices along boundary, but move them by sliding along boundary |
-| Include  | : | Tweak all vertices within brush, regardless of being along boundary |
+| Exclude  | : | Move vertices not along boundary |
+| Slide    | : | Move vertices along boundary, but move them by sliding along boundary |
+| Include  | : | Move all vertices within brush, regardless of being along boundary |
 
 ### Symmetry
 
 |  |  |  |
 | --- | --- | --- |
-| Exclude  | : | Tweak vertices not along symmetry plane |
-| Slide    | : | Tweak vertices along symmetry plane, but move them by sliding along symmetry plane |
-| Include  | : | Tweak all vertices within brush, regardless of being along symmetry plane |
+| Exclude  | : | Move vertices not along symmetry plane |
+| Slide    | : | Move vertices along symmetry plane, but move them by sliding along symmetry plane |
+| Include  | : | Move all vertices within brush, regardless of being along symmetry plane |
 
 ### Hidden
 
 |  |  |  |
 | --- | --- | --- |
-| Exclude  | : | Tweak only visible vertices |
-| Include  | : | Tweak all vertices within brush, regardless of visibility |
+| Exclude  | : | Move only visible vertices |
+| Include  | : | Move all vertices within brush, regardless of visibility |
 
 ### Selected
 
 |  |  |  |
 | --- | --- | --- |
-| Exclude  | : | Tweak only unselected vertices |
-| Only     | : | Tweak only selected vertices |
-| All      | : | Tweak all vertices within brush, regardless of selection |
+| Exclude  | : | Move only unselected vertices |
+| Only     | : | Move only selected vertices |
+| All      | : | Move all vertices within brush, regardless of selection |
 
 
 

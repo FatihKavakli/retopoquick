@@ -22,7 +22,7 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 Overlay color roles (pure Python, no bpy; also used by config.options.Themes).
 
-Every color RetopoFlow draws in the viewport has a named role. Defaults reproduce RetopoFlow 3's
+Every color RetopoQuick draws in the viewport has a named role. Defaults reproduce RetopoQuick 3's
 look; the color theme option and the 'overlay color overrides' option replace them per role.
 Values are validated and normalized to RGBA floats in [0, 1].
 '''

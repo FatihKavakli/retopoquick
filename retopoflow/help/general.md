@@ -2,25 +2,25 @@
 
 Help Shortcut: {{general help}}
 
-When RetopoFlow Mode is enabled, certain shortcuts are available regardless of the tool selected.
+When RetopoQuick Mode is enabled, certain shortcuts are available regardless of the tool selected.
 For tool-specific help, select the tool from the Tools panel, and either press {{tool help}} or click Tool Help.
 
 View the [table of contents](table_of_contents.md) for all built-in documentation by pressing {{all help}} at any time.
 
-Below is a brief description of some of the features in RetopoFlow.
+Below is a brief description of some of the features in RetopoQuick.
 For more details, see the tooltips when hovering or the product documentation page.
 
 
-## RetopoFlow Shortcuts
+## RetopoQuick Shortcuts
 
 |  |  |  |
 | --- | --- | --- |
-| {{done,done alt0}} | : | quit RetopoFlow |
+| {{done,done alt0}} | : | quit RetopoQuick |
 | {{blender save}}   | : | save blend file (same as Blender's save) |
 | {{general help}}   | : | view general help (this document) |
 | {{all help}}       | : | view all help documents (table of contents) |
 | {{tool help}}      | : | view help for currently selected tool |
-| {{toggle ui}}      | : | toggle on/off main RF windows |
+| {{toggle ui}}      | : | toggle on/off main RetopoQuick windows |
 
 ## Tool Shortcuts
 
@@ -29,14 +29,14 @@ The shortcuts for each tool is a number at top of keyboard (not numpad numbers).
 
 |  |  |  |  |
 | --- | --- | --- | --- |
-| {{contours tool}}   | : | Contours   | [help](contours.md)   |
-| {{polystrips tool}} | : | PolyStrips | [help](polystrips.md) |
-| {{strokes tool}}    | : | Strokes    | [help](strokes.md)    |
-| {{patches tool}}    | : | Patches    | [help](patches.md)    |
-| {{polypen tool}}    | : | PolyPen    | [help](polypen.md)    |
-| {{knife tool}}      | : | Knife      | [help](knife.md)      |
+| {{contours tool}}   | : | Contour   | [help](contours.md)   |
+| {{polystrips tool}} | : | Build | [help](polystrips.md) |
+| {{strokes tool}}    | : | Trace    | [help](strokes.md)    |
+| {{patches tool}}    | : | Patch    | [help](patches.md)    |
+| {{polypen tool}}    | : | Draw    | [help](polypen.md)    |
+| {{knife tool}}      | : | Cut      | [help](knife.md)      |
 | {{loops tool}}      | : | Loops      | [help](loops.md)      |
-| {{tweak tool}}      | : | Tweak      | [help](tweak.md)      |
+| {{tweak tool}}      | : | Sculpt      | [help](tweak.md)      |
 | {{relax tool}}      | : | Relax      | [help](relax.md)      |
 | {{select tool}}     | : | Select     | [help](select.md)     |
 
@@ -50,13 +50,13 @@ Press {{pie menu}} at any time to show the tool pie menu.
 ## Quick Tool Shortcuts
 
 Pressing the tool's quick shortcut will temporarily switch to that tool.
-RetopoFlow will switch back to the previously selected tool once you are done.
+RetopoQuick will switch back to the previously selected tool once you are done.
 
 |  |  |  |
 | --- | --- | --- |
 | {{loops quick}}  | : | Loops |
-| {{knife quick}}  | : | Knife |
-| {{tweak quick}}  | : | Tweak |
+| {{knife quick}}  | : | Cut |
+| {{tweak quick}}  | : | Sculpt |
 | {{relax quick}}  | : | Relax |
 | {{select quick}} | : | Select |
 
@@ -64,7 +64,7 @@ RetopoFlow will switch back to the previously selected tool once you are done.
 ## Universal Shortcuts
 
 The following shortcuts work across all the tools, although each tool may have a distinct way of performing the action.
-For example, pressing `G` in Contours will slide the selected loop.
+For example, pressing `G` in Contour will slide the selected loop.
 
 |  |  |  |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ Pressing and holding {{delete pie menu}} will bring up a Delete/Dissolve pie men
 
 ## General Options
 
-The UI Scale option controls how large or small RetopoFlow will draw things.
+The UI Scale option controls how large or small RetopoQuick will draw things.
 Larger numbers produce larger fonts, thicker lines, larger vertices, etc.
 
 If the Auto Hide Tool Options is checked, the options for the currently selected tool will be shown, but all other tool options will be hidden.
