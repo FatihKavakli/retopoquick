@@ -45,6 +45,8 @@ from .rf.rf_fsm import RetopoFlow_FSM
 from .rf.rf_drawing import RetopoFlow_Drawing
 from .rf.rf_regional import RetopoFlow_Regional
 from .rf.rf_curvehandles import RetopoFlow_CurveHandles
+from .rf.rf_statusbar import RetopoFlow_StatusBar
+from .rf.rf_keymapsystem import RetopoFlow_KeymapSystem
 from .rfmesh.rfmesh import RFSource, RFTarget
 from ..addon_common.common.maths import BBox
 from .rfmesh.source_query import SourceIndex
@@ -96,11 +98,26 @@ class RQNative(
     select_path = RetopoFlow_FSM.select_path
     get_view_version = RetopoFlow_Drawing.get_view_version
     draw_patch_preview = RetopoFlow_Drawing.draw_patch_preview
+    # the mirror display on the sources (Properties > Symmetry > Display), as in the session
+    _mirror_viz_key = RetopoFlow_Drawing._mirror_viz_key
+    mirror_viz_update = RetopoFlow_Drawing.mirror_viz_update
+    _make_mirror_batches = RetopoFlow_Drawing._make_mirror_batches
+    free_mirror_viz = RetopoFlow_Drawing.free_mirror_viz
+    draw_mirror_viz = RetopoFlow_Drawing.draw_mirror_viz
+    draw_symmetry = RetopoFlow_Drawing.draw_symmetry
+    update_overlay_theme = RetopoFlow_Drawing.update_overlay_theme
 
-    class _Idle:
-        '''The session state machine Smart Fill's drawing asks about: natively always idle between events.'''
-        state = 'main'
-    fsm = _Idle()
+    # the session's contextual status bar (tool / widget / curve / Smart Fill texts with the user's keys)
+    statusbar_text = RetopoFlow_StatusBar.statusbar_text
+    update_statusbar = RetopoFlow_StatusBar.update_statusbar
+    substitute_keymaps = RetopoFlow_KeymapSystem.substitute_keymaps
+
+    class _State:
+        '''What the session's state machine said (asked by the status bar, Smart Fill's drawing): natively
+        'curve handle' while a curve handle is dragged, else idle between events.'''
+        def __init__(self, ctx): self.ctx = ctx
+        @property
+        def state(self): return 'curve handle' if getattr(self.ctx, '_ch_state', False) else 'main'
     ERROR_MESSAGE_DURATION = 3.0
     SNAP_MARKER_DURATION = 0.75
 
@@ -127,6 +144,7 @@ class RQNative(
                 inst.free()
                 return None
             cls.instance = inst
+            inst._save_warning(context)
         inst._set_context(context)
         inst._ensure_tool(tool_name)
         return inst
@@ -150,6 +168,7 @@ class RQNative(
         self._nav = False                           # (navigation is Blender's own, never inside a tool event)
         self._nav_time = 0.0
         self._hover_ui = False
+        self.fsm = RQNative._State(self)
         self.grease_marks = []                      # (the session's grease pencil marks: not used natively)
         self._ch_state = False                      # a curve handle is being dragged
         self.consumed = self.consumed_by_state = False
@@ -163,11 +182,37 @@ class RQNative(
         self.setup_sources_symmetry()
         self.init_undo()
         self._make_tools()
+        from .rfmesh import mirror_viz
+        from .overlay import DrawMemo
+        self._mirror_viz = mirror_viz.MirrorVizCache()
+        self._mirror_batches = None
+        self._draw_memo = DrawMemo(max_entries=64)
+        self.update_overlay_theme()
         self._known = self._mesh_sig()
         self.ok = True
 
+    _warned_files = set()
+
+    def _save_warning(self, context):
+        """Once per file: Blender's Auto Save is off, or the file was never saved (the session's checks,
+        same options). Natively Blender's own auto save runs as usual."""
+        key = bpy.data.filepath or '<unsaved>'
+        if key in RQNative._warned_files: return
+        RQNative._warned_files.add(key)
+        msgs = []
+        try:
+            if options['check auto save'] and not context.preferences.filepaths.use_auto_save_temporary_files:
+                msgs.append('Auto Save is off in Preferences > Save & Load: changes are not saved automatically')
+        except Exception: pass
+        if options['check unsaved'] and not bpy.data.filepath:
+            msgs.append('this file is not saved yet')
+        if msgs: self.show_overlay('warning', '; '.join(msgs), 8.0)
+
     def free(self):
         trace('free')
+        try:
+            if getattr(self, '_statusbar_raw', None) is not None: bpy.context.workspace.status_text_set(None)
+        except Exception: pass
         for t in getattr(self, 'rftools', []):
             try: t.deactivate('native context freed')
             except Exception: pass
@@ -196,6 +241,7 @@ class RQNative(
             if not self.rftarget.bme.is_valid: return False
             # (Blender's undo / redo is caught by its handlers; leaving Edit Mode frees the BMesh: is_valid)
             if tuple(map(tuple, self.obj.matrix_world)) != self._target_matrix: return False
+            if self._mirror_sig() != self._target_mirror: return False      # (symmetry added / changed)
             sources = [o for o in self.get_sources(ignore_unused_mark=True) if o is not self.obj]
             return self._sources_key(sources) == self._source_key
         except (ReferenceError, AttributeError):
@@ -208,6 +254,7 @@ class RQNative(
         self.rftarget_draw = _NoRender()            # (Blender draws the edit mesh)
         assert self.rftarget.edit_backed, 'native tools need the target in Edit Mode'
         self._target_matrix = tuple(map(tuple, self.obj.matrix_world))
+        self._target_mirror = self._mirror_sig()
         self.rftarget_version = None
         self.accel_defer_recomputing = False
         self.accel_data_all   = Dict(get_default=None)
@@ -215,6 +262,9 @@ class RQNative(
         self.accel_data_unsel = Dict(get_default=None)
         self.accel_recompute = True
         self._draw_count = 0
+
+    def _mirror_sig(self):
+        return tuple((m.name, tuple(m.use_axis), m.show_viewport) for m in self.obj.modifiers if m.type == 'MIRROR')
 
     def _setup_sources(self, sources):
         self.rfsources = [RFSource.new(o) for o in sources]
@@ -260,7 +310,6 @@ class RQNative(
         tag_redraw_all('RetopoQuick tool changed')
 
     def update_ui(self): pass
-    def update_statusbar(self, *args, **kwargs): pass
     def header_text_set(self, *args, **kwargs): pass
     def instrument_write(self, action): pass
     def split_target_visualization(self, *a, **kw): pass         # (Blender draws the edit mesh)
@@ -277,6 +326,7 @@ class RQNative(
 
     def _clear_overlay(self):
         self._overlay = None
+        self._statusbar_raw = None                  # (the tool's hint is written again on the next event)
         try: bpy.context.workspace.status_text_set(None)
         except Exception: pass
         return None
@@ -318,6 +368,8 @@ class RQNative(
             # (the session called the tools' timer callbacks on its timer events)
             tool._callback('timer')
             if tool.rfwidget: tool.rfwidget._callback_widget('timer')
+        try: self.mirror_viz_update()               # (cached: rebuilt only when mode / axes / sources change)
+        except Exception as e: print(f'RetopoQuick symmetry display: {e}')
         view = self.get_view_version()
         if getattr(self, 'view_version', None) != view:
             self.view_version = view
@@ -403,15 +455,11 @@ class RQNative(
         return None
 
     def _show_status(self):
-        '''Smart Fill's hint in Blender's status bar while a region is hovered.'''
+        '''The tool's contextual hint in Blender's status bar (as in the session); a message shown by
+        show_overlay (an error) stays until it times out.'''
         if self._overlay is not None: return
-        try: text = self.rg_status() if self.tool_idle() else None
-        except Exception: text = None
-        if text == getattr(self, '_status', None): return
-        self._status = text
-        if text: text = text.replace('{{regional fill}}', 'Double-click').replace('{{cancel}}', 'Esc').replace('	', '     ')
-        try: bpy.context.workspace.status_text_set(text)
-        except Exception: pass
+        try: self.update_statusbar()
+        except Exception as e: print(f'RetopoQuick status bar: {e}')
 
     def _steps(self):
         ret = None
@@ -461,6 +509,7 @@ class RQNative(
         if tool is None: return
         try:
             if phase == 'post3d':
+                self.draw_symmetry()                     # (the mirror display on the sources)
                 tool._draw.reset_pre()                   # (a new frame: the tools' predraw runs again)
                 if tool.rfwidget: tool.rfwidget._draw.reset_pre()
                 tool._draw_post3d()
@@ -631,6 +680,50 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         return {'FINISHED'} if (changed and not cancel) else {'CANCELLED'}
 
 
+ACTIONS = [
+    ('PIN',         'Pin',              'Pin the selected vertices: Sculpt, Relax and the other tools leave them where they are', 'PINNED'),
+    ('UNPIN',       'Unpin',            'Unpin the selected vertices', 'UNPINNED'),
+    ('UNPIN_ALL',   'Unpin All',        'Unpin every vertex', 'UNPINNED'),
+    ('SMOOTH_FLOW', 'Smooth Edge Flow', 'Even out the selected edge loops / strips along the surface', 'MOD_SMOOTH'),
+]
+
+
+class RETOPOQUICK_OT_native_action(bpy.types.Operator):
+    """A RetopoQuick mesh action on the selection (one undo step)"""
+    bl_idname = 'retopoquick.native_action'
+    bl_label = 'RetopoQuick Action'
+    bl_options = {'REGISTER', 'UNDO'}
+    action: bpy.props.EnumProperty(items=[(a, l, d) for a, l, d, _ in ACTIONS])
+
+    @classmethod
+    def description(cls, context, props):
+        return next((d for a, l, d, _ in ACTIONS if a == props.action), cls.__doc__)
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == 'EDIT_MESH' and _native_tool_name(context) is not None and not _session_running()
+
+    def execute(self, context):
+        rq = RQNative.get(context, _native_tool_name(context))
+        if rq is None:
+            self.report({'WARNING'}, 'RetopoQuick needs a visible mesh to snap to')
+            return {'CANCELLED'}
+        sig = rq.content_sig()
+        pins = None
+        layer = rq.rftarget.bme.verts.layers.int.get('pin')
+        if layer is not None: pins = [v[layer] for v in rq.rftarget.bme.verts]
+        if self.action == 'PIN': rq.pin_selected()
+        elif self.action == 'UNPIN': rq.unpin_selected()
+        elif self.action == 'UNPIN_ALL': rq.unpin_all()
+        else: rq.smooth_edge_flow(iterations=options['smooth edge flow iterations'])
+        rq.undo_clear()                       # (Blender's undo step is this operator)
+        rq.write()
+        layer = rq.rftarget.bme.verts.layers.int.get('pin')
+        pins1 = [v[layer] for v in rq.rftarget.bme.verts] if layer is not None else None
+        tag_redraw_all('RetopoQuick action')
+        return {'FINISHED'} if (rq.content_sig() != sig or pins1 != pins) else {'CANCELLED'}
+
+
 # ----------------------------------------------------------------------------- tool keymap, drawing, handlers
 
 MODIFIER_KEYS = ('LEFT_CTRL', 'RIGHT_CTRL', 'LEFT_SHIFT', 'RIGHT_SHIFT', 'LEFT_ALT', 'RIGHT_ALT', 'OSKEY')
@@ -650,40 +743,74 @@ def tool_keymap(name):
     km.append((hover, {'type': 'MOUSEMOVE', 'value': 'ANY', 'any': True}, None))
     for k in MODIFIER_KEYS:
         km.append((hover, {'type': k, 'value': 'ANY', 'any': True}, None))
-    for key, mods in TOOL_KEYS.get(name, []) + CURVE_KEYS:
+    seen = set()
+    for key, mods in tool_keys(name):
+        k = (key, tuple(sorted(mods)))
+        if k in seen: continue
+        seen.add(k)
         km.append((gesture, {'type': key, 'value': 'PRESS', **mods}, None))
+    for rq_action, action in ACTION_KEYS:
+        for key, mods in keys_of(rq_action):
+            km.append(('retopoquick.native_action', {'type': key, 'value': 'PRESS', **mods}, {'properties': [('action', action)]}))
     return tuple(km)
 
 
+# the mesh actions of every tool: (RetopoQuick keymap action, native action)
+ACTION_KEYS = [('pin', 'PIN'), ('unpin', 'UNPIN'), ('unpin all', 'UNPIN_ALL'), ('smooth edge flow', 'SMOOTH_FLOW')]
 # LMB: Draw uses every modifier (Alt: Cut); the others leave Alt LMB to Blender
 LMB_ANY = {'PolyPen'}
 LMB_MODS = [{}, {'shift': True}, {'ctrl': True}, {'ctrl': True, 'shift': True}]
-# the tools' own keys (RetopoQuick keymap) beside LMB; a key the tool does not use at that moment
-# (e.g. X off a curve point) is passed on to Blender
-CURVE_KEYS = [('V', {}), ('I', {}), ('X', {}), ('DEL', {}), ('C', {'alt': True})]       # curve handles: type, insert, remove, show
-COUNT_KEYS = [('EQUAL', {}), ('EQUAL', {'shift': True}), ('MINUS', {}), ('NUMPAD_PLUS', {}), ('NUMPAD_MINUS', {}),
-              ('UP_ARROW', {'shift': True}), ('DOWN_ARROW', {'shift': True}),
-              ('WHEELUPMOUSE', {'shift': True}), ('WHEELDOWNMOUSE', {'shift': True})]
-BRUSH_KEYS = [('F', {}), ('LEFT_BRACKET', {}), ('RIGHT_BRACKET', {})]
-PIE_KEYS = [('Q', {'shift': True}), ('ACCENT_GRAVE', {'shift': True})]                # the tool's mode pie menu
-TOOL_KEYS = {
-    'PolyPen': PIE_KEYS,                                                            # insert mode
-    'PolyStrips': COUNT_KEYS + BRUSH_KEYS + [
-        ('WHEELUPMOUSE', {'alt': True}), ('WHEELDOWNMOUSE', {'alt': True}),               # strip width
-        ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}),
-    ],
-    'Strokes': COUNT_KEYS + BRUSH_KEYS + PIE_KEYS,                                     # cross / loop count, span mode
-    'Contours': COUNT_KEYS + [('R', {}), ('R', {'shift': True}),                          # cut count, rotate (plane / screen)
-                              ('F', {}), ('RET', {}), ('NUMPAD_ENTER', {})],                # fill between loops
-    'Tweak': BRUSH_KEYS + PIE_KEYS + [('F', {'ctrl': True}), ('F', {'shift': True})],             # brush size / falloff / strength, mode pie
-    'Relax': BRUSH_KEYS + PIE_KEYS + [('F', {'ctrl': True}), ('F', {'shift': True})],
-    'Patches': COUNT_KEYS + [('F', {}), ('RET', {}), ('NUMPAD_ENTER', {}),                  # density; create the patch
-                             ('WHEELUPMOUSE', {'ctrl': True}), ('WHEELDOWNMOUSE', {'ctrl': True}),            # smoothing
-                             ('WHEELUPMOUSE', {'ctrl': True, 'alt': True}), ('WHEELDOWNMOUSE', {'ctrl': True, 'alt': True}),   # flow
-                             ('WHEELUPMOUSE', {'alt': True}), ('WHEELDOWNMOUSE', {'alt': True}),              # transition
-                             ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}), ('ESC', {})],               # (Esc: reset corners)
+# the tools' own keys beside LMB, as RetopoQuick keymap actions (Properties > RetopoQuick > Keymap
+# changes them; their keys come from the RetopoQuick keymap and the user's keymap file). A key the
+# tool does not use at that moment (e.g. X off a curve point) is passed on to Blender.
+COUNT = ['increase count', 'decrease count']
+BRUSH = ['brush radius', 'brush radius increase', 'brush radius decrease']
+CURVE = ['curve handles toggle', 'curve handle type', 'curve handle insert', 'curve handle remove']
+TOOL_ACTIONS = {
+    'PolyPen':    ['pie menu alt0'],                                                     # insert mode
+    'PolyStrips': COUNT + BRUSH + ['increase width', 'decrease width'],
+    'Strokes':    COUNT + BRUSH + ['pie menu alt0'],                                     # span mode
+    'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill'],
+    'Patches':    COUNT + ['fill', 'strategy next', 'strategy prev', 'patch smooth more', 'patch smooth less',
+                           'patch flow next', 'patch flow prev', 'increase width', 'decrease width', 'cancel'],
+    'Tweak':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0'],          # presets pie
+    'Relax':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0'],
 }
+MOUSE_BUTTONS = {'LEFTMOUSE', 'RIGHTMOUSE', 'MIDDLEMOUSE'}       # (LMB is the gesture key itself)
 
+
+_EVENT_TYPES = None
+
+
+def _event_types():
+    global _EVENT_TYPES
+    if _EVENT_TYPES is None: _EVENT_TYPES = {e.identifier for e in bpy.types.Event.bl_rna.properties['type'].enum_items}
+    return _EVENT_TYPES
+
+
+def keys_of(action):
+    """[(event type, modifiers)] of a RetopoQuick keymap action ('CTRL+SHIFT+F' -> ('F', ctrl, shift))."""
+    out = []
+    for k in get_keymaps().get(action, []):
+        parts = k.split('+')
+        mods = {m.lower(): True for m in parts if m in {'CTRL', 'SHIFT', 'ALT', 'OSKEY'}}
+        rest = [m for m in parts if m not in {'CTRL', 'SHIFT', 'ALT', 'OSKEY', 'CLICK', 'DRAG', 'DOUBLE'}]
+        if len(rest) != 1 or rest[0] in MOUSE_BUTTONS: continue
+        if rest[0] not in _event_types(): continue            # (a name Blender's keymaps do not know, e.g. PLUS)
+        out.append((rest[0], mods))
+    return out
+
+
+def tool_keys(name):
+    return [km for a in TOOL_ACTIONS.get(name, []) + CURVE for km in keys_of(a)]
+
+
+def native_actions():
+    """Every RetopoQuick keymap action a native tool uses (for the Keymap panel), in a stable order."""
+    seen, out = set(), []
+    for a in [a for n in NATIVE_TOOLS for a in TOOL_ACTIONS.get(n, [])] + CURVE + [a for a, _ in ACTION_KEYS]:
+        if a not in seen: seen.add(a); out.append(a)
+    return out
 
 _draw_handles = []
 
@@ -707,7 +834,8 @@ def _on_load(*args):
     RQNative.free_instance()
 
 
-CLASSES = [RETOPOQUICK_MT_native_pie, RETOPOQUICK_OT_native_pie_choose, RETOPOQUICK_OT_native_hover, RETOPOQUICK_OT_native_gesture]
+CLASSES = [RETOPOQUICK_MT_native_pie, RETOPOQUICK_OT_native_pie_choose, RETOPOQUICK_OT_native_hover, RETOPOQUICK_OT_native_gesture,
+           RETOPOQUICK_OT_native_action]
 HANDLERS = [(bpy.app.handlers.undo_post, _on_undo_redo), (bpy.app.handlers.redo_post, _on_undo_redo),
             (bpy.app.handlers.load_post, _on_load)]
 

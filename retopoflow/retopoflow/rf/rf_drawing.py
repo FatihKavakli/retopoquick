@@ -286,21 +286,9 @@ class RetopoFlow_Drawing:
             w, h,
         )
 
-    @DrawCallbacks.on_draw('post3d')
-    def draw_target_and_sources(self):
-        if not self.actions.r3d: return
-        if not self.loading_done: return
-        # if self.fps_low_warning: return     # skip drawing if low FPS warning is showing
-
-        buf_matrix_target = self.rftarget_draw.rfmesh.xform.mx_p
-        buf_matrix_target_inv = self.rftarget_draw.rfmesh.xform.imx_p
-        buf_matrix_view = self.actions.r3d.view_matrix
-        buf_matrix_view_invtrans = matrix_normal(self.actions.r3d.view_matrix)
-        buf_matrix_proj = self.actions.r3d.window_matrix
-        view_forward = self.Vec_forward()
-
+    def draw_symmetry(self):
+        '''The mirror display on the sources (Plane / Edge / Face; options) while the target has symmetry.'''
         gpustate.blend('ALPHA')
-
         if options['symmetry view'] != 'None' and self.rftarget.mirror_mod.xyz:
             if options['symmetry view'] in {'Edge', 'Face'}:
                 # RF3 redrew every source mesh (twice) each frame here; the visible part (the
@@ -315,7 +303,7 @@ class RetopoFlow_Drawing:
                 r = self.overlay_theme.color('symmetry x', a)
                 g = self.overlay_theme.color('symmetry y', a)
                 b = self.overlay_theme.color('symmetry z', a)
-                xform = self.rftarget_draw.rfmesh.xform
+                xform = self.rftarget.xform
                 w2l = xform.w2l_point
                 l2w = xform.l2w_point
                 def plane_extent():
@@ -340,6 +328,24 @@ class RetopoFlow_Drawing:
                 if self.rftarget.mirror_mod.z:
                     quad = [ l2w(Point((mx, my, 0))), l2w(Point((mx, My, 0))), l2w(Point((Mx, My, 0))), l2w(Point((Mx, my, 0))) ]
                     drawing.draw3D_triangles([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]], [b, b, b, b, b, b])
+
+
+    @DrawCallbacks.on_draw('post3d')
+    def draw_target_and_sources(self):
+        if not self.actions.r3d: return
+        if not self.loading_done: return
+        # if self.fps_low_warning: return     # skip drawing if low FPS warning is showing
+
+        buf_matrix_target = self.rftarget_draw.rfmesh.xform.mx_p
+        buf_matrix_target_inv = self.rftarget_draw.rfmesh.xform.imx_p
+        buf_matrix_view = self.actions.r3d.view_matrix
+        buf_matrix_view_invtrans = matrix_normal(self.actions.r3d.view_matrix)
+        buf_matrix_proj = self.actions.r3d.window_matrix
+        view_forward = self.Vec_forward()
+
+        gpustate.blend('ALPHA')
+
+        self.draw_symmetry()
 
         # render target
         gpustate.blend('ALPHA')

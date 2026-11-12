@@ -193,11 +193,12 @@ def main():
                 ('gui_native_contour.py', 'native_contour', 'Native tools phase 3b: Contour without a session (real events): cut loops, ring, = / -, Twist panel action, R rotate, drag slide, Blender undo / redo'),
                 ('gui_native_patch.py', 'native_patch', 'Native tools phase 3b: Patch without a session (real events): Blender loop select, preview, strategy / rings keys, F, panel Create Patch / Density, key pass-through'),
                 ('gui_native_brush.py', 'native_brush', 'Native tools phase 3b: Sculpt and Relax without a session (real events): strokes, brush timer while held, F brush size, Blender undo'),
+                ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_draw_loopcut.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py') else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_draw_loopcut.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)

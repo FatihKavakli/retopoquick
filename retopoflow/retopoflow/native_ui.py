@@ -215,11 +215,80 @@ def _build_settings():
         if key in options.default_options: ann[prop_name(key)] = _make_prop(kind, key, label, tip, extra)
     for tool, vals in SESSION_VALUES.items():
         for attr, kind, label, tip, lo, hi in vals: ann[session_prop_name(tool, attr)] = _make_session_prop(tool, attr, label, tip, lo, hi)
+    from .native_core import native_actions
+    for action in native_actions(): ann[keymap_prop_name(action)] = _make_keymap_prop(action)
     RetopoQuickSettings.__annotations__ = ann
     return ctl, glob
 
 
 CONTROLS, GLOBAL_CONTROLS, ADVANCED_CONTROLS = {}, [], []
+
+
+# ----------------------------------------------------------------------------- keymap (the former keymap editor window)
+
+MODS = ('CTRL', 'SHIFT', 'ALT', 'OSKEY')
+SUFFIXES = ('CLICK', 'DRAG', 'DOUBLE')
+
+
+def keymap_prop_name(action): return 'k_' + re.sub(r'[^a-z0-9]+', '_', action.lower())
+
+
+def _valid_key(k):
+    from .native_core import _event_types
+    parts = k.split('+')
+    rest = [x for x in parts if x not in MODS and x not in SUFFIXES]
+    return len(rest) == 1 and rest[0] in _event_types()
+
+
+def _make_keymap_prop(action):
+    from bpy.props import StringProperty
+    def get(self):
+        from ..config.keymaps import get_keymaps
+        return ', '.join(get_keymaps().get(action, []))
+    def set(self, v):
+        from ..config.keymaps import get_keymaps, save_custom_keymaps
+        keys = [k.strip().upper().replace(' ', '') for k in v.split(',') if k.strip()]
+        bad = [k for k in keys if not _valid_key(k)]
+        if bad:
+            print(f'RetopoQuick keymap: {action}: not a key: {", ".join(bad)} (kept the old keys)')
+            return
+        get_keymaps()[action] = keys
+        save_custom_keymaps()
+        rebuild_tool_keymaps()
+    return StringProperty(name=action.title(), get=get, set=set,
+                          description=f'Keys of "{action}", comma separated (e.g. CTRL+SHIFT+F, SHIFT+WHEELUPMOUSE)')
+
+
+def rebuild_tool_keymaps():
+    """The tools' keymaps are made from the RetopoQuick keymap: re-register the tools after a change."""
+    cur = active_tool_idname()
+    from .native_core import RQNative
+    RQNative.free_instance()                 # (its user actions read the keymap when made)
+    for cls in reversed(TOOL_CLASSES):
+        try: bpy.utils.unregister_tool(cls)
+        except Exception: pass
+    prev = None
+    for i, cls in enumerate(TOOL_CLASSES):
+        cls.bl_keymap = _native_keymap(IDNAME_TO_TOOL[cls.bl_idname])
+        bpy.utils.register_tool(cls, after={prev or 'builtin.poly_build'} if prev else None, separator=(i == 0), group=False)
+        prev = cls.bl_idname
+    if cur: set_active_tool(cur)
+
+
+class RETOPOQUICK_OT_keymap_reset(bpy.types.Operator):
+    """Give this action its default keys back (all actions: Reset All)"""
+    bl_idname = 'retopoquick.keymap_reset'
+    bl_label = 'Reset Keys'
+    bl_options = {'INTERNAL'}
+    action: bpy.props.StringProperty()
+
+    def execute(self, context):
+        from ..config.keymaps import reset_keymap, reset_all_keymaps, save_custom_keymaps
+        if self.action: reset_keymap(self.action)
+        else: reset_all_keymaps()
+        save_custom_keymaps()
+        rebuild_tool_keymaps()
+        return {'FINISHED'}
 
 
 # ----------------------------------------------------------------------------- session values / actions of the tools
@@ -523,10 +592,15 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
                 op.tool, op.method = name, method
                 if arg is not None: op.arg, op.has_arg = arg, True
         controls = CONTROLS.get(name, [])
-        if not controls:
-            layout.label(text='This tool has no settings')
-            return
-        _draw_controls(layout.column(), s, controls)
+        if controls: _draw_controls(layout.column(), s, controls)
+        else: layout.label(text='This tool has no settings')
+        # the mesh actions (P / Alt P / Shift Alt P / Shift S with a RetopoQuick tool)
+        from .native_core import ACTIONS
+        box = layout.box()
+        box.label(text='Selection')
+        grid = box.grid_flow(columns=2, align=True, even_columns=True)
+        for a, label, _, icon in ACTIONS:
+            grid.operator('retopoquick.native_action', text=label, icon=icon).action = a
 
 
 def _target_object(context):
@@ -693,12 +767,30 @@ class VIEW3D_PT_retopoquick_advanced(RQPanel, bpy.types.Panel):
 
     def draw(self, context):
         _draw_controls(self.layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Advanced'] + ADVANCED_CONTROLS)
-        self.layout.operator('cgcookie.retopoflow_keymapeditor', text='Keymap Editor', icon='KEYINGSET')
 
 
-OPERATORS = [RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_session_action, RETOPOQUICK_OT_session_tool, RETOPOQUICK_OT_session_symmetry]
+class VIEW3D_PT_retopoquick_keymap(RQPanel, bpy.types.Panel):
+    '''The keys of the RetopoQuick tools (the former keymap editor window): LMB gestures are the tools'
+    own; these are the extra keys. A change is saved and the toolbar tools take it at once.'''
+    bl_label = 'Keymap'
+    bl_parent_id = 'VIEW3D_PT_retopoquick'
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        from .native_core import native_actions
+        s = context.window_manager.retopoquick
+        col = self.layout.column(align=True)
+        for action in native_actions():
+            row = col.row(align=True)
+            row.prop(s, keymap_prop_name(action), text=action.title())
+            row.operator(RETOPOQUICK_OT_keymap_reset.bl_idname, text='', icon='LOOP_BACK').action = action
+        self.layout.operator(RETOPOQUICK_OT_keymap_reset.bl_idname, text='Reset All', icon='LOOP_BACK').action = ''
+
+
+OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_session_action, RETOPOQUICK_OT_session_tool, RETOPOQUICK_OT_session_symmetry]
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
-          VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced]
+          VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
+          VIEW3D_PT_retopoquick_keymap]
 
 
 # ----------------------------------------------------------------------------- register

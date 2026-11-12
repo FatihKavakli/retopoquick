@@ -266,7 +266,7 @@ def driver_smartfill():
         ev('MOUSEMOVE', 'NOTHING', (p[0] + k, p[1])); yield 0.15
     rq = NC().RQNative.instance
     hover = getattr(rq, '_rg_hover', None) if rq else None
-    status = getattr(rq, '_status', None) if rq else None
+    status = getattr(rq, '_statusbar_raw', None) if rq else None
     record('Smart Fill with native Draw: hovering the empty region shows its ghost fill and the hint in the status bar',
            hover is not None and status and 'Smart Fill' in status, {'status': status})
     c0 = counts(None)

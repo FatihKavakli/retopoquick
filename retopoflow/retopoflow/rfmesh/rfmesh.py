@@ -148,6 +148,9 @@ class RFMesh():
     def __del__(self):
         RFMesh.delete_count += 1
         # print('RFMesh.__del__', self, RFMesh.create_count, RFMesh.delete_count)
+        # Blender's edit BMesh is not ours to free: its Python object is shared (bmesh.from_edit_mesh
+        # returns the same one), so freeing it here would invalidate it for whoever wraps it next
+        if getattr(self, 'edit_backed', False): return
         self.bme.free()
 
     ##########################################################
@@ -1998,12 +2001,16 @@ class RFTarget(RFMesh):
 #         self.snap_verts_filter(nearest, lambda v: v.unselect)
 
     def pin_selected(self):
+        # (the pin layer is added before the loop: adding it invalidates the element references)
+        if self.layer_pin is None and any(v.select for v in self.bme.verts): self.new_pin_layer()
         for v in self.iter_verts():
             if v.select: v.pinned = True
     def unpin_selected(self):
+        if self.layer_pin is None: return
         for v in self.iter_verts():
             if v.select: v.pinned = False
     def unpin_all(self):
+        if self.layer_pin is None: return
         for v in self.iter_verts():
             v.pinned = False
 
