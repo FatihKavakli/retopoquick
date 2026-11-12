@@ -208,7 +208,7 @@ class RFMeshRender():
         mirror_y = 'y' in mirror_axes
         mirror_z = 'z' in mirror_axes
 
-        layer_pin = self.rfmesh.layer_pin
+        layer_pin = getattr(self.rfmesh, 'layer_pin', None)
 
         def gather(verts, edges, faces, static):
             vert_count = 100_000

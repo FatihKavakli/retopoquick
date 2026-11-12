@@ -128,6 +128,11 @@ class RetopoFlow(
         sw = StopWatch()
 
         RetopoFlow.instance = self
+        try:
+            from .native_core import RQNative
+            RQNative.free_instance()        # (phase 3b: no native tool context beside a session)
+        except Exception as e:
+            print(f'RetopoQuick: native context: {e}')
 
         keymaps = get_keymaps(force_reload=True)
         self.actions = ActionHandler(self.context, keymaps)

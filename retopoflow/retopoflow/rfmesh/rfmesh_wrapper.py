@@ -182,10 +182,17 @@ class RFVert(BMElemWrapper):
 
     @property
     def pinned(self):
-        return bool(self.bmelem[self.rftarget.layer_pin])
+        layer = self.rftarget.layer_pin
+        return layer is not None and bool(self.bmelem[layer])
     @pinned.setter
     def pinned(self, v):
-        self.bmelem[self.rftarget.layer_pin] = 1 if bool(v) else 0
+        layer = self.rftarget.layer_pin
+        if layer is None:
+            if not v: return                      # (no layer: nothing is pinned)
+            i = self.bmelem.index
+            layer = self.rftarget.new_pin_layer()  # (invalidates element references: by index)
+            self.bmelem = self.rftarget.bme.verts[i]
+        self.bmelem[layer] = 1 if bool(v) else 0
 
     @property
     def seam(self):

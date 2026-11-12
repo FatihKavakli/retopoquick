@@ -107,6 +107,20 @@ def wait_session(timeout=120):
     yield 0.2
 
 
+def native_sources():
+    '''The sources a native tool uses here (the same rule as the native tool context).'''
+    BO = M('retopoflow.retopoflow.rf.rf_blender_objects').RetopoFlow_Blender_Objects
+    ed = bpy.context.edit_object
+    return sorted(o.name for o in BO.get_sources(ignore_unused_mark=True) if o is not ed)
+
+
+def wait_draw():
+    '''Add > Mesh > RetopoQuick ends with Draw as the active tool (phase 3b: native, no session).'''
+    t0 = time.time()
+    while M('retopoflow.retopoflow.native_ui').active_tool_idname() != 'retopoquick.draw' and time.time() - t0 < 10: yield 0.2
+    yield 0.5
+
+
 def end_session(cancel=False):
     rf = RF().instance
     if rf is None: return
@@ -156,9 +170,8 @@ def phase_basic():
     yield 0.3
     before_objs = {o.name for o in bpy.data.objects}
     r = run_op()
-    yield from wait_session()
-    rf = RF().instance
-    tgt = new_target(before_objs)                  # (in a session the active object is RF's own rotate helper)
+    yield from wait_draw()
+    tgt = new_target(before_objs)
     record('target: created empty (0 / 0 / 0), named RetopoQuick_Retopo, in the source collection (Edit Mode: checked after the session below)',
            'FINISHED' in r and tgt is not None and tgt.name == 'RetopoQuick_Retopo' and geom(tgt) == (0, 0, 0)
            and coll in tgt.users_collection,
@@ -167,33 +180,25 @@ def phase_basic():
            tgt.retopoquick_is_target and tgt.retopoquick_source == src and not src.retopoquick_is_target, {})
     record('source: unchanged (geometry, modifier not applied, transform), still visible',
            snapshot(src) == before and src.visible_get() and src.modifiers.get('Subdivision') is not None, {'modifiers': [m.type for m in src.modifiers]})
-    names = sorted(s.obj.name for s in rf.rfsources) if rf else None
-    record('session: started with the Draw tool; its only source is the captured object (not the other selected mesh, not the target)',
-           rf is not None and rf.rftool.name == 'PolyPen' and rf.rftool.label == 'Draw' and names == ['HighPoly_Head'],
-           {'tool': rf.rftool.label if rf else None, 'sources': names})
+    names = native_sources()
+    NU = M('retopoflow.retopoflow.native_ui')
+    record('Draw is the active tool (native, no session); its only source is the captured object (not the other selected mesh, not the target)',
+           RF().instance is None and NU.active_tool_idname() == 'retopoquick.draw' and tgt.mode == 'EDIT' and names == ['HighPoly_Head'],
+           {'toolbar': NU.active_tool_idname(), 'sources': names})
     # draw on the empty target with real Ctrl LMB clicks (Draw tool): first vertex, edge, face
     win, area, region = view3d()
     P = lambda x, y: location_3d_to_region_2d(region, area.spaces.active.region_3d, Vector((x, y, 0)))
     counts = []
-    if '--debug' in ARGS:
-        A = type(rf.actions)._actions
-        ou = A.update
-        def upd(context, event, *a, **k):
-            r = ou(context, event, *a, **k)
-            if event.type not in ('TIMER', 'TIMER_REPORT', 'NONE', 'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'):
-                print('EVT', event.type, event.value, 'just', A.just_pressed, 'mouse', A.mouse, 'fsm', rf.fsm.state, 'tool', rf.rftool._fsm.state, 'under', rf.document._under_mouse, 'hit', rf.actions.hit_pos)
-            return r
-        A.update = upd
     for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         yield from click(P(x, y), ctrl=True)
-        bm = rf.rftarget.bme
+        bm = bmesh.from_edit_mesh(tgt.data)
         counts.append((len(bm.verts), len(bm.edges), len(bm.faces)))
-    zs = [abs(Vector(rf.rftarget.xform.l2w_point(v.co)).z / rf.unit_scaling_factor) for v in rf.rftarget.bme.verts]
+    zs = [abs((tgt.matrix_world @ v.co).z) for v in bmesh.from_edit_mesh(tgt.data).verts] or [1.0]
     record('empty target: Ctrl LMB with Draw makes the first vertex, then an edge, then a face, snapped to the source',
            counts[0] == (1, 0, 0) and counts[1] == (2, 1, 0) and counts[-1][2] >= 1 and max(zs) < 1e-3, {'verts / edges / faces after each click': counts, 'max |z|': round(max(zs), 6)})
-    yield from end_session()
+    bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.mode_set(mode='EDIT')       # (the edit mesh is written)
     drawn = geom(tgt)
-    record('leaving the session keeps the drawn mesh in Edit Mode; no session left running', drawn[2] >= 1 and RF().instance is None and tgt.mode == 'EDIT', {'geometry': drawn})
+    record('the drawn mesh is the Edit Mode mesh itself; no session at any point', drawn[2] >= 1 and RF().instance is None and tgt.mode == 'EDIT', {'geometry': drawn})
     # Tab out, rename both, Tab back, continue: still recognised, same source
     bpy.ops.object.mode_set(mode='OBJECT')
     tgt.name = 'Head_LowPoly'; src.name = 'Head_Sculpt'
@@ -237,14 +242,12 @@ def phase_edit_mode_and_names():
     yield 0.3
     before_objs = {o.name for o in bpy.data.objects}
     r = run_op()
-    yield from wait_session()
-    rf = RF().instance
-    tgt = new_target(before_objs)                  # (in a session the active object is RF's own rotate helper)
-    names = sorted(s.obj.name for s in rf.rfsources) if rf else None
+    yield from wait_draw()
+    tgt = new_target(before_objs)
+    names = native_sources()
     record('from Edit Mode of the source: the edited object is the source; the name is made unique (.001), nothing overwritten',
            'FINISHED' in r and tgt.name == 'RetopoQuick_Retopo.001' and tgt.retopoquick_source == src and src.mode == 'OBJECT'
            and bpy.data.objects.get('RetopoQuick_Retopo') == existing and names == ['Statue'], {'target': tgt.name, 'sources': names})
-    yield from end_session(cancel=True)
 
 
 def phase_undo():
@@ -256,8 +259,7 @@ def phase_undo():
     bpy.ops.ed.undo_push(message='before')
     yield 0.2
     run_op()
-    yield from wait_session()
-    yield from end_session(cancel=True)
+    yield from wait_draw()
     made = bpy.data.objects.get('RetopoQuick_Retopo') is not None
     win, area, region = view3d()
     steps = 0
@@ -299,6 +301,9 @@ def phase_failures():
 
 
 def driver():
+    # (the window's first simulated click is taken by the window activation: one before the test)
+    reset_scene()
+    yield from click((30, 30))
     yield from phase_menu()
     yield from phase_basic()
     yield from phase_edit_mode_and_names()

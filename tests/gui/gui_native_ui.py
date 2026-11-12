@@ -124,7 +124,7 @@ def phase2():
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     tools_w0 = next(r for r in area.regions if r.type == 'TOOLS').width
-    N().set_active_tool('retopoquick.draw')
+    N().set_active_tool('retopoquick.build')
     yield from wait(session_ready)
     rf = RF().instance
     if rf is None:
@@ -215,7 +215,7 @@ def phase3a():
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     view = next(r for r in area.regions if r.type == 'WINDOW')
     ov = {'window': win, 'area': area, 'region': view}
-    N().set_active_tool('retopoquick.draw')
+    N().set_active_tool('retopoquick.build')
     yield from wait(session_ready)
     rf = RF().instance
     if rf is None:
@@ -277,6 +277,28 @@ def phase3a():
            and bm.verts.layers.int.get('pin') is None,
            {'mode': tgt.mode, 'faces': len(bm.faces), 'select mode': tuple(bpy.context.tool_settings.mesh_select_mode),
             'pin layer': bm.verts.layers.int.get('pin') is not None})
+    N().set_active_tool('builtin.select_box'); yield 0.5
+
+
+def phase3b():
+    hole_scene()
+    tgt = bpy.data.objects['nu_target']
+    yield 0.5
+    N().set_active_tool('retopoquick.build')
+    yield from wait(session_ready)
+    rf = RF().instance
+    if rf is None:
+        record('phase 3b: session started', False, {}); return
+    clean_session_ui()
+    yield 0.3
+    f0 = len(bmesh.from_edit_mesh(tgt.data).faces)
+    N().set_active_tool('retopoquick.draw')
+    yield from wait(lambda: RF().instance is None, 15)
+    yield 1.0
+    record('3b: choosing Draw during a session ends the session (its work kept, still in Edit Mode); Draw stays the tool, natively',
+           RF().instance is None and N().active_tool_idname() == 'retopoquick.draw' and tgt.mode == 'EDIT'
+           and len(bmesh.from_edit_mesh(tgt.data).faces) == f0,
+           {'session': RF().instance is not None, 'toolbar': N().active_tool_idname(), 'mode': tgt.mode})
     N().set_active_tool('builtin.select_box'); yield 0.5
 
 
@@ -378,11 +400,11 @@ def driver():
     bpy.ops.object.mode_set(mode='OBJECT'); yield 0.3
     bpy.ops.object.mode_set(mode='EDIT'); yield 1.0
     stale = RF().instance is not None
-    N().set_active_tool('retopoquick.draw')
+    N().set_active_tool('retopoquick.build')
     yield from wait(session_ready)
     rf = RF().instance
-    record('Edit -> Object -> Edit: no session left or started by itself; choosing Draw starts it again with Draw',
-           not stale and rf is not None and rf.rftool.name == 'PolyPen', {'tool': rf.rftool.label if rf else None})
+    record('Edit -> Object -> Edit: no session left or started by itself; choosing Build starts it again with Build',
+           not stale and rf is not None and rf.rftool.name == 'PolyStrips', {'tool': rf.rftool.label if rf else None})
     if rf: clean_session_ui()
     yield from end_session()
 
@@ -404,15 +426,12 @@ def driver():
     region = next(r for r in area.regions if r.type == 'WINDOW')
     with bpy.context.temp_override(window=win, area=area, region=region):
         bpy.ops.cgcookie.retopoflow_add_mesh('INVOKE_DEFAULT')
-    yield from wait(session_ready)
-    rf = RF().instance
-    yield 0.5
-    record('Add > Mesh > RetopoQuick: session with Draw, toolbar shows Draw', rf is not None and rf.rftool.name == 'PolyPen'
-           and N().active_tool_idname() == 'retopoquick.draw', {'toolbar': N().active_tool_idname()})
-    if rf: clean_session_ui()
-    yield from end_session()
+    yield 1.0
+    record('Add > Mesh > RetopoQuick: Draw is the active tool, natively (no session)', RF().instance is None
+           and N().active_tool_idname() == 'retopoquick.draw', {'toolbar': N().active_tool_idname(), 'session': RF().instance is not None})
     yield from phase2()
     yield from phase3a()
+    yield from phase3b()
 
 
 GEN = None

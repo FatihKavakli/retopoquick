@@ -1,0 +1,316 @@
+"""G: phase 3b, native Draw in real Blender: no session, each gesture a Blender operator / undo step.
+
+    blender --factory-startup --enable-event-simulate --python tests/gui/gui_native_draw.py -- --out tests/_out/gui_native_draw.json
+
+Real events (window.event_simulate) go through Blender's own keymaps to the tool's keymap.
+Writes JSON; exits.
+"""
+
+import json
+import sys
+import time
+import traceback
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path: sys.path.insert(0, str(REPO))
+sys.dont_write_bytecode = True
+
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+from bpy_extras.view3d_utils import location_3d_to_region_2d  # noqa: E402
+from mathutils import Quaternion, Vector  # noqa: E402
+
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+LOGFILE = ARGS[ARGS.index('--log') + 1] if '--log' in ARGS else None
+OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_native_draw.json'
+results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': []}
+
+
+def M(name): return sys.modules[name]
+def N(): return M('retopoflow.retopoflow.native_ui')
+def NC(): return M('retopoflow.retopoflow.native_core')
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+
+
+def record(name, ok, detail=None):
+    results['scenarios'].append({'name': name, 'ok': bool(ok), 'detail': detail or {}})
+    print('SCENARIO', 'ok  ' if ok else 'FAIL', name, detail or '')
+
+
+def view3d():
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    return win, area, next(r for r in area.regions if r.type == 'WINDOW')
+
+
+def scene():
+    if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
+    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=30, y_segments=30, size=4.0)
+    me = bpy.data.meshes.new('nd_source'); bm.to_mesh(me); bm.free()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new('nd_source', me))
+    me = bpy.data.meshes.new('nd_target')
+    tgt = bpy.data.objects.new('nd_target', me); bpy.context.scene.collection.objects.link(tgt)
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    tgt.select_set(True); bpy.context.view_layer.objects.active = tgt
+    bpy.ops.object.mode_set(mode='EDIT')
+    win, area, region = view3d()
+    r3d = area.spaces.active.region_3d
+    r3d.view_perspective = 'ORTHO'; r3d.view_rotation = Quaternion((1, 0, 0, 0)); r3d.view_location = (0, 0, 0); r3d.view_distance = 10.0
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='test scene')
+    return tgt
+
+
+def P(x, y):
+    win, area, region = view3d()
+    return location_3d_to_region_2d(region, area.spaces.active.region_3d, Vector((x, y, 0)))
+
+
+def ev(kind, value, xy, **mods):
+    win, area, region = view3d()
+    win.event_simulate(kind, value, x=int(region.x + xy[0]), y=int(region.y + xy[1]), **mods)
+
+
+def ctrl_click(x, y):
+    p = P(x, y)
+    ev('MOUSEMOVE', 'NOTHING', p); yield 0.1
+    ev('LEFT_CTRL', 'PRESS', p, ctrl=True); yield 0.1
+    ev('MOUSEMOVE', 'NOTHING', (p[0] + 1, p[1]), ctrl=True); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', p, ctrl=True); yield 0.1
+    ev('LEFTMOUSE', 'RELEASE', p, ctrl=True); yield 0.1
+    ev('LEFT_CTRL', 'RELEASE', p); yield 0.1
+    yield 0.3
+
+
+def counts(obj):
+    obj = bpy.data.objects['nd_target']        # (Blender's undo replaces the object)
+    bm = bmesh.from_edit_mesh(obj.data)
+    return (len(bm.verts), len(bm.edges), len(bm.faces))
+
+
+def driver():
+    tgt = scene()
+    yield 0.5
+    # (the window's first simulated click is taken by the window activation: one before the tool)
+    ev('MOUSEMOVE', 'NOTHING', P(-3, -3)); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', P(-3, -3)); yield 0.1
+    ev('LEFTMOUSE', 'RELEASE', P(-3, -3)); yield 0.3
+    N().set_active_tool('retopoquick.draw')
+    yield 1.0
+    record('choosing Draw in the toolbar starts no session (no modal operator)', RF().instance is None and N().active_tool_idname() == 'retopoquick.draw',
+           {'session': RF().instance is not None})
+    # Ctrl click: a vertex on the surface
+    c0 = counts(tgt)
+    yield from ctrl_click(0.5, 0.5)
+    c1 = counts(tgt)
+    bm = bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data)
+    v = bm.verts[0].co.copy() if bm.verts else None
+    record('Ctrl click with Draw puts a vertex on the surface, in the edit mesh, no session',
+           c1[0] == c0[0] + 1 and v is not None and abs(v.x - 0.5) < 0.05 and abs(v.y - 0.5) < 0.05 and RF().instance is None,
+           {'counts': [c0, c1], 'vertex': list(v) if v else None})
+    yield from ctrl_click(1.5, 0.5)
+    c2 = counts(tgt)
+    record('a second Ctrl click adds a vertex and an edge to it', c2[0] == c1[0] + 1 and c2[1] == c1[1] + 1, {'counts': [c1, c2]})
+    # Blender's own undo / redo
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo()
+    yield 0.5
+    c3 = counts(tgt)
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.redo()
+    yield 0.5
+    c4 = counts(tgt)
+    record("Blender's undo takes the last gesture back, redo puts it back (each gesture one Blender undo step)",
+           c3 == c1 and c4 == c2, {'after undo': c3, 'after redo': c4})
+    # after undo / redo the tool keeps working (the context follows Blender's new edit mesh)
+    yield from ctrl_click(1.5, 1.5)
+    c5 = counts(tgt)
+    record('after undo / redo Draw keeps working on the edit mesh', c5[0] == c4[0] + 1, {'counts': [c4, c5]})
+    # Blender's own operators work with the tool active (no session lock): select all, delete
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.delete(type='VERT')
+    yield 0.3
+    yield from ctrl_click(-1.0, -1.0)
+    c6 = counts(tgt)
+    record("Blender's own operators work while Draw is active; Draw continues on their result", c6 == (1, 0, 0), {'counts': c6})
+    yield from driver_more()
+
+
+def grid_target(n=4, size=0.5, z=0.0):
+    """Replace the target's edit mesh with an n x n quad grid (centered), all deselected."""
+    obj = bpy.data.objects['nd_target']
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.clear()
+    vs = [[bm.verts.new(((i - n / 2) * size, (j - n / 2) * size, z)) for j in range(n + 1)] for i in range(n + 1)]
+    for i in range(n):
+        for j in range(n):
+            bm.faces.new((vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]))
+    for e in list(bm.verts) + list(bm.edges) + list(bm.faces): e.select = False
+    bmesh.update_edit_mesh(obj.data, loop_triangles=True, destructive=True)
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='test grid')
+
+
+class V:
+    '''A vertex's state, read at once (a BMVert reference does not survive Blender's undo).'''
+    def __init__(self, v): self.co, self.select = v.co.copy(), v.select
+
+
+def vert_at(x, y):
+    bm = bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data)
+    bm.verts.ensure_lookup_table()
+    return V(min(bm.verts, key=lambda v: (v.co.x - x) ** 2 + (v.co.y - y) ** 2))
+
+
+def click(x, y, **mods):
+    p = P(x, y)
+    ev('MOUSEMOVE', 'NOTHING', p, **mods); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', p, **mods); yield 0.1
+    ev('LEFTMOUSE', 'RELEASE', p, **mods); yield 0.3
+
+
+def drag(x0, y0, x1, y1, steps=6, cancel=False):
+    p0, p1 = P(x0, y0), P(x1, y1)
+    ev('MOUSEMOVE', 'NOTHING', p0); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', p0); yield 0.1
+    for i in range(1, steps + 1):
+        ev('MOUSEMOVE', 'NOTHING', (p0[0] + (p1[0] - p0[0]) * i / steps, p0[1] + (p1[1] - p0[1]) * i / steps)); yield 0.08
+    if cancel:
+        ev('ESC', 'PRESS', p1); yield 0.1
+        ev('ESC', 'RELEASE', p1); yield 0.1
+    ev('LEFTMOUSE', 'RELEASE', p1); yield 0.3
+
+
+def with_mod(key, flag, x, y, clicks):
+    p = P(x, y)
+    ev('MOUSEMOVE', 'NOTHING', p); yield 0.1
+    ev(key, 'PRESS', p, **{flag: True}); yield 0.1
+    for (cx, cy) in clicks:
+        q = P(cx, cy)
+        ev('MOUSEMOVE', 'NOTHING', q, **{flag: True}); yield 0.15
+        ev('MOUSEMOVE', 'NOTHING', (q[0] + 1, q[1]), **{flag: True}); yield 0.15
+        ev('LEFTMOUSE', 'PRESS', q, **{flag: True}); yield 0.1
+        ev('LEFTMOUSE', 'RELEASE', q, **{flag: True}); yield 0.25
+    ev(key, 'RELEASE', p); yield 0.3
+
+
+def driver_more():
+    win, area, region = view3d()
+    grid_target()
+    yield 0.3
+    # click on a vertex selects it (the edit mesh's own selection)
+    yield from click(0.0, 0.0)
+    v = vert_at(0.0, 0.0)
+    sel = [x for x in bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data).verts if x.select]
+    record('click on a vertex selects it (the edit mesh selection, what Blender shows and uses)', v.select and len(sel) == 1, {'selected': len(sel)})
+    # drag the selected vertex: it moves along the surface; one undo step
+    yield from drag(0.0, 0.0, 0.2, 0.15)
+    v = vert_at(0.2, 0.15)
+    record('dragging the selected vertex moves it on the surface', abs(v.co.x - 0.2) < 0.06 and abs(v.co.y - 0.15) < 0.06 and abs(v.co.z) < 1e-3, {'vertex': list(v.co)})
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo()
+    yield 0.4
+    v = vert_at(0.0, 0.0)
+    record("Blender's undo puts the dragged vertex back", v.co.length < 1e-4, {'vertex': list(v.co)})
+    # Esc during the drag cancels it
+    yield from click(0.0, 0.0)
+    yield from drag(0.0, 0.0, 0.2, 0.2, cancel=True)
+    v = vert_at(0.0, 0.0)
+    record('Esc during the drag cancels the move', v.co.length < 1e-4, {'vertex': list(v.co)})
+    # Shift + click on a quad strip: an edge loop
+    c0 = counts(None)
+    yield from with_mod('LEFT_SHIFT', 'shift', 0.1, 0.4, [(0.1, 0.4)])
+    c1 = counts(None)
+    record('Shift click on the quad grid inserts an edge loop (Draw loop cut)', c1[2] > c0[2] and c1[0] > c0[0], {'counts': [c0, c1]})
+    # Alt: Cut; two Alt clicks across a face split it
+    c2 = counts(None)
+    yield from with_mod('LEFT_ALT', 'alt', -0.25, -0.75, [(-0.25, -1.0), (-0.25, -0.5)])
+    c3 = counts(None)
+    rq = NC().RQNative.instance
+    record('Alt with Draw: Cut; Alt clicks cut across a face; releasing Alt is Draw again', c3[1] > c2[1] and rq is not None and rq.rftool.name == 'PolyPen',
+           {'counts': [c2, c3], 'tool': rq.rftool.name if rq else None})
+    errs = [l for l in open(LOGFILE, encoding='utf-8', errors='replace')] if LOGFILE else []
+    yield from driver_smartfill()
+    record('the tool previews draw without errors (draw handler)', not any('RetopoQuick native draw' in l for l in errs), {})
+
+
+def hole_target():
+    """A 6 x 6 quad grid with a 2 x 2 hole in the middle (an empty closed region for Smart Fill)."""
+    obj = bpy.data.objects['nd_target']
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.clear()
+    n, sz = 6, 0.5
+    vs = [[bm.verts.new((-1.5 + i * sz, -1.5 + j * sz, 0.0)) for j in range(n + 1)] for i in range(n + 1)]
+    for i in range(n):
+        for j in range(n):
+            if not (2 <= i < 4 and 2 <= j < 4): bm.faces.new((vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]))
+    bm.verts.remove(vs[3][3])                        # (the hole's middle vertex has no faces: not part of the mesh)
+    for e in list(bm.verts) + list(bm.edges) + list(bm.faces): e.select = False
+    bmesh.update_edit_mesh(obj.data, loop_triangles=True, destructive=True)
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='test hole')
+
+
+def driver_smartfill():
+    hole_target()
+    yield 0.3
+    p = P(0.1, 0.15)
+    for k in range(3):
+        ev('MOUSEMOVE', 'NOTHING', (p[0] + k, p[1])); yield 0.15
+    rq = NC().RQNative.instance
+    hover = getattr(rq, '_rg_hover', None) if rq else None
+    status = getattr(rq, '_status', None) if rq else None
+    record('Smart Fill with native Draw: hovering the empty region shows its ghost fill and the hint in the status bar',
+           hover is not None and status and 'Smart Fill' in status, {'status': status})
+    c0 = counts(None)
+    n0 = len(NC().TRACE)
+    ev('LEFTMOUSE', 'PRESS', p); yield 0.03
+    ev('LEFTMOUSE', 'RELEASE', p); yield 0.03
+    ev('LEFTMOUSE', 'PRESS', p); yield 0.03
+    ev('LEFTMOUSE', 'RELEASE', p); yield 0.4
+    c1 = counts(None)
+    results['meta']['dbl'] = [list(map(str, x)) for x in NC().TRACE[n0:]]
+    record('double-click over the ghost creates the fill (one Blender undo step)', c1[2] > c0[2], {'counts': [c0, c1]})
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo()
+    yield 0.4
+    c2 = counts(None)
+    record("Blender's undo takes the fill back", c2 == c0, {'counts': c2})
+
+
+GEN = None
+
+
+def tick():
+    global GEN
+    try:
+        if GEN is None:
+            import retopoflow
+            retopoflow.register()
+            o = M('retopoflow.config.options').options
+            o['welcome'] = False
+            GEN = driver()
+            return 0.5
+        return next(GEN)
+    except StopIteration:
+        pass
+    except Exception:
+        results['errors'].append(traceback.format_exc())
+    try: results['trace'] = [list(map(str, x)) for x in NC().TRACE[-120:]]
+    except Exception: pass
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(results, indent=2, default=str), encoding='utf-8')
+    print('ND_DONE', OUT)
+    bpy.ops.wm.quit_blender()
+    return None
+
+
+bpy.app.timers.register(tick, first_interval=1.0, persistent=True)

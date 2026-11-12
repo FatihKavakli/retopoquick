@@ -279,13 +279,26 @@ def _make_session_prop(tool, attr, label, tip, lo, hi):
 
 # ----------------------------------------------------------------------------- toolbar tools
 
+def _is_native(name):
+    from .native_core import NATIVE_TOOLS
+    return name in NATIVE_TOOLS
+
+
+def _native_keymap(name):
+    from .native_core import tool_keymap
+    return tool_keymap(name) if _is_native(name) else ()
+
+
 def _make_tool(idname, name, icon):
     label = identity.tool_label(name)
     desc = identity.tool_description(name)
     return type(f'RETOPOQUICK_TOOL_{label}', (bpy.types.WorkSpaceTool,), {
         'bl_space_type': 'VIEW_3D', 'bl_context_mode': 'EDIT_MESH',
-        'bl_idname': idname, 'bl_label': label, 'bl_description': f'{desc}.\nStarts {identity.PRODUCT_NAME} with {label}',
-        'bl_icon': icon, 'bl_widget': None, 'bl_keymap': (),
+        'bl_idname': idname, 'bl_label': label,
+        'bl_description': f'{desc}.' if _is_native(name) else f'{desc}.\nStarts {identity.PRODUCT_NAME} with {label}',
+        'bl_icon': icon, 'bl_widget': None,
+        # phase 3b: a native tool's keymap calls its gestures; the others start the session
+        'bl_keymap': _native_keymap(name),
     })
 
 
@@ -326,7 +339,7 @@ def set_active_tool(idname, context=None):
         return False
 
 
-_state = {'refused': None, 'ended': None, 'session': None, 'user_tool': None}
+_state = {'refused': None, 'ended': None, 'session': None, 'user_tool': None, 'native_after': None}
 
 
 def _session():
@@ -354,6 +367,13 @@ def watch_tools():
             # phase 3a: the target stays in Edit Mode, the toolbar is the session's tool switch
             cur = rf.rftool.host if getattr(rf.rftool, 'embedded', False) else rf.rftool.name
             want = IDNAME_TO_TOOL.get(idname)
+            from .native_core import NATIVE_TOOLS
+            if want in NATIVE_TOOLS and want != cur and idname != _state.get('last_idname'):
+                # a native tool chosen during a session: the session ends (its work kept), the tool runs natively
+                _state['last_idname'] = idname
+                _state['native_after'] = idname          # (the session's end restores the toolbar: this tool again)
+                rf.done()
+                return 0.2
             if want and want != cur and idname != _state.get('last_idname'):
                 tool = next((t for t in rf.rftools if t.name == want), None)          # toolbar -> session
                 if tool: rf.select_rftool(tool)
@@ -366,6 +386,11 @@ def watch_tools():
         if _state['ended'] is not None:
             if idname == _state['ended']: return 0.25         # the tool the session just ended with: not again
             _state['ended'] = None
+        from .native_core import NATIVE_TOOLS, RQNative
+        if IDNAME_TO_TOOL.get(idname) in NATIVE_TOOLS:
+            return 0.25                                   # (phase 3b: a native tool, no session)
+        if RQNative.instance is not None and IDNAME_TO_TOOL.get(idname) not in NATIVE_TOOLS:
+            RQNative.free_instance()                       # another tool: the native context goes
         if idname not in IDNAME_TO_TOOL or ctx.mode != 'EDIT_MESH':
             _state['refused'] = None
             return 0.25
@@ -392,10 +417,16 @@ def on_session_end():
     '''The session ended: the toolbar goes back to Select Box (else the watcher would start it again).'''
     _state['ended'] = active_tool_idname()           # until the toolbar shows another tool
     back = _state.get('user_tool') or FALLBACK_TOOL
+    native_after, _state['native_after'] = _state.get('native_after'), None
     _state['session'] = _state['user_tool'] = None
     def later():
         try:
-            if active_tool_idname() in IDNAME_TO_TOOL: set_active_tool(back)
+            from .native_core import NATIVE_TOOLS
+            cur = active_tool_idname()
+            if native_after:
+                if cur != native_after: set_active_tool(native_after)
+                _state['ended'] = None
+            elif cur in IDNAME_TO_TOOL and IDNAME_TO_TOOL[cur] not in NATIVE_TOOLS: set_active_tool(back)
         except Exception as e:
             print(f'RetopoQuick: could not reset the active tool: {e}')
         return None
@@ -656,6 +687,8 @@ def register():
     bpy.utils.register_class(RetopoQuickSettings)
     bpy.types.WindowManager.retopoquick = bpy.props.PointerProperty(type=RetopoQuickSettings)
     for cls in OPERATORS: bpy.utils.register_class(cls)
+    from . import native_core
+    native_core.register()
     for cls in PANELS: bpy.utils.register_class(cls)
     prev = None
     for i, cls in enumerate(TOOL_CLASSES):
@@ -667,6 +700,8 @@ def register():
 
 def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
+    from . import native_core
+    native_core.unregister()
     for cls in reversed(TOOL_CLASSES):
         try: bpy.utils.unregister_tool(cls)
         except Exception: pass

@@ -530,16 +530,14 @@ if import_succeeded:
                 self.report({'ERROR'}, f'RetopoQuick: could not create the retopology mesh ({e})')
                 return {'CANCELLED'}
             self.report({'INFO'}, f'RetopoQuick: "{obj.name}" on "{src.name}"')
-            # the session (source snapping, overlays, tools), starting with Draw; if it cannot start here
-            # (no 3D View region, background), the target stays ready in Edit Mode
+            # Draw is the active tool (phase 3b: a native tool, no session); without a 3D View (background)
+            # the target stays ready in Edit Mode
             try:
-                if bpy.ops.cgcookie.retopoflow_polypen.poll():
-                    bpy.ops.ed.undo_push(message='Add RetopoQuick')
-                    bpy.ops.cgcookie.retopoflow_polypen('INVOKE_DEFAULT')
-                    from . import native_ui
-                    native_ui.set_active_tool('retopoquick.draw', context)     # the toolbar shows Draw
+                bpy.ops.ed.undo_push(message='Add RetopoQuick')
+                from . import native_ui
+                native_ui.set_active_tool('retopoquick.draw', context)
             except Exception as e:
-                print(f'RetopoQuick: target created; the session did not start: {e}')
+                print(f'RetopoQuick: target created; Draw could not be selected: {e}')
             return {'FINISHED'}
 
     def _add_mesh_menu(self, context):

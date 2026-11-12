@@ -1438,12 +1438,13 @@ class RFTarget(RFMesh):
 
     @staticmethod
     @profiler.function
-    def new(obj:bpy.types.Object, unit_scaling_factor):
+    def new(obj:bpy.types.Object, unit_scaling_factor, *, auto_pin_layer=True):
         assert type(obj) is bpy.types.Object and type(obj.data) is bpy.types.Mesh, f'{obj} must be mesh object'
 
         RFTarget.creating = True
         rftarget = RFTarget()
         del RFTarget.creating
+        rftarget.auto_pin_layer = auto_pin_layer
         rftarget.__setup__(obj, unit_scaling_factor=unit_scaling_factor)
         rftarget.rewrap()
 
@@ -1474,6 +1475,9 @@ class RFTarget(RFMesh):
         # M16: remember whether the user's mesh already had RF's 'pin' attribute; the layer RF
         # adds for the session is removed again on write when nothing is pinned
         self._pin_attr_existed = rftarget_copy._pin_attr_existed if rftarget_copy else ('pin' in obj.data.attributes)
+        # phase 3b: native tools never end a session that could take the layer out again, so they
+        # do not add it: it exists only once something is pinned (see layer_pin, RFVert.pinned)
+        self.auto_pin_layer = rftarget_copy.auto_pin_layer if rftarget_copy else getattr(self, 'auto_pin_layer', True)
         super().__setup__(obj, bme=bme, deform=False)
         # create the pin layer now: adding a BMesh custom-data layer invalidates every existing
         # element reference, so creating it lazily (on the first `pinned` access, e.g. inside
@@ -1492,7 +1496,16 @@ class RFTarget(RFMesh):
     @property
     def layer_pin(self):
         il = self.bme.verts.layers.int
-        return il['pin'] if 'pin' in il else il.new('pin')
+        if 'pin' in il: return il['pin']
+        return il.new('pin') if self.auto_pin_layer else None
+
+    def new_pin_layer(self):
+        '''Adds the pin layer (pinning the first vertex natively). Adding a layer invalidates every
+        element reference, so the target is re-wrapped and marked dirty.'''
+        layer = self.bme.verts.layers.int.new('pin')
+        self.bme.verts.ensure_lookup_table(); self.bme.edges.ensure_lookup_table(); self.bme.faces.ensure_lookup_table()
+        self.dirty()
+        return layer
 
     def setup_mirror(self):
         # the wrapper binds to an existing Mirror modifier, or creates one only when a
@@ -1618,7 +1631,7 @@ class RFTarget(RFMesh):
             bpy.data.meshes.remove(tmp)
         self.bme.select_mode = {'FACE', 'EDGE', 'VERT'}
         self.layer_pin
-        bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+        bmesh.update_edit_mesh(self.obj.data, loop_triangles=True, destructive=True)   # (Blender draws the edit mesh from its triangles)
 
     def finish_edit_session(self):
         '''End of the session with an edit-backed target: drop the pin layer if nothing is pinned
@@ -1628,7 +1641,7 @@ class RFTarget(RFMesh):
         if layer is not None and not getattr(self, '_pin_attr_existed', True) and not any(v[layer] for v in self.bme.verts):
             self.bme.verts.layers.int.remove(layer)
         self.bme.select_mode = getattr(self, '_edit_select_mode', None) or {'VERT'}
-        bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+        bmesh.update_edit_mesh(self.obj.data, loop_triangles=True, destructive=True)   # (Blender draws the edit mesh from its triangles)
 
     def commit(self):
         self.restore_state()
@@ -1666,7 +1679,7 @@ class RFTarget(RFMesh):
     def _clean_mesh(self):
         if getattr(self, 'edit_backed', False):
             if not self.bme.is_valid: return        # (Edit Mode was left: Blender wrote the mesh)
-            bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+            bmesh.update_edit_mesh(self.obj.data, loop_triangles=True, destructive=True)   # (Blender draws the edit mesh from its triangles)
             return
         # write in place: the previous copy-and-remove approach deleted the Mesh datablock,
         # and with it every other object sharing that mesh (RF3-001)
