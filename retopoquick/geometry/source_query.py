@@ -166,6 +166,7 @@ class SourceGeometry:
         self.name = obj.name
         self.session_uid = obj.session_uid
         self.data_name = obj.data.name if obj.data else None
+        self.data_ptr = obj.data.as_pointer() if obj.data else 0
         self.bvh = BVHTree.FromObject(obj, depsgraph)      # evaluated, object space, polygon indices
         self._face_data = None                               # read lazily from the evaluated mesh
         self._world_bvh = None                               # (matrix key, BVH) for non-similarity transforms
@@ -206,6 +207,7 @@ class SourceCache:
     def __init__(self):
         self._entries = {}
         self._dirty = set()
+        self._generation = {}            # object name -> count of its geometry changes (depsgraph)
         self.stats = {'builds': 0, 'hits': 0, 'invalidations': 0, 'clears': 0}
 
     # --- handlers ---------------------------------------------------------------------
@@ -235,12 +237,31 @@ class SourceCache:
                 continue
             idb = u.id
             if isinstance(idb, bpy.types.Object):
-                self._dirty.add(idb.name)
+                self._mark(idb.name)
             elif isinstance(idb, bpy.types.ID):
                 # data block (mesh, curve, ...) changed: every cached object using it is stale
-                for name, entry in self._entries.items():
+                for name, entry in list(self._entries.items()):
                     if entry.data_name == idb.name:
-                        self._dirty.add(name)
+                        self._mark(name)
+
+    def _mark(self, name):
+        self._dirty.add(name)
+        self._generation[name] = self._generation.get(name, 0) + 1
+
+    def generation(self, name):
+        '''How many times the object's geometry changed (depsgraph): a key for data derived from it.'''
+        return self._generation.get(name, 0)
+
+    def revalidate(self):
+        '''After Blender's undo / redo: drop only the entries whose object is gone or whose data block
+        was replaced (undo re-reads the data blocks it changes; the ones it does not change keep their
+        address). Rebuilding every source BVH on each undo froze dense scenes for seconds.'''
+        for name, entry in list(self._entries.items()):
+            obj = bpy.data.objects.get(name)
+            ptr = obj.data.as_pointer() if (obj is not None and obj.data) else 0
+            if obj is None or obj.session_uid != entry.session_uid or ptr != entry.data_ptr:
+                del self._entries[name]
+                self._mark(name)
 
     def clear(self):
         self._entries.clear()
@@ -254,7 +275,8 @@ class SourceCache:
         entry = self._entries.get(name)
         stale = (entry is None or name in self._dirty
                  or entry.session_uid != obj.session_uid
-                 or entry.data_name != (obj.data.name if obj.data else None))
+                 or entry.data_name != (obj.data.name if obj.data else None)
+                 or entry.data_ptr != (obj.data.as_pointer() if obj.data else 0))
         if stale:
             if entry is not None:
                 self.stats['invalidations'] += 1
@@ -281,7 +303,7 @@ CACHE = SourceCache()
 def _handler_pairs():
     h = bpy.app.handlers
     return ((h.depsgraph_update_post, _on_depsgraph_update),
-            (h.undo_post, _on_reset), (h.redo_post, _on_reset), (h.load_post, _on_reset))
+            (h.undo_post, _on_undo), (h.redo_post, _on_undo), (h.load_post, _on_reset))
 
 
 @persistent
@@ -292,9 +314,16 @@ def _on_depsgraph_update(scene, depsgraph):
 
 @persistent
 def _on_reset(*_args):
-    # undo/redo/load replace data blocks: nothing cached can be trusted
+    # a file was loaded: nothing cached can be trusted
     for cache in list(_INSTALLED):
         cache.clear()
+
+
+@persistent
+def _on_undo(*_args):
+    # undo / redo replace only the data blocks they change
+    for cache in list(_INSTALLED):
+        cache.revalidate()
 
 
 def uninstall_all():

@@ -45,26 +45,23 @@ from .utils import (
 
 
 class Contour_Ops:
+    _ct_surface_shared = None
+
     # ------------------------------------------------------------------ section methods (M14)
 
     def _ct_surface(self):
         '''World-space triangles + BVH of the snappable sources, cached while their transforms hold.'''
         rf = self.rfcontext
         srcs = [rfs for rfs in rf.rfsources if rf.get_rfsource_snap(rfs)]
-        key = tuple((rfs.obj.name, tuple(round(x, 7) for row in rfs.obj.matrix_world for x in row)) for rfs in srcs)
-        cached = getattr(self, '_ct_surface_cache', None)
+        # (shared source arrays; the surface is kept across tool contexts: the context is rebuilt after
+        # each Blender undo, and building the BVH of a dense source took seconds each time)
+        from ...core.parts.sources import source_arrays, source_arrays_key
+        key = tuple(source_arrays_key(rfs.obj) for rfs in srcs)
+        cached = Contour_Ops._ct_surface_shared
         if cached and cached[0] == key: return cached[1]
-        dg = bpy.context.evaluated_depsgraph_get()
-        parts = []
-        for rfs in srcs:
-            eobj = rfs.obj.evaluated_get(dg)
-            me = eobj.to_mesh()
-            try:
-                parts.append(contour_ops.mesh_arrays(me, rfs.obj.matrix_world))
-            finally:
-                eobj.to_mesh_clear()
+        parts = [source_arrays(rfs.obj)[:2] for rfs in srcs]
         surface = contour_ops.Surface.from_parts(parts) if parts else None
-        self._ct_surface_cache = (key, surface)
+        Contour_Ops._ct_surface_shared = (key, surface)
         return surface
 
     def _ct_view_rays(self, stroke2D):

@@ -36,7 +36,7 @@ from ..lib.utils import Dict
 from ..lib.blender_context import BlenderContext
 
 from .parts.blender_objects import RQContext_Blender_Objects
-from .parts.sources import RQContext_Sources
+from .parts.sources import RQContext_Sources, SourceRef, clear_source_arrays
 from .parts.spaces import RQContext_Spaces
 from .parts.target import RQContext_Target
 from .parts.tools import RQContext_Tools
@@ -268,7 +268,7 @@ class RQToolContext(
         return tuple((m.name, tuple(m.use_axis), m.show_viewport) for m in self.obj.modifiers if m.type == 'MIRROR')
 
     def _setup_sources(self, sources):
-        self.rfsources = [RQSource.new(o) for o in sources]
+        self.rfsources = [SourceRef(o) for o in sources]     # (no mesh copy: see parts/sources.py)
         self.source_index = SourceIndex([rfs.obj for rfs in self.rfsources], context=bpy.context)
         def ray(xy):
             r = self.Point2D_to_Ray(xy, min_dist=self.drawing.space.clip_start)
@@ -851,6 +851,7 @@ def _on_undo_redo(*args):
 @bpy.app.handlers.persistent
 def _on_load(*args):
     RQToolContext.free_instance()
+    clear_source_arrays()
 
 
 CLASSES = [RETOPOQUICK_MT_pie, RETOPOQUICK_OT_pie_choose, RETOPOQUICK_OT_hover, RETOPOQUICK_OT_gesture,
@@ -870,6 +871,7 @@ def register():
 
 def unregister():
     RQToolContext.free_instance()
+    clear_source_arrays()
     while _draw_handles:
         try: bpy.types.SpaceView3D.draw_handler_remove(_draw_handles.pop(), 'WINDOW')
         except Exception: pass

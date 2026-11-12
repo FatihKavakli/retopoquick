@@ -442,6 +442,8 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
 
     def draw(self, context):
         col = self.layout.column(align=True)
+        from . import retopology_view
+        retopology_view.draw_button(col, context)
         if _active_tool_name(context) is None:
             col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
 
@@ -648,6 +650,8 @@ def register():
     for cls in OPERATORS: bpy.utils.register_class(cls)
     from ..core import context as native_core
     native_core.register()
+    from . import retopology_view
+    retopology_view.register()
     for cls in PANELS: bpy.utils.register_class(cls)
     prev = None
     for i, cls in enumerate(TOOL_CLASSES):
@@ -661,6 +665,8 @@ def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
     from ..core import context as native_core
     native_core.unregister()
+    from . import retopology_view
+    retopology_view.unregister()
     for cls in reversed(TOOL_CLASSES):
         try: bpy.utils.unregister_tool(cls)
         except Exception: pass

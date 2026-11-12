@@ -45,15 +45,10 @@ class RQContext_Overlays:
             # source triangles are cached per source set / transforms (key[3]); switching display mode
             # or axes reuses them, and each (mode, axis) result is kept, so toggling back is free
             if getattr(self, '_mirror_src', (None,))[0] != key[3]:
-                dg = bpy.context.evaluated_depsgraph_get()
+                from .sources import source_arrays          # (shared, cached per source geometry)
                 Vs, Ts, Ns, off = [], [], [], 0
                 for rfs in self.rfsources:
-                    eobj = rfs.obj.evaluated_get(dg)
-                    me = eobj.to_mesh()
-                    try:
-                        V, T, N = mirror_viz.mesh_arrays(me, rfs.obj.matrix_world)
-                    finally:
-                        eobj.to_mesh_clear()
+                    V, T, N = source_arrays(rfs.obj)
                     Vs.append(V); Ts.append(T + off); Ns.append(N); off += len(V)
                 V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
                 T = np.concatenate(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)

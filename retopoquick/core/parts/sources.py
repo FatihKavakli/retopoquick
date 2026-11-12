@@ -35,7 +35,124 @@ from ...lib.timerhandler import CallGovernor
 from ...geometry.mesh import RQSource
 from ...geometry.mesh_render import RQMeshRender
 from ...geometry.source_query import SourceIndex
+from ...geometry import source_query
 from ...geometry.snapping import Snapper
+
+
+# ----------------------------------------------------------------------------- shared source geometry
+#
+# The tools used to copy every source into a Python BMesh (RQSource) and to intersect it with the
+# symmetry planes in Python when their context was built; the context is built again after every
+# Blender undo / redo and every return to a RetopoQuick tool. On a million triangles that took
+# seconds each time and kept the copies in memory. Now: the source's evaluated triangles as numpy
+# arrays, read once per geometry / transform change and shared by everything that needs them
+# (symmetry snapping, the mirror display, Contour); queries go through SourceIndex (BVH).
+
+_ARRAYS = {}            # object name -> (key, (V world, T, N))
+
+
+def _matrix_key(M):
+    return tuple(round(v, 7) for row in M for v in row)
+
+
+def source_arrays(obj, depsgraph=None):
+    '''(V world (n, 3), T (m, 3), N (m, 3)) of the evaluated source, cached while it is unchanged.'''
+    from ...geometry import mirror_viz
+    key = (obj.session_uid, obj.data.as_pointer() if obj.data else 0, _matrix_key(obj.matrix_world),
+           source_query.CACHE.generation(obj.name))
+    hit = _ARRAYS.get(obj.name)
+    if hit is not None and hit[0] == key: return hit[1]
+    dg = depsgraph or bpy.context.evaluated_depsgraph_get()
+    eobj = obj.evaluated_get(dg)
+    me = eobj.to_mesh()
+    try:
+        arrays = mirror_viz.mesh_arrays(me, obj.matrix_world)
+    finally:
+        eobj.to_mesh_clear()
+    _ARRAYS[obj.name] = (key, arrays)
+    return arrays
+
+
+def source_arrays_key(obj):
+    return (obj.name, obj.session_uid, obj.data.as_pointer() if obj.data else 0, _matrix_key(obj.matrix_world),
+            source_query.CACHE.generation(obj.name))
+
+
+def clear_source_arrays(keep_names=None):
+    for name in list(_ARRAYS):
+        if keep_names is None or name not in keep_names: del _ARRAYS[name]
+
+
+class SourceRef:
+    '''A source object for the tools (what they used RQSource for), without a copy of its mesh.'''
+
+    def __init__(self, obj):
+        self.obj = obj
+
+    def get_obj_name(self):
+        return self.obj.name
+
+    def get_bbox(self):
+        M = self.obj.matrix_world
+        return BBox(from_object=self.obj, xform_point=lambda p: Point(M @ Point(p)))
+
+    def get_local_bbox(self, w2l_point):
+        M = self.obj.matrix_world
+        return BBox(from_object=self.obj, xform_point=lambda p: w2l_point(Point(M @ Point(p))))
+
+    def plane_intersection(self, plane):
+        '''World-space segments (p0, p1) where the source crosses the plane.'''
+        from ...geometry import mirror_viz
+        V, T, N = source_arrays(self.obj)
+        segs = mirror_viz.plane_segments(V, T, N, tuple(plane.o), tuple(plane.n))
+        return [(Point(a), Point(b)) for a, b in segs]
+
+    def raycast(self, ray):
+        '''(the BMesh copy's ray cast, for code that still asks a single source)'''
+        hit = SourceIndex([self.obj], context=bpy.context).raycast(ray.o, ray.d, ray.max)
+        if hit is None: return (None, None, None, None)
+        return (Point(hit.location), Normal(hit.normal), hit.face_index, hit.distance)
+
+    def __getattr__(self, name):
+        # anything else RQSource had (plane crawling, ...): built on first use, kept for this object
+        if name.startswith('__') or name == '_full': raise AttributeError(name)
+        if self.__dict__.get('_full') is None:
+            print(f'RetopoQuick: building a mesh copy of {self.obj.name} for {name}')
+            self.__dict__['_full'] = RQSource.new(self.obj)
+        return getattr(self.__dict__['_full'], name)
+
+
+class LazySymmetryAccel:
+    '''One of the three symmetry plane accelerations (source edges on the plane, in target space),
+    computed the first time symmetry snapping needs them (never without a Mirror modifier).'''
+
+    _cache = {}         # key -> (xy, xz, yz)
+
+    def __init__(self, ctx, index):
+        self.ctx, self.index, self._accel = ctx, index, None
+
+    def get_edges(self, *args, **kwargs):
+        if self._accel is None:
+            self._accel = LazySymmetryAccel.build(self.ctx)[self.index]
+        return self._accel.get_edges(*args, **kwargs)
+
+    @staticmethod
+    def build(ctx):
+        rft = ctx.rftarget
+        key = (tuple(source_arrays_key(rfs.obj) for rfs in ctx.rfsources), _matrix_key(rft.obj.matrix_world))
+        hit = LazySymmetryAccel._cache.get('last')
+        if hit is not None and hit[0] == key: return hit[1]
+        w2l_point = rft.w2l_point
+        def accel(plane, proj):
+            edges = [(w2l_point(v0), w2l_point(v1)) for rfs in ctx.rfsources for (v0, v1) in rfs.plane_intersection(plane)]
+            return Accel2D.simple_edges('RQSource edges', edges, proj)
+        accels = (
+            accel(rft.get_xy_plane(), lambda p, _: [Point2D((p.x, p.y))]),
+            accel(rft.get_xz_plane(), lambda p, _: [Point2D((p.x, p.z))]),
+            accel(rft.get_yz_plane(), lambda p, _: [Point2D((p.y, p.z))]),
+        )
+        LazySymmetryAccel._cache['last'] = (key, accels)
+        return accels
 
 
 class RQContext_Sources:
@@ -79,22 +196,8 @@ class RQContext_Sources:
 
     @profiler.function
     def setup_sources_symmetry(self):
-        xyplane,xzplane,yzplane = self.rftarget.get_xy_plane(),self.rftarget.get_xz_plane(),self.rftarget.get_yz_plane()
-        w2l_point = self.rftarget.w2l_point
-        rfsources_xyplanes = [e for rfs in self.rfsources for e in rfs.plane_intersection(xyplane)]
-        rfsources_xzplanes = [e for rfs in self.rfsources for e in rfs.plane_intersection(xzplane)]
-        rfsources_yzplanes = [e for rfs in self.rfsources for e in rfs.plane_intersection(yzplane)]
-
-        def gen_accel(edges, Point_to_Point2D):
-            nonlocal w2l_point
-            edges = [(w2l_point(v0), w2l_point(v1)) for (v0, v1) in edges]
-            return Accel2D.simple_edges('RQSource edges', edges, Point_to_Point2D)
-
-        self.rftarget.set_symmetry_accel(
-            gen_accel(rfsources_xyplanes, lambda p,_:[Point2D((p.x,p.y))]),
-            gen_accel(rfsources_xzplanes, lambda p,_:[Point2D((p.x,p.z))]),
-            gen_accel(rfsources_yzplanes, lambda p,_:[Point2D((p.y,p.z))]),
-        )
+        # (computed on first use: only symmetry snapping with a Mirror modifier needs them)
+        self.rftarget.set_symmetry_accel(*(LazySymmetryAccel(self, i) for i in range(3)))
 
     ###################################################
     # snap settings

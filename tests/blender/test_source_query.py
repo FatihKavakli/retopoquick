@@ -214,12 +214,29 @@ class TestCacheInvalidation(Scene):
         self.assertEqual(idx.refresh().objects, [])
         self.assertNotIn('src_cache', c._entries)
 
+    def test_undo_keeps_unchanged_sources_and_drops_replaced_data(self):
+        """Blender's undo / redo: a source whose data block is unchanged keeps its BVH (rebuilding every
+        source on each undo froze dense scenes); one whose data block was replaced is rebuilt."""
+        S = sq()
+        a = self.fixture('sphere', 'src_undo_a')
+        b = self.fixture('sphere', 'src_undo_b')
+        S.SourceIndex([a, b], cache=S.CACHE)
+        ga = S.CACHE._entries['src_undo_a']
+        b.data = b.data.copy()                           # (what undo does to a data block it changes)
+        S._on_undo()
+        self.assertIs(S.CACHE._entries.get('src_undo_a'), ga)
+        self.assertNotIn('src_undo_b', S.CACHE._entries)
+        self.assertGreater(S.CACHE.generation('src_undo_b'), 0)
+        # the stale entry is never handed out: a lookup builds it again from the new data
+        e = S.CACHE.get(b, bpy.context.evaluated_depsgraph_get())
+        self.assertEqual(e.data_ptr, b.data.as_pointer())
+
     def test_reset_handler_and_uninstall(self):
         S = sq()
         obj = self.fixture('sphere', 'src_reset')
         S.SourceIndex([obj], cache=S.CACHE)
         self.assertTrue(S.CACHE._entries)
-        S._on_reset()                                    # what undo/redo/load_post call
+        S._on_reset()                                    # what load_post calls
         self.assertEqual(S.CACHE._entries, {})
         S.CACHE.uninstall()
         self.assertFalse(S.CACHE.is_installed())
@@ -231,6 +248,7 @@ class TestCacheInvalidation(Scene):
                     bpy.app.handlers.redo_post, bpy.app.handlers.load_post):
             self.assertNotIn(S._on_depsgraph_update, lst)
             self.assertNotIn(S._on_reset, lst)
+            self.assertNotIn(S._on_undo, lst)
         self.cache.install()                             # tearDown uninstalls it again
 
 
