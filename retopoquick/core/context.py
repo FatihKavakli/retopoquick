@@ -149,8 +149,17 @@ class RQToolContext(
 
     @classmethod
     def free_instance(cls):
-        if cls.instance is not None: cls.instance.free()
+        had = cls.instance is not None
+        if had: cls.instance.free()
         cls.instance = None
+        if had:
+            # the tool's last preview must not stay on screen (another tool, undo, a file loaded)
+            try:
+                for win in bpy.context.window_manager.windows:
+                    for area in win.screen.areas:
+                        if area.type == 'VIEW_3D': area.tag_redraw()
+            except Exception:
+                pass
 
     def __init__(self, context):
         self.ok = False
@@ -411,8 +420,23 @@ class RQToolContext(
         trace('feed', event.type, event.value, event.ctrl, tool.name if tool else None, tool._fsm.state if tool else None, len(self.rftarget.bme.verts))
         self.write()                                # (writes the edit mesh: Blender redraws it)
         self._show_status()
-        tag_redraw_all('RetopoQuick native')
+        self.redraw_view()
         return ret
+
+    def redraw_view(self):
+        '''Redraw the 3D View the event came from: the tools' previews follow the mouse. (The session
+        redrew it after every event; tag_redraw_all only marks a redraw, which nothing performs
+        natively, so previews showed only when the mesh changed.) One area only: cheap.'''
+        area = getattr(self.context, 'area', None)
+        try:
+            if area is not None and area.type == 'VIEW_3D':
+                area.tag_redraw()
+                return
+            win = getattr(self.context, 'window', None) or bpy.context.window
+            for a in (win.screen.areas if win else ()):
+                if a.type == 'VIEW_3D': a.tag_redraw()
+        except ReferenceError:
+            pass
 
     def write(self):
         '''Writes the target to the edit mesh when it changed (and remembers it as known).'''
@@ -472,7 +496,7 @@ class RQToolContext(
         self.consumed = self.consumed_by_state = True
         self.write()
         self._show_status()
-        tag_redraw_all('RetopoQuick native')
+        self.redraw_view()
         return None
 
     def _show_status(self):
@@ -695,7 +719,7 @@ class RETOPOQUICK_OT_gesture(bpy.types.Operator):
         try: rq.write()
         except Exception: pass
         rq.remember_layout()
-        tag_redraw_all('RetopoQuick gesture end')
+        rq.redraw_view()                            # (the preview of the state it ends in, e.g. back to hover)
         return {'FINISHED'} if (changed and not cancel) else {'CANCELLED'}
 
 

@@ -171,11 +171,12 @@ def main():
                 ('gui_native_patch.py', 'native_patch', 'Native tools phase 3b: Patch without a session (real events): Blender loop select, preview, strategy / rings keys, F, panel Create Patch / Density, key pass-through'),
                 ('gui_native_brush.py', 'native_brush', 'Native tools phase 3b: Sculpt and Relax without a session (real events): strokes, brush timer while held, F brush size, Blender undo'),
                 ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel'),
-                ('gui_retopology_view.py', 'retopology_view', 'Retopology View: Solid with object colors, Retopology overlay, dark sources, orange retopology mesh in front, and back')):
+                ('gui_retopology_view.py', 'retopology_view', 'Retopology View: Solid with object colors, Retopology overlay, dark sources, orange retopology mesh in front, and back'),
+                ('gui_native_preview.py', 'native_preview', 'Live feedback: previews redrawn per mouse move (Draw Ctrl preview, Build / Trace / Contour strokes, Patch, brushes), continuous Relax, Escape, tool switch')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py') else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py', 'gui_native_preview.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)
