@@ -43,7 +43,6 @@ from ..addon_common.common.drawing import Drawing
 from ..addon_common.common.logger import Logger
 from ..addon_common.common.maths import Color
 from ..addon_common.common.profiler import Profiler
-from ..addon_common.common.ui_document import UI_Document
 from ..addon_common.common.utils import normalize_triplequote
 from ..addon_common.hive.hive import Hive
 
@@ -608,8 +607,6 @@ class Options:
         # Profiler.set_profiler_enabled(self['profiler'] and retopoflow_profiler)
         Profiler.set_profiler_filename(self.get_path('profiler filename'))
         Drawing.set_custom_dpi_mult(self['ui scale'])
-        UI_Document.show_tooltips = self['show tooltips']
-        UI_Document.tooltip_delay = self['tooltip delay']
         self.call_callbacks()
 
     def dirty(self):

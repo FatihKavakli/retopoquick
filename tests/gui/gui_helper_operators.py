@@ -342,47 +342,18 @@ def test_edit_as_curve():
            {'y': ys, 'x': xs})
 
 
-def test_inside_rf():
-    clear()
-    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=10, y_segments=10, size=10)
-    me = bpy.data.meshes.new('src'); bm.to_mesh(me); bm.free()
-    src = bpy.data.objects.new('src', me); src.location.z = -0.01
-    bpy.context.scene.collection.objects.link(src)
-    obj = make('in', grid(4))
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
-    with ctx():
-        bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-    t0 = time.time()
-    while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-        if time.time() - t0 > 60: raise RuntimeError('RF did not load')
-        yield 0.2
-    rf = RF.instance
-    with ctx():
-        inside = [getattr(bpy.ops.cgcookie, o).poll() for o in OPS[:-2]]
-    v0 = len(rf.rftarget.bme.verts)
-    rf.done(cancel=False)
-    t0 = time.time()
-    while RF.instance and time.time() - t0 < 30: yield 0.2
-    yield 0.3
-    if bpy.context.object.mode != 'EDIT': bpy.ops.object.mode_set(mode='EDIT')
-    with ctx():
-        after = [getattr(bpy.ops.cgcookie, o).poll() for o in OPS[:-2]]
-    record('inside a RetopoFlow session the standalone mesh operators are not offered (RF owns the mesh copy); available again after',
-           not any(inside) and all(after) and v0 == 25, {'inside': inside, 'after': after})
-
-
-GEN = None
-
-
 def driver():
     for fn in (test_registration, test_poll, test_even, test_relax, test_twist, test_diamond, test_rotate_topology,
-               test_autofill, test_edit_as_curve, test_inside_rf):
+               test_autofill, test_edit_as_curve):     # (phase 3c: no session, so no "inside a session" case)
         try:
             r = fn()
             if hasattr(r, '__next__'): yield from r
         except Exception:
             results['errors'].append(f'{fn.__name__}: ' + traceback.format_exc())
         yield 0.1
+
+
+GEN = None
 
 
 def tick():

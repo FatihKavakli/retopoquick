@@ -252,43 +252,7 @@ class TestSessionRobustness(SessionTestCase):
         self.assertEqual(sorted(bpy.context.scene.tool_settings.snap_elements_base), ['EDGE', 'VERTEX'])
 
 
-class TestNormalizeRestore(unittest.TestCase):
-    """Unit-box normalization writes matrix_world of sources and target; restore must be exact."""
-
-    def test_exact_matrices_and_no_double_scaling(self):
-        norm = rf_headless.module('retopoflow.rf.rf_normalize').RetopoFlow_Normalize
-        parent = build_fixture('sphere', obj_name='norm_parent')
-        child = build_fixture('cylinder', obj_name='norm_child')
-        child.parent = parent
-        parent.matrix_world = (Matrix.Translation((1, 2, 3)) @ Matrix.Rotation(0.7, 4, 'Y')
-                               @ Matrix.Diagonal((1.0, 2.5, 0.4, 1.0)))
-        child.matrix_world = Matrix.Translation((-2, 0.5, 1)) @ Matrix.Rotation(1.1, 4, 'X')
-        bpy.context.view_layer.update()
-        try:
-            objs = [parent, child]
-            stored = norm._store_matrices(objs)
-            child_world = child.matrix_world.copy()
-            # apply: only top-level objects are scaled; the child follows its parent once
-            top = norm._top_level_objects(objs)
-            self.assertEqual([o.name for o in top], ['norm_parent'])
-            M = Matrix.Scale(7.0, 4)
-            for o in top:
-                o.matrix_world = M @ o.matrix_world
-            bpy.context.view_layer.update()
-            expected_child = M @ child_world
-            for a, b in zip(child.matrix_world, expected_child):
-                for x, y in zip(a, b):
-                    self.assertAlmostEqual(x, y, places=4)
-            # restore: exact original world matrices
-            norm._restore_matrices(stored)
-            bpy.context.view_layer.update()
-            for o in objs:
-                got = [x for row in o.matrix_world for x in row]
-                for x, y in zip(got, stored[o.name]):
-                    self.assertTrue(math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-6), (o.name, got, stored[o.name]))
-        finally:
-            remove_object(child)
-            remove_object(parent)
+# (phase 3c: the session's unit-box normalization is removed; the native tools work in real units)
 
 
 if __name__ == '__main__':

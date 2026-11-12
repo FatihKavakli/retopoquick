@@ -429,21 +429,15 @@ def autofill_operator():
 
 
 def driver():
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     phases = [('grid', lambda: (build_grid_scene(), 'top')), ('loft2', lambda: (build_loop_scene(2), 'front')),
               ('loft3', lambda: (build_loop_scene(3), 'front'))]
     for name, make in phases:
         tgt, view = make()
         enter_edit(tgt, view)
         yield 0.3
-        win, area, region = view3d()
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-        t0 = time.time()
-        while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-            if time.time() - t0 > 180: raise RuntimeError('RF did not load')
-            yield 0.2
-        rf = RF.instance
+        from tests.gui import native_session      # (phase 3c: the native tool context, no session)
+        rf = native_session.start('Patches')
+        if rf is None: raise RuntimeError('the native tool context did not start')
         yield 0.5
         try:
             tool = next(t for t in rf.rftools if t.name == 'Patches')
@@ -453,9 +447,7 @@ def driver():
             else: loop_cases(rf, tool, 2 if name == 'loft2' else 3)
         except Exception:
             results['errors'].append(f'{name}: ' + traceback.format_exc())
-        rf.done(cancel=True)
-        t0 = time.time()
-        while RF.instance and time.time() - t0 < 30: yield 0.2
+        native_session.end(rf)
         yield 0.3
     try:
         autofill_operator()

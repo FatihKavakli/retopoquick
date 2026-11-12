@@ -41,18 +41,17 @@ from .rf.rf_spaces import RetopoFlow_Spaces
 from .rf.rf_target import RetopoFlow_Target
 from .rf.rf_tools import RetopoFlow_Tools
 from .rf.rf_undo import RetopoFlow_Undo
-from .rf.rf_fsm import RetopoFlow_FSM
-from .rf.rf_drawing import RetopoFlow_Drawing
+from .rf.rf_selection import RetopoFlow_Selection
+from .rf.rf_overlays import RetopoFlow_Overlays
 from .rf.rf_regional import RetopoFlow_Regional
 from .rf.rf_curvehandles import RetopoFlow_CurveHandles
 from .rf.rf_statusbar import RetopoFlow_StatusBar
-from .rf.rf_keymapsystem import RetopoFlow_KeymapSystem
 from .rfmesh.rfmesh import RFSource, RFTarget
 from ..addon_common.common.maths import BBox
 from .rfmesh.source_query import SourceIndex
 from .rfmesh.snapping import Snapper
 
-# internal tool names that run natively (the rest still start the session)
+# the internal names of the tools (all of them run natively)
 NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax']
 # tools a native tool hands over to internally (Draw: hold Alt for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
@@ -71,16 +70,34 @@ HOVER_STATES = {
 # the tool's own snapshots kept between gestures (Trace's = / - re-make the strip just made from the one
 # before it); Blender's undo is the undo history
 NATIVE_UNDO_KEEP = 3
+# a script drives the context itself (tests): the hover / gesture operators leave events alone and the
+# tool watcher does not free the context
+HELD = False
 # recent native events (op, event, tool state), for tests and bug reports
 TRACE = []
+_TRACE_DROPPED = [0]
 
 
 def trace(*a):
     TRACE.append(a)
-    del TRACE[:-400]
+    if len(TRACE) > 800:
+        _TRACE_DROPPED[0] += len(TRACE) - 400
+        del TRACE[:-400]
+
+
+def trace_count():
+    '''How many entries were ever traced (a position for trace_since).'''
+    return _TRACE_DROPPED[0] + len(TRACE)
+
+
+def trace_since(n):
+    '''The entries traced after trace_count() returned n (those still kept).'''
+    return TRACE[max(0, n - _TRACE_DROPPED[0]):]
 
 
 class RQNative(
+    RetopoFlow_Selection,
+    RetopoFlow_Overlays,
     RetopoFlow_CurveHandles,
     RetopoFlow_Regional,
     RetopoFlow_Undo,
@@ -93,24 +110,10 @@ class RQNative(
 ):
     instance = None
 
-    # selection helpers the tools call (they live with the session's state machine; they only use
-    # the target and the view, so they work here unchanged)
-    select_path = RetopoFlow_FSM.select_path
-    get_view_version = RetopoFlow_Drawing.get_view_version
-    draw_patch_preview = RetopoFlow_Drawing.draw_patch_preview
-    # the mirror display on the sources (Properties > Symmetry > Display), as in the session
-    _mirror_viz_key = RetopoFlow_Drawing._mirror_viz_key
-    mirror_viz_update = RetopoFlow_Drawing.mirror_viz_update
-    _make_mirror_batches = RetopoFlow_Drawing._make_mirror_batches
-    free_mirror_viz = RetopoFlow_Drawing.free_mirror_viz
-    draw_mirror_viz = RetopoFlow_Drawing.draw_mirror_viz
-    draw_symmetry = RetopoFlow_Drawing.draw_symmetry
-    update_overlay_theme = RetopoFlow_Drawing.update_overlay_theme
-
-    # the session's contextual status bar (tool / widget / curve / Smart Fill texts with the user's keys)
+    # the contextual status bar (tool / widget / curve / Smart Fill texts with the user's keys)
     statusbar_text = RetopoFlow_StatusBar.statusbar_text
     update_statusbar = RetopoFlow_StatusBar.update_statusbar
-    substitute_keymaps = RetopoFlow_KeymapSystem.substitute_keymaps
+    substitute_keymaps = RetopoFlow_StatusBar.substitute_keymaps
 
     class _State:
         '''What the session's state machine said (asked by the status bar, Smart Fill's drawing): natively
@@ -128,11 +131,6 @@ class RQNative(
         '''The context for this edit object and tool; built or rebuilt when needed. None when
         native tools cannot run here (no surface to snap to, not a mesh in Edit Mode).'''
         obj = context.edit_object
-        if _session_running():
-            # a session runs (another tool, or the session operator): it owns the tools (their shared
-            # class state) and the mesh; nothing native runs beside it
-            cls.free_instance()
-            return None
         if context.mode != 'EDIT_MESH' or obj is None or obj.type != 'MESH': return None
         inst = cls.instance
         if inst is not None and not inst._still_valid(context):
@@ -183,12 +181,15 @@ class RQNative(
         self.init_undo()
         self._make_tools()
         from .rfmesh import mirror_viz
-        from .overlay import DrawMemo
+        from .overlay import DrawMemo, TransientOverlays
+        self.overlays = TransientOverlays()
         self._mirror_viz = mirror_viz.MirrorVizCache()
         self._mirror_batches = None
         self._draw_memo = DrawMemo(max_entries=64)
         self.update_overlay_theme()
         self._known = self._mesh_sig()
+        layout = RQNative._layouts.get(self.mesh_key())
+        if layout: self.ch_restore_layout(layout)        # (a state Blender's undo / redo came back to)
         self.ok = True
 
     _warned_files = set()
@@ -319,6 +320,9 @@ class RQNative(
     def hide_target(self): pass
 
     def show_overlay(self, kind, text, duration=None):
+        # (the session's transient overlays, read by tools and tests; natively the text goes to the status bar)
+        try: self.overlays.push(kind, text, duration or self.ERROR_MESSAGE_DURATION)
+        except Exception: pass
         self._overlay = (text, time.time() + (duration or self.ERROR_MESSAGE_DURATION))
         try: bpy.context.workspace.status_text_set(f'RetopoQuick: {text}')
         except Exception: pass
@@ -414,6 +418,23 @@ class RQNative(
         '''Writes the target to the edit mesh when it changed (and remembers it as known).'''
         self.rftarget.clean()
         self._known = self._mesh_sig()
+
+    # the curve handles' edited layouts (inserted points, handle types) by mesh state: Blender's undo /
+    # redo rebuild the context, which then gets the layout of the state it finds (the session kept them
+    # in its own undo steps)
+    _layouts = {}
+
+    def mesh_key(self):
+        bm = self.rftarget.bme
+        return (self.obj.name, len(bm.verts), len(bm.edges), len(bm.faces), hash(tuple(tuple(v.co) for v in bm.verts)),
+                tuple(i for i, e in enumerate(bm.edges) if e.select))
+
+    def remember_layout(self):
+        try: layout = self.ch_layout_state()
+        except Exception: layout = None
+        if not layout: return
+        RQNative._layouts[self.mesh_key()] = layout
+        while len(RQNative._layouts) > 64: RQNative._layouts.pop(next(iter(RQNative._layouts)))
 
     def content_sig(self):
         '''The mesh as the user sees it (elements, positions, selection): did a key do anything? (The
@@ -525,6 +546,7 @@ class RQNative(
 
 class _NoRender:
     '''Where the session's own target renderer was called: Blender draws the edit mesh.'''
+    split = None                                    # (no split visualization buffers)
     def replace_rfmesh(self, *a, **kw): pass
     def dirty(self, *a, **kw): pass
     def split_visualization(self, *a, **kw): pass
@@ -567,12 +589,8 @@ def _state_fn(fn):
     return getattr(fn, '__wrapped__', fn)
 
 
-def _session_running():
-    from .retopoflow import RetopoFlow
-    return RetopoFlow.instance is not None
-
-
 def _native_tool_name(context):
+    if HELD: return None
     from .native_ui import active_tool_idname, IDNAME_TO_TOOL
     name = IDNAME_TO_TOOL.get(active_tool_idname(context))
     return name if name in NATIVE_TOOLS else None
@@ -615,7 +633,7 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
     def invoke(self, context, event):
         name = _native_tool_name(context)
         trace('gesture invoke', event.type, event.value, name)
-        if name is None or _session_running(): return {'PASS_THROUGH'}
+        if name is None: return {'PASS_THROUGH'}
         rq = RQNative.get(context, name)
         if rq is None:
             self.report({'WARNING'}, 'RetopoQuick needs a visible mesh to snap to')
@@ -676,6 +694,7 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         st._redo.clear()
         try: rq.write()
         except Exception: pass
+        rq.remember_layout()
         tag_redraw_all('RetopoQuick gesture end')
         return {'FINISHED'} if (changed and not cancel) else {'CANCELLED'}
 
@@ -701,7 +720,7 @@ class RETOPOQUICK_OT_native_action(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.mode == 'EDIT_MESH' and _native_tool_name(context) is not None and not _session_running()
+        return context.mode == 'EDIT_MESH' and _native_tool_name(context) is not None
 
     def execute(self, context):
         rq = RQNative.get(context, _native_tool_name(context))
@@ -817,7 +836,7 @@ _draw_handles = []
 
 def _draw(phase):
     rq = RQNative.instance
-    if rq is None or _session_running(): return
+    if rq is None: return
     ctx = bpy.context
     if ctx.mode != 'EDIT_MESH' or _native_tool_name(ctx) is None: return
     rq.draw(phase)

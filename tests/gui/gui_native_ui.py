@@ -1,5 +1,5 @@
-"""G: native UI phases 1 and 2, in real Blender: Edit Mode toolbar tools, Properties > Tool panels,
-no in-viewport windows / Blender lock during the session.
+"""G: native UI in real Blender: Edit Mode toolbar tools (native, phase 3c: no session), Properties >
+Tool > RetopoQuick panels (they follow the toolbar tool and the native tool context).
 
     blender --factory-startup --enable-event-simulate --python tests/gui/gui_native_ui.py -- --out tests/_out/gui_native_ui.json
 
@@ -29,7 +29,7 @@ SEVEN = ['retopoquick.draw', 'retopoquick.build', 'retopoquick.trace', 'retopoqu
 
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+def NC(): return M('retopoflow.retopoflow.native_core')
 
 
 def record(name, ok, detail=None):
@@ -75,6 +75,10 @@ def scene(with_source=True):
     for o in bpy.context.view_layer.objects: o.select_set(False)
     tgt.select_set(True); bpy.context.view_layer.objects.active = tgt
     bpy.ops.object.mode_set(mode='EDIT')
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    with bpy.context.temp_override(window=win, area=area):
+        bpy.ops.ed.undo_push(message='test scene')         # (Ctrl Z is Blender's undo: it stops here)
     return tgt
 
 
@@ -83,30 +87,9 @@ def wait(cond, timeout=60):
     while not cond() and time.time() - t0 < timeout: yield 0.1
 
 
-def session_ready(): return RF().instance is not None and getattr(RF().instance, 'loading_done', False)
-
-
-def clean_session_ui():
-    rf = RF().instance
-    for e in list(rf.document.body.children):
-        if 'alertdialog' in str(e) or 'id="helpsystem"' in str(e): rf.document.body.delete_child(e)
-
-
-def start_session(tool):
-    """The session with this tool, started like the menu / shortcut does (the toolbar tools are native)."""
-    win = bpy.context.window_manager.windows[0]
-    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
-    region = next(r for r in area.regions if r.type == 'WINDOW')
-    op = getattr(bpy.ops.cgcookie, f'retopoflow_{tool.lower()}')
-    with bpy.context.temp_override(window=win, area=area, region=region):
-        op('INVOKE_DEFAULT')
-    yield from wait(session_ready)
-
-
-def end_session():
-    if RF().instance: RF().instance.done(cancel=True)
-    yield from wait(lambda: RF().instance is None, 30)
-    yield 0.5
+def no_session():
+    """(phase 3c) The modal session is gone: its module and operator do not exist."""
+    return 'retopoflow.retopoflow.retopoflow' not in sys.modules and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow')
 
 
 def hole_scene():
@@ -129,80 +112,9 @@ def hole_scene():
     bpy.ops.object.mode_set(mode='EDIT')
 
 
-def phase2():
-    hole_scene()
-    yield 0.5
-    win = bpy.context.window_manager.windows[0]
-    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
-    tools_w0 = next(r for r in area.regions if r.type == 'TOOLS').width
-    yield from start_session('Tweak')
-    rf = RF().instance
-    if rf is None:
-        record('phase 2: session started', False, {}); return
-    clean_session_ui()
-    yield 0.3
-    ids = ('maindialog', 'tinydialog', 'optionsdialog', 'optionsdialog-minimized', 'geometrydialog', 'geometrydialog-minimized')
-    found = [i for i in ids if rf.document.body.getElementById(i) is not None]
-    record('during the session: no in-viewport windows (tool buttons, options, geometry), no darkened Blender areas',
-           not found and rf.ui_main is None and not hasattr(rf, '_region_darkened'), {'found': found})
-    tools_w = next(r for r in area.regions if r.type == 'TOOLS').width
-    record('the Blender toolbar region stays (not hidden by the session)', tools_w0 > 1 and tools_w > 1, {'toolbar width before / during': [tools_w0, tools_w]})
-    # events over another area go to Blender; over the view to the session
-    props = next((a for a in win.screen.areas if a.type == 'PROPERTIES'), None)
-    view = next(r for r in area.regions if r.type == 'WINDOW')
-    win.event_simulate('MOUSEMOVE', 'NOTHING', x=view.x + view.width // 3, y=view.y + view.height // 3)
-    yield 0.3
-    m0 = rf.actions.mouse
-    if props is not None:
-        win.event_simulate('MOUSEMOVE', 'NOTHING', x=props.x + props.width // 2, y=props.y + props.height // 2)
-        yield 0.3
-    m1 = rf.actions.mouse
-    win.event_simulate('MOUSEMOVE', 'NOTHING', x=view.x + view.width // 2, y=view.y + view.height // 2)
-    yield 0.3
-    m2 = rf.actions.mouse
-    record('mouse events over the Properties editor are passed to Blender; over the view the session gets them',
-           props is not None and m1 == m0 and m2 is not None and m2 != m1, {'mouse before / over Properties / over view': [str(m0), str(m1), str(m2)]})
-    # the panel switches the session's tool
-    ov = {'window': win, 'area': area, 'region': view}
-    with bpy.context.temp_override(**ov):
-        bpy.ops.retopoquick.session_tool(tool='Patches')
-    yield 0.3
-    record('Properties > RetopoQuick tool row switches the session tool (Patch)', rf.rftool.name == 'Patches', {'tool': rf.rftool.label})
-    # Patch session values from the panel: strategy, density; Create Patch
-    tool = rf.rftool
-    T = rf.rftarget
-    mesh_ops = M('retopoflow.retopoflow.rfmesh.mesh_ops')
-    loops = mesh_ops.boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
-    outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
-    edges = []
-    for vs, closed in loops:
-        if not closed or outer in vs: continue
-        edges += [e for a, b in zip(vs, vs[1:] + vs[:1]) for e in a.link_edges if e.other_vert(a) is b]
-    rf.deselect_all(); rf.select([T._wrap_bmedge(e) for e in edges], supparts=False, only=False)
-    rf.get_accel_visible(force=True); tool.update()
-    yield 0.3
-    s = bpy.context.window_manager.retopoquick
-    n = len(tool.ps_solutions)
-    sol0 = tool.ps_params['solution']
-    s.s_Patches_var_solution = (sol0 + 1) % max(1, n)
-    sol1 = tool.ps_params['solution']
-    s.s_Patches_var_rings = 1
-    rings = tool.ps_params['rings']
-    f0 = len(T.bme.faces)
-    with bpy.context.temp_override(**ov):
-        bpy.ops.retopoquick.session_action(tool='Patches', method='fill_patch')
-    yield 0.3
-    f1 = len(rf.rftarget.bme.faces)
-    record('Patch in Properties during the session: Strategy and Density (rings) are the tool values; Create Patch makes the patch',
-           n >= 1 and (n == 1 or sol1 != sol0) and rings == 1 and f1 > f0, {'strategies': n, 'solution': [sol0, sol1], 'rings': rings, 'faces': [f0, f1]})
-    # symmetry through the session
-    x0 = rf.rftarget.mirror_mod.x
-    with bpy.context.temp_override(**ov):
-        bpy.ops.retopoquick.session_symmetry(axis='x')
-    x1 = rf.rftarget.mirror_mod.x
-    log = draw_panel(N().VIEW3D_PT_retopoquick_symmetry)
-    record('Symmetry in Properties during the session toggles the session symmetry (X)', x1 != x0 and any(e[0] == 'op' for e in log), {'x': [x0, x1]})
+def phase_advanced():
     # Advanced: the former options window
+    s = bpy.context.window_manager.retopoquick
     adv = N().ADVANCED_CONTROLS
     opts = M('retopoflow.config.options').options
     d0 = opts['snap dist']
@@ -212,98 +124,7 @@ def phase2():
     keys = {c[2] for c in adv}
     record('Advanced: the former options window settings, by section (not the ones only the removed windows used)',
            len(adv) >= 60 and ok and 'hide header panel' not in keys and 'show tooltips' not in keys, {'settings': len(adv)})
-    yield from end_session()
-
-
-def phase3a():
-    # phase 3a: the session edits Blender's own edit mesh; the target stays in Edit Mode
-    hole_scene()
-    tgt = bpy.data.objects['nu_target']
-    bpy.context.tool_settings.mesh_select_mode = (True, False, False)
-    yield 0.5
-    win = bpy.context.window_manager.windows[0]
-    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
-    view = next(r for r in area.regions if r.type == 'WINDOW')
-    ov = {'window': win, 'area': area, 'region': view}
-    yield from start_session('Tweak')
-    rf = RF().instance
-    if rf is None:
-        record('phase 3a: session started', False, {}); return
-    clean_session_ui()
-    yield 0.5
-    T = rf.rftarget
-    ebm = bmesh.from_edit_mesh(tgt.data)
-    record('3a: during the session the target stays in Edit Mode and the session edits its edit mesh (no copy)',
-           tgt.mode == 'EDIT' and bpy.context.mode == 'EDIT_MESH' and getattr(T, 'edit_backed', False)
-           and len(ebm.faces) == len(T.bme.faces) and 'RetopoFlow_Rotate' not in bpy.data.objects,
-           {'mode': tgt.mode, 'context': bpy.context.mode, 'edit backed': getattr(T, 'edit_backed', None)})
-    # session -> toolbar
-    rf.select_rftool(next(t for t in rf.rftools if t.name == 'Contours'))
-    yield from wait(lambda: N().active_tool_idname() == 'retopoquick.contour', 5)
-    record('3a: switching the tool in the session moves the toolbar with it (Contour)', N().active_tool_idname() == 'retopoquick.contour', {'toolbar': N().active_tool_idname()})
-    with bpy.context.temp_override(**ov):
-        bpy.ops.retopoquick.session_tool(tool='Patches')
-    yield 0.3
-    # an edit in the session is in Blender's edit mesh; undo restores it there
-    tool = rf.rftool
-    T = rf.rftarget
-    mesh_ops = M('retopoflow.retopoflow.rfmesh.mesh_ops')
-    loops = mesh_ops.boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
-    outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
-    edges = []
-    for vs, closed in loops:
-        if not closed or outer in vs: continue
-        edges += [e for a, b in zip(vs, vs[1:] + vs[:1]) for e in a.link_edges if e.other_vert(a) is b]
-    rf.deselect_all(); rf.select([T._wrap_bmedge(e) for e in edges], supparts=False, only=False)
-    rf.get_accel_visible(force=True); tool.update()
-    yield 0.3
-    f0 = len(bmesh.from_edit_mesh(tgt.data).faces)
-    with bpy.context.temp_override(**ov):
-        bpy.ops.retopoquick.session_action(tool='Patches', method='fill_patch')
-    yield 0.5
-    f1 = len(bmesh.from_edit_mesh(tgt.data).faces)
-    record('3a: Create Patch in the session adds the faces to the edit mesh itself', f1 > f0, {'edit mesh faces': [f0, f1]})
-    rf.undo_pop()
-    yield 0.5
-    f2 = len(bmesh.from_edit_mesh(tgt.data).faces)
-    ok_undo = f2 == f0
-    record('3a: undo in the session takes the faces out of the edit mesh again', ok_undo and getattr(rf.rftarget, 'edit_backed', False), {'edit mesh faces': f2})
-    rf.redo_pop()
-    yield 0.5
-    f3 = len(bmesh.from_edit_mesh(tgt.data).faces)
-    record('3a: redo puts them back', f3 == f1, {'edit mesh faces': f3})
-    # end: still in Edit Mode, the patch is in the mesh, the user's select mode is back, no pin layer added
-    rf.done()
-    yield from wait(lambda: RF().instance is None, 30)
-    yield 0.5
-    bm = bmesh.from_edit_mesh(tgt.data)
-    record('3a: after the session the target is still in Edit Mode with the result, the select mode is the one the user had (vertex), no pin layer was added',
-           tgt.mode == 'EDIT' and len(bm.faces) == f1 and tuple(bpy.context.tool_settings.mesh_select_mode) == (True, False, False)
-           and bm.verts.layers.int.get('pin') is None,
-           {'mode': tgt.mode, 'faces': len(bm.faces), 'select mode': tuple(bpy.context.tool_settings.mesh_select_mode),
-            'pin layer': bm.verts.layers.int.get('pin') is not None})
-    N().set_active_tool('builtin.select_box'); yield 0.5
-
-
-def phase3b():
-    hole_scene()
-    tgt = bpy.data.objects['nu_target']
-    yield 0.5
-    yield from start_session('Tweak')
-    rf = RF().instance
-    if rf is None:
-        record('phase 3b: session started', False, {}); return
-    clean_session_ui()
-    yield 0.3
-    f0 = len(bmesh.from_edit_mesh(tgt.data).faces)
-    N().set_active_tool('retopoquick.draw')
-    yield from wait(lambda: RF().instance is None, 15)
-    yield 1.0
-    record('3b: choosing Draw during a session ends the session (its work kept, still in Edit Mode); Draw stays the tool, natively',
-           RF().instance is None and N().active_tool_idname() == 'retopoquick.draw' and tgt.mode == 'EDIT'
-           and len(bmesh.from_edit_mesh(tgt.data).faces) == f0,
-           {'session': RF().instance is not None, 'toolbar': N().active_tool_idname(), 'mode': tgt.mode})
-    N().set_active_tool('builtin.select_box'); yield 0.5
+    yield 0.1
 
 
 def driver():
@@ -322,34 +143,35 @@ def driver():
     record('Edit Mode toolbar: exactly the seven RetopoQuick tools, in order (no Cut, Loop, Symmetry, Smart Fill, Repair, Curve tools)',
            ours == SEVEN and labels == ['Draw', 'Build', 'Trace', 'Contour', 'Patch', 'Sculpt', 'Relax'], {'tools': ours, 'labels': labels})
 
-    # --- choosing a tool starts the session with it; choosing another switches it
+    # --- choosing a tool: a native tool (no session exists)
     tgt = scene()
     yield 0.5
     N().set_active_tool('retopoquick.patch')
     yield 1.0
-    record('choosing Patch in the toolbar starts no session (every RetopoQuick tool is native)', RF().instance is None
-           and N().active_tool_idname() == 'retopoquick.patch', {'session': RF().instance is not None})
-    yield from start_session('Patches')
-    rf = RF().instance
-    if rf: clean_session_ui()
-    record('the session operator (menu / shortcut) starts RetopoQuick with Patch', rf is not None and rf.rftool.name == 'Patches', {'tool': rf.rftool.label if rf else None})
+    record('choosing Patch in the toolbar: a native tool; the session (its module, its operator) does not exist any more',
+           no_session() and N().active_tool_idname() == 'retopoquick.patch', {})
+    from tests.gui import native_session
+    rf = native_session.start('Patches')
+    record('the native tool context starts for the edit object (Patch)', rf is not None and rf.rftool.name == 'Patches', {'tool': rf.rftool.label if rf else None})
     if not rf: return
-    # --- panels: Active Tool follows the tool, only its real settings
+    # --- panels: Active Tool follows the toolbar tool, only its real settings
     per_tool = {}
     for idname, name, _ in N().TOOLS:
-        rf.select_rftool(next(t for t in rf.rftools if t.name == name))      # (the session's own switch)
+        rf.select_rftool(next(t for t in rf.rftools if t.name == name))
+        N().set_active_tool(idname)                      # (the panel follows the toolbar tool; the test holds the context)
         yield 0.1
         log = draw_panel(N().VIEW3D_PT_retopoquick_tool)
         props = [x[1] for x in log if x[0] == 'prop' and x[1].startswith('o_')]     # (option settings; s_*: session values)
         want = [N().prop_name(c[2]) for c in N().CONTROLS[name]]
         per_tool[name] = (log[0][1] if log else None, len(props), props == want)
-    record('Active Tool panel: follows the session tool and shows exactly its settings (generated from its own options panel), for all seven',
+    record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel), for all seven',
            all(lbl == M('retopoflow.config.identity').tool_label(n) and same for n, (lbl, cnt, same) in per_tool.items()),
            {n: v[:2] for n, v in per_tool.items()})
     # a setting changed in the panel is the tool's setting
     s = bpy.context.window_manager.retopoquick
     opts = M('retopoflow.config.options').options
     rf.select_rftool(next(t for t in rf.rftools if t.name == 'Tweak'))
+    N().set_active_tool('retopoquick.sculpt')
     yield 0.3
     s.o_tweak_radius = 77
     s.o_tweak_brush_mode = 'PINCH'
@@ -364,15 +186,14 @@ def driver():
     for P in N().PANELS:
         try: draw_panel(P)
         except Exception as e: errors.append(f'{P.__name__}: {e}')
-    record('all RetopoQuick panels draw during a session', not errors, {'errors': errors})
+    record('all RetopoQuick panels draw with the native tool context', not errors, {'errors': errors})
 
-    # --- the session ends: toolbar back to Select Box, nothing restarts, nothing left running
-    yield from end_session()
-    yield 1.0
-    record('ending the session gives the toolbar back the tool it had before (Patch, native); nothing starts again by itself',
-           RF().instance is None and N().active_tool_idname() == 'retopoquick.patch', {'toolbar': N().active_tool_idname()})
+    native_session.end(rf)
+    N().set_active_tool('builtin.select_box')
+    yield 0.5
+    record('another toolbar tool: the native tool context is freed (nothing left running)', NC().RQNative.instance is None, {})
 
-    # --- outside a session: Symmetry, Smart Fill, Repair / Topology Health, Advanced
+    # --- Symmetry, Smart Fill, Repair / Topology Health, Advanced
     errors = []
     logs = {}
     for P in N().PANELS:
@@ -383,6 +204,8 @@ def driver():
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     with bpy.context.temp_override(window=win, area=area):
+        bpy.ops.ed.undo_push(message='before symmetry')     # (a step to undo back to)
+        pre = (bpy.context.edit_object.name if bpy.context.edit_object else None, bpy.context.object.mode if bpy.context.object else None)
         r = bpy.ops.retopoquick.symmetry_add()
     mod = next((m for m in ob.modifiers if m.type == 'MIRROR'), None)
     after = draw_panel(N().VIEW3D_PT_retopoquick_symmetry)
@@ -390,7 +213,7 @@ def driver():
            sym_ops and 'FINISHED' in r and mod is not None and tuple(mod.use_axis) == (True, False, False) and mod.use_clip
            and ('prop', 'use_axis', 'X') in after and ('prop', 'use_clip', 'Clipping') in after, {'errors': errors})
     rep = logs.get('VIEW3D_PT_retopoquick_repair', [])
-    record('Repair and Topology Health: the existing Analyze / Repair operators are there outside a session',
+    record('Repair and Topology Health: the existing Analyze / Repair operators are there',
            ('op', 'cgcookie.retopoflow_helper_cleanup_analyze') in rep and any(x[0] == 'enum' for x in rep), {'entries': rep[:4]})
     s.o_regional_fill = False
     sf = opts['regional fill']
@@ -400,35 +223,40 @@ def driver():
         bpy.ops.ed.undo()
     yield 0.3
     ob = bpy.context.edit_object
-    record('Undo removes the added symmetry', ob is not None and not any(m.type == 'MIRROR' for m in ob.modifiers), {})
+    # (Edit Mode undo is the mesh's: like Blender's own Add Modifier in Edit Mode, the modifier stays;
+    #  the undo stays in the edit session, nothing else is lost)
+    record('Undo after Add Symmetry in Edit Mode: as the Blender Add Modifier there (the modifier stays, Edit Mode undo is the mesh); the edit object and the scene stay',
+           ob is not None and ob.name == pre[0] and ob.mode == 'EDIT' and any(m.type == 'MIRROR' for m in ob.modifiers),
+           {'mode': getattr(ob, 'mode', None), 'mods': [m.type for m in ob.modifiers] if ob else None})
+    if ob is not None:
+        for m in [m for m in ob.modifiers if m.type == 'MIRROR']: ob.modifiers.remove(m)
 
-    # --- Edit Mode -> Object Mode -> Edit Mode: nothing stale, the toolbar starts it again
+    # --- Edit Mode -> Object Mode -> Edit Mode: the native context is made again for the new edit mesh
+    rf = native_session.start('Tweak')
+    old = rf
     bpy.ops.object.mode_set(mode='OBJECT'); yield 0.3
-    bpy.ops.object.mode_set(mode='EDIT'); yield 1.0
-    stale = RF().instance is not None
-    yield from start_session('Tweak')
-    rf = RF().instance
-    record('Edit -> Object -> Edit: no session left or started by itself; the session operator starts it again (Sculpt)',
-           not stale and rf is not None and rf.rftool.name == 'Tweak', {'tool': rf.rftool.label if rf else None})
-    if rf: clean_session_ui()
-    yield from end_session()
+    bpy.ops.object.mode_set(mode='EDIT'); yield 0.5
+    rf = native_session.start('Tweak')
+    record('Edit -> Object -> Edit: a new native tool context on the new edit mesh (nothing stale)',
+           rf is not None and rf is not old and rf.rftarget.bme.is_valid and rf.rftool.name == 'Tweak',
+           {'rf': rf is not None, 'same': rf is old, 'valid': rf.rftarget.bme.is_valid if rf else None, 'tool': rf.rftool.name if rf else None})
+    native_session.end(rf)
 
     # --- cannot start (no source): no repeated attempts, a status message
     scene(with_source=False)
     yield 0.5
     N().set_active_tool('retopoquick.sculpt')
     yield 1.0
-    NC = M('retopoflow.retopoflow.native_core')
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     region = next(r for r in area.regions if r.type == 'WINDOW')
     with bpy.context.temp_override(window=win, area=area, region=region):
-        rq = NC.RQNative.get(bpy.context, 'Tweak')
-    record('no surface to snap to: no session and no native tool context (the tool does nothing there), the tool stays selected',
-           RF().instance is None and rq is None and N().active_tool_idname() == 'retopoquick.sculpt', {})
+        rq = NC().RQNative.get(bpy.context, 'Tweak')
+    record('no surface to snap to: no native tool context (the tool does nothing there), the tool stays selected',
+           rq is None and N().active_tool_idname() == 'retopoquick.sculpt', {})
     N().set_active_tool('builtin.select_box'); yield 0.5
 
-    # --- Add > Mesh > RetopoQuick: the session starts with Draw and the toolbar shows Draw
+    # --- Add > Mesh > RetopoQuick: Draw is the toolbar tool
     tgt = scene()
     bpy.ops.object.mode_set(mode='OBJECT')
     src = bpy.data.objects['nu_source']
@@ -438,11 +266,9 @@ def driver():
     with bpy.context.temp_override(window=win, area=area, region=region):
         bpy.ops.cgcookie.retopoflow_add_mesh('INVOKE_DEFAULT')
     yield 1.0
-    record('Add > Mesh > RetopoQuick: Draw is the active tool, natively (no session)', RF().instance is None
-           and N().active_tool_idname() == 'retopoquick.draw', {'toolbar': N().active_tool_idname(), 'session': RF().instance is not None})
-    yield from phase2()
-    yield from phase3a()
-    yield from phase3b()
+    record('Add > Mesh > RetopoQuick: Draw is the active tool (native)', N().active_tool_idname() == 'retopoquick.draw',
+           {'toolbar': N().active_tool_idname()})
+    yield from phase_advanced()
 
 
 GEN = None

@@ -27,7 +27,7 @@ from mathutils import Quaternion  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_ui_ux.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': [], 'profile': {}}
-TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Tweak', 'Relax', 'Select']     # (Loops: Shift in Draw; Cut: Alt in Draw)
+TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Tweak', 'Relax']     # (phase 3c: the native tools)     # (Loops: Shift in Draw; Cut: Alt in Draw)
 
 
 def view3d():
@@ -71,7 +71,7 @@ def tool(rf, name): return next(t for t in rf.rftools if t.name == name)
 
 def shown(rf):
     '''The status bar text as written (keys substituted).'''
-    return rf.substitute_keymaps(rf._statusbar_raw, wrap='', pre='', post=':', separator='/', onlyfirst=2)
+    return rf.substitute_keymaps(getattr(rf, '_statusbar_raw', None) or '', wrap='', pre='', post=':', separator='/', onlyfirst=2)
 
 
 def with_state(fsm, state, fn):
@@ -84,33 +84,22 @@ def with_state(fsm, state, fn):
 # ----------------------------------------------------------------------------- session phases
 
 def phase_statusbar(rf):
-    headers = []
-    rf.header_text_set = lambda s=None: headers.append(s)          # capture (instance attribute)
     texts = {}
     for name in TOOLS:
         rf.select_rftool(tool(rf, name))
+        rf.update_statusbar(force=True)
         texts[name] = shown(rf)
     LABEL = lambda n: tool(rf, n).label                              # display names (RetopoQuick)
     ok = all(texts[n].startswith(f'{LABEL(n)}:') for n in TOOLS) and all('{{' not in t for t in texts.values())
     record('status bar: each tool shows its own idle text with the current keys (no raw {{...}})', ok, texts)
-    record('header shows the active tool', headers[-len(TOOLS):] == [f'RetopoQuick: {LABEL(n)}' for n in TOOLS], {'headers': headers[-3:]})
-    record('status bar: Select tool has no doubled colon after keys', '::' not in texts['Select'], {'Select': texts['Select']})
+    record('status bar: no doubled colon after keys', not any('::' in t for t in texts.values()), {})
     record('status bar: curve handle tools mention the Alt C toggle, brushes do not',
            'Hide Curve' in texts['PolyStrips'] and 'Show Curve' in texts['PolyPen'] and 'Curve' not in texts['Tweak'],
            {k: texts[k] for k in ('PolyStrips', 'PolyPen', 'Tweak')})
 
-    # quick switch: "A -> B" in status and header, back to A's own text afterwards
-    rf.select_rftool(tool(rf, 'PolyPen'))
-    rf.quick_select_rftool(tool(rf, 'Tweak'))
-    q, qh = shown(rf), headers[-1]
-    rf.quick_restore_rftool()
-    back = shown(rf)
-    record('quick switch: status bar and header say PolyPen → Tweak, then PolyPen again (no stale text)',
-           q.startswith('Draw → Sculpt:') and 'quick switch' in qh and back.startswith('Draw:') and '→' not in back,
-           {'quick': q[:60], 'header': qh, 'after': back[:60]})
-
     # tool states: the text follows the state and goes back to idle (resolution in the live session)
     pp = tool(rf, 'PolyPen')
+    rf.select_rftool(pp)
     mv = with_state(pp._fsm, 'move', lambda: (rf.update_statusbar(), shown(rf))[1])
     opts()['polypen insert mode'] = 'Quad-Only'
     pv = with_state(pp._fsm, 'previs insert', lambda: (rf.update_statusbar(), shown(rf))[1])
@@ -152,7 +141,6 @@ def phase_statusbar(rf):
     results['profile']['status bar'] = {'unchanged update us': round(per, 2), 'forced update us': round(forced, 2)}
     record('status bar: an event without a state change costs only the text resolution (< 50 µs, no write)',
            per < 50, results['profile']['status bar'])
-    del rf.header_text_set
 
 
 def phase_settings_panels(rf):
@@ -174,45 +162,22 @@ def phase_settings_panels(rf):
         panel.draw(type('P', (), {'layout': L()})(), bpy.context)
         return log
     rf.select_rftool(tool(rf, 'Tweak'))
+    NU.set_active_tool('retopoquick.sculpt')          # (the panel follows the toolbar tool; the test holds the context)
     tw = drawn(NU.VIEW3D_PT_retopoquick_tool)
+    NU.set_active_tool('builtin.select_box')
     record('Sculpt settings (Properties): brush type and the masking settings are there',
            'o_tweak_brush_mode' in tw and 'o_tweak_mask_boundary' in tw and 'o_tweak_radius' in tw, {'settings': len([x for x in tw if isinstance(x, str)])})
     built = {n: len(cs) for n, cs in NU.CONTROLS.items()}
-    record('every toolbar tool has its settings in Properties (Patch: its split angle; its live values during a session)',
+    record('every toolbar tool has its settings in Properties (Patch: its split angle and its live values)',
            all(v >= 1 for v in built.values()) and len(built) == 7, built)
     record('Properties shows only the active tool\'s settings (Sculpt: no Relax settings)',
            not any(isinstance(x, str) and x.startswith('o_relax') for x in tw), {})
 
-    # messages: rip without a selection explains what to do (captured; no dialog)
-    msgs = []
-    rf.alert_user = lambda message=None, title=None, level=None, msghash=None: msgs.append((message, title, level))
-    rf.deselect_all()
-    rf.rip()
-    del rf.alert_user
-    record('error message: rip without a selected edge says what happened and what to do',
-           msgs and 'no edge is selected' in msgs[0][0] and 'Select a single edge' in msgs[0][0] and msgs[0][1] == 'Rip',
-           {'messages': msgs})
-
-    # pie menu: every tool, current tool highlighted
-    got = {}
-    real = rf.show_pie_menu
-    rf.show_pie_menu = lambda options, fn, highlighted=None, **kw: got.update(n=len(options), hl=highlighted, names=[x['text'] for x in options])
-    acts = type(rf.actions)._actions                    # (rf.actions is a proxy to this object)
-    acts.pressed = (lambda orig: (lambda a, *x, **k: a == 'pie menu' or orig(a, *x, **k)))(acts.pressed)
-    try:
-        from inspect import unwrap
-        unwrap(type(rf).modal_main)(rf)
-    finally:
-        del acts.pressed
-        rf.show_pie_menu = real
-        del rf.show_pie_menu
-    record('pie menu (Q): lists every tool once, the active tool highlighted',
-           sorted(got.get('names', [])) == sorted(tool(rf, n).label for n in TOOLS) and got.get('hl') == rf.rftool, {k: v for k, v in got.items() if k != 'hl'})
     o['polypen insert mode'] = before[0]
 
 
 def phase_restart_check(rf):
-    record('settings restored in a new session (PolyPen insert mode kept)', opts()['polypen insert mode'] == 'Tri-Only',
+    record('settings restored in a new tool context (PolyPen insert mode kept)', opts()['polypen insert mode'] == 'Tri-Only',
            {'mode': opts()['polypen insert mode']})
     rf.select_rftool(tool(rf, 'PolyPen'))
 
@@ -225,33 +190,22 @@ def health_poll():
 
 
 def session(body):
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     win, area, region = view3d()
-    with bpy.context.temp_override(window=win, area=area, region=region):
-        bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-    t0 = time.time()
-    while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-        if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-        yield 0.2
-    rf = RF.instance
+    from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+    rf = native_session.start()
+    if rf is None: raise RuntimeError('the native tool context did not start')
     yield 0.5
     in_session_poll = health_poll()
     try:
         body(rf)
     except Exception:
         results['errors'].append(traceback.format_exc())
-    rf.done(cancel=True)
-    t0 = time.time()
-    while RF.instance and time.time() - t0 < 30: yield 0.2
+    native_session.end(rf)
     yield 0.3
     return in_session_poll
 
 
 def phase_blender():
-    # start-operator tooltips: what the tool does and its in-session keys (current keymap)
-    descs = {n: getattr(bpy.types, f'CGCOOKIE_OT_retopoflow_{n.lower()}').description(bpy.context, None) for n in ('PolyPen', 'Tweak')}
-    record('start operators: tooltip says what the tool does and its RetopoFlow shortcut (and the quick key)',
-           'In RetopoQuick:' in descs['PolyPen'] and '5' in descs['PolyPen'] and 'quick switch' in descs['Tweak'], descs)
     # RetopoFlow edit-mesh menu: cleanup entries
     H = sys.modules['retopoflow.retopoflow.helper_operators']
     log = []
@@ -274,9 +228,8 @@ def driver():
     scene()
     yield 0.3
     out_poll = health_poll()
-    in_poll = yield from session(phase_statusbar)
-    record('Topology Health panel: shown in Edit Mode, hidden during a RetopoFlow session', out_poll and not in_poll,
-           {'edit mode': out_poll, 'in session': in_poll})
+    yield from session(phase_statusbar)
+    record('Topology Health panel: shown in Edit Mode with the native tools', out_poll, {'edit mode': out_poll})
     yield from session(phase_settings_panels)
     # persistence: written to the options file and read back (what a Blender restart does), then a new session
     o['polypen insert mode'] = 'Tri-Only'

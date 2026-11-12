@@ -47,6 +47,8 @@ FIXED = {
     'RF3-011': 'M04 (select_rftool clears _rftool_return; quick restore updates status)',
     'RF3-004': 'M04 (end() runs on emergency bail, failed start and Blender-initiated cancel; verified by GUI test)',
     'RF3-015': 'M13 (T strips built by rfmesh/stroke_ops.extrude_t; Flat / Adapt extrapolation)',
+    'RF3-019': 'Phase 3c (the modules with the broken imports, updater / session, are removed)',
+    'RF3-010': 'Phase 3c (rf_fsm.py, the session state machine with the shadowed method, is removed)',
 }
 
 

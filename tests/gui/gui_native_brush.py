@@ -28,7 +28,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):
@@ -181,7 +186,7 @@ def driver():
     r0 = opts['tweak radius']
     p = P(0.0, -2.0)
     ev('MOUSEMOVE', 'NOTHING', p); yield 0.15
-    n0 = len(NC().TRACE)
+    n0 = NC().trace_count()
     ev('F', 'PRESS', p); yield 0.1
     ev('F', 'RELEASE', p); yield 0.2
     for i in range(1, 6):
@@ -190,7 +195,7 @@ def driver():
     ev('LEFTMOUSE', 'PRESS', q); yield 0.05
     ev('LEFTMOUSE', 'RELEASE', q); yield 0.4
     r1 = opts['tweak radius']
-    results['meta']['F trace'] = [list(map(str, x)) for x in NC().TRACE[n0:] if x[0] != 'feed' or x[1] != 'TIMER'][:40]
+    results['meta']['F trace'] = [list(map(str, x)) for x in NC().trace_since(n0) if x[0] != 'feed' or x[1] != 'TIMER'][:40]
     record('F with Sculpt: the brush radius follows the mouse, a click confirms it (no mesh change)', r1 != r0 and moved(a, coords()) == 0, {'radius': [r0, r1]})
     # Relax: a jittered grid gets more even under a held stroke
     grid_target(jitter=0.08)

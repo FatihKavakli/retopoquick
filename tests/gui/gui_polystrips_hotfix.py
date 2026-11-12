@@ -372,7 +372,6 @@ def run_mirror(S):
 
 
 def driver():
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     opts = sys.modules['retopoflow.config.options'].options
     saved = {k: opts[k] for k in ('polystrips size method', 'polystrips alongside')}
     phases = [
@@ -385,13 +384,9 @@ def driver():
         make_scene(**kw)
         yield 0.3
         win, area, region = view3d()
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-        t0 = time.time()
-        while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-            if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-            yield 0.2
-        rf = RF.instance
+        from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+        rf = native_session.start()
+        if rf is None: raise RuntimeError('the native tool context did not start')
         yield 0.5
         opts['polystrips alongside'] = False
         try:
@@ -406,9 +401,7 @@ def driver():
         except Exception:
             results['errors'].append(f'{name}: ' + traceback.format_exc())
         for k, v in saved.items(): opts[k] = v
-        rf.done(cancel=True)
-        t0 = time.time()
-        while RF.instance and time.time() - t0 < 30: yield 0.2
+        native_session.end(rf)
         yield 0.3
 
 

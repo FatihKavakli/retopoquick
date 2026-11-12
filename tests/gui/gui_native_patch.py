@@ -28,7 +28,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):
@@ -195,12 +200,12 @@ def driver():
     yield 0.2
     record('Properties > Active Tool > Density (rings) is the native tool value', t is not None and t.ps_params['rings'] == 2, {'rings': t.ps_params['rings'] if t else None})
     # F with nothing to fill goes to Blender (its own Fill, F): select nothing, F, no RetopoQuick step
-    n0 = len(NC().TRACE)
+    n0 = NC().trace_count()
     ev('MOUSEMOVE', 'NOTHING', (p[0] + 5, p[1])); yield 0.15
     yield from key('A', (p[0] + 5, p[1]), alt=True)          # (Blender: select none)
     ev('MOUSEMOVE', 'NOTHING', (p[0] + 5, p[1])); yield 0.2
     yield from key('F', (p[0] + 5, p[1]))
-    ends = [x for x in NC().TRACE[n0:] if x[0] == 'gesture end']
+    ends = [x for x in NC().trace_since(n0) if x[0] == 'gesture end']
     bm = bmesh.from_edit_mesh(bpy.data.objects['np_target'].data)
     nsel = sum(1 for e in bm.edges if e.select)
     record('Alt A (Blender select none), then F with no boundary selected is passed on to Blender (no RetopoQuick undo step)', nsel == 0 and ends and ends[-1][1] is True, {'selected': nsel, 'ends': [list(map(str, e)) for e in ends]})

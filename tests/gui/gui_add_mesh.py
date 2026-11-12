@@ -30,7 +30,12 @@ OP = 'retopoflow_add_mesh'
 
 
 def M(name): return sys.modules[name]
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def view3d():
@@ -95,41 +100,6 @@ def geom(ob): return (len(ob.data.vertices), len(ob.data.edges), len(ob.data.pol
 def snapshot(ob): return (geom(ob), tuple(tuple(round(c, 6) for c in v.co) for v in ob.data.vertices), [m.type for m in ob.modifiers], tuple(ob.location))
 
 
-def wait_session(timeout=120):
-    t0 = time.time()
-    while not (RF().instance and getattr(RF().instance, 'loading_done', False)):
-        if time.time() - t0 > timeout: raise RuntimeError('RF did not load')
-        yield 0.2
-    yield 0.5
-    rf = RF().instance
-    for e in list(rf.document.body.children):                       # (unsaved-file alert, welcome window)
-        if 'alertdialog' in str(e) or 'id="helpsystem"' in str(e): rf.document.body.delete_child(e)
-    yield 0.2
-
-
-def native_sources():
-    '''The sources a native tool uses here (the same rule as the native tool context).'''
-    BO = M('retopoflow.retopoflow.rf.rf_blender_objects').RetopoFlow_Blender_Objects
-    ed = bpy.context.edit_object
-    return sorted(o.name for o in BO.get_sources(ignore_unused_mark=True) if o is not ed)
-
-
-def wait_draw():
-    '''Add > Mesh > RetopoQuick ends with Draw as the active tool (phase 3b: native, no session).'''
-    t0 = time.time()
-    while M('retopoflow.retopoflow.native_ui').active_tool_idname() != 'retopoquick.draw' and time.time() - t0 < 10: yield 0.2
-    yield 0.5
-
-
-def end_session(cancel=False):
-    rf = RF().instance
-    if rf is None: return
-    rf.done(cancel=cancel)
-    t0 = time.time()
-    while RF().instance and time.time() - t0 < 30: yield 0.2
-    yield 0.3
-
-
 def click(xy, ctrl=False):
     win, area, region = view3d()
     kw = dict(x=int(region.x + xy[0]), y=int(region.y + xy[1]))
@@ -144,6 +114,20 @@ def click(xy, ctrl=False):
 
 
 # ----------------------------------------------------------------------------- phases
+
+def native_sources():
+    '''The sources a native tool uses here (the same rule as the native tool context).'''
+    BO = M('retopoflow.retopoflow.rf.rf_blender_objects').RetopoFlow_Blender_Objects
+    ed = bpy.context.edit_object
+    return sorted(o.name for o in BO.get_sources(ignore_unused_mark=True) if o is not ed)
+
+
+def wait_draw():
+    '''Add > Mesh > RetopoQuick ends with Draw as the active tool (phase 3b: native, no session).'''
+    t0 = time.time()
+    while M('retopoflow.retopoflow.native_ui').active_tool_idname() != 'retopoquick.draw' and time.time() - t0 < 10: yield 0.2
+    yield 0.5
+
 
 def phase_menu():
     funcs = getattr(bpy.types.VIEW3D_MT_mesh_add.draw, '_draw_funcs', [])
@@ -203,15 +187,14 @@ def phase_basic():
     bpy.ops.object.mode_set(mode='OBJECT')
     tgt.name = 'Head_LowPoly'; src.name = 'Head_Sculpt'
     bpy.ops.object.mode_set(mode='EDIT')
-    win, area, region = view3d()
-    with bpy.context.temp_override(window=win, area=area, region=region):
-        bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-    yield from wait_session()
-    rf = RF().instance
+    from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+    rf = native_session.start('PolyPen')
     names = sorted(s.obj.name for s in rf.rfsources) if rf else None
     record('Tab out, rename target and source, Tab back, continue: the target still knows its source',
-           tgt.retopoquick_is_target and tgt.retopoquick_source == src and names == ['Head_Sculpt'] and len(rf.rftarget.bme.faces) == drawn[2], {'sources': names})
-    yield from end_session()
+           tgt.retopoquick_is_target and tgt.retopoquick_source == src and names == ['Head_Sculpt'] and rf is not None
+           and len(rf.rftarget.bme.faces) == drawn[2], {'sources': names})
+    native_session.end(rf)
+    yield 0.2
     # save / reload
     bpy.ops.object.mode_set(mode='OBJECT')
     path = str(Path(tempfile.gettempdir()) / 'rq_add_mesh_test.blend')

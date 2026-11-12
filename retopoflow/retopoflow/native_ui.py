@@ -5,10 +5,8 @@
 Native Blender UI, phase 1 (see docs/milestones/NATIVE_UI_PHASE1.md):
 
 - Edit Mode toolbar: seven WorkSpaceTools (Draw, Build, Trace, Contour, Patch, Sculpt, Relax).
-  Choosing one starts the RetopoQuick session with that tool (a timer watches the active tool:
-  Blender has no "tool activated" callback). During the session the target is out of Edit Mode
-  (the session edits its own copy), so the session's own tool switching applies (phase 2 / 3);
-  when the session ends the active tool goes back to Select Box, so it does not start again.
+  They are native tools (native_core, phase 3b / 3c): their keymaps call the tools' gestures as
+  Blender operators; there is no modal session.
 - Properties > Tool tab (and the 3D View sidebar Tool tab, the same panels: Blender shows the
   View3D "Tool" category in both): RetopoQuick > Active Tool (the active tool's real settings),
   Symmetry (the target's Mirror modifier and the symmetry display options), Smart Fill, Repair
@@ -320,11 +318,9 @@ SESSION_ACTIONS = {
 
 
 def session_tool(name=None):
-    '''The running session's active tool (if it is `name`); without a session, the native tool's.'''
-    rf = _session()
-    if rf is None:
-        from .native_core import RQNative
-        rf = RQNative.instance
+    '''The native tool context's active tool (if it is `name`): its live values and actions.'''
+    from .native_core import RQNative
+    rf = RQNative.instance
     t = getattr(rf, 'rftool', None) if rf is not None else None
     return t if t is not None and (name is None or t.name == name) else None
 
@@ -343,14 +339,13 @@ def _make_session_prop(tool, attr, label, tip, lo, hi):
         try:
             setattr(t, attr, int(v))
             from ..addon_common.common.blender import tag_redraw_all
-            if _session() is None:
-                # a native tool: the change is written to the edit mesh and is one Blender undo step
-                from .native_core import RQNative
-                rq = RQNative.instance
-                if rq is not None:
-                    rq.write()
-                    try: bpy.ops.ed.undo_push(message=f'RetopoQuick {label}')
-                    except Exception as e: print(f'RetopoQuick: undo step: {e}')
+            # the change is written to the edit mesh and is one Blender undo step
+            from .native_core import RQNative
+            rq = RQNative.instance
+            if rq is not None:
+                rq.write()
+                try: bpy.ops.ed.undo_push(message=f'RetopoQuick {label}')
+                except Exception as e: print(f'RetopoQuick: undo step: {e}')
             tag_redraw_all('RetopoQuick panel value')
         except Exception as e:
             print(f'RetopoQuick: {tool}.{attr}: {e}')
@@ -419,101 +414,18 @@ def set_active_tool(idname, context=None):
         return False
 
 
-_state = {'refused': None, 'ended': None, 'session': None, 'user_tool': None, 'native_after': None}
-
-
-def _session():
-    from .retopoflow import RetopoFlow
-    return RetopoFlow.instance
-
-
 def watch_tools():
-    '''Timer: the active Edit Mode tool <-> the session.'''
+    """Timer: the native tool context goes when the toolbar shows another tool (it holds the source
+    BVH and the tools); Blender has no "tool deactivated" callback."""
     try:
-        ctx = bpy.context
-        rf = _session()
-        idname = active_tool_idname(ctx)
-        if rf is not None:
-            if _state.get('session') is not rf:
-                # the tool the user had when the session started (started from the menu / shortcut,
-                # not from the toolbar): given back at the end
-                _state['session'] = rf
-                _state['user_tool'] = idname or None          # (a RetopoQuick tool too: they are native tools)
-            if not getattr(rf, 'loading_done', False) or getattr(rf, 'rftool', None) is None: return 0.2
-            g = getattr(rf, '_guard', None) or {}
-            if g.get('workspace') and ctx.window and ctx.window.workspace.name != g['workspace']:
-                return 0.2           # (another workspace's toolbar: not a choice made for this session; the guard ends it)
-            if ctx.mode != 'EDIT_MESH':
-                # (the old path, 'edit mesh session' off: the target is out of Edit Mode; Blender shows
-                # Object Mode tools, the session's own switching and the Properties tool row apply)
-                return 0.25
-            # phase 3a: the target stays in Edit Mode, the toolbar is the session's tool switch
-            cur = rf.rftool.host if getattr(rf.rftool, 'embedded', False) else rf.rftool.name
-            want = IDNAME_TO_TOOL.get(idname)
-            from .native_core import NATIVE_TOOLS
-            if want in NATIVE_TOOLS and want != cur and idname != _state.get('last_idname'):
-                # a native tool chosen during a session: the session ends (its work kept), the tool runs natively
-                _state['last_idname'] = idname
-                _state['native_after'] = idname          # (the session's end restores the toolbar: this tool again)
-                rf.done()
-                return 0.2
-            if want and want != cur and idname != _state.get('last_idname'):
-                tool = next((t for t in rf.rftools if t.name == want), None)          # toolbar -> session
-                if tool: rf.select_rftool(tool)
-            elif cur in TOOL_TO_IDNAME and idname != TOOL_TO_IDNAME[cur] and not getattr(rf.rftool, 'embedded', False):
-                set_active_tool(TOOL_TO_IDNAME[cur], ctx)                           # session -> toolbar
-                idname = TOOL_TO_IDNAME[cur]
-            _state['last_idname'] = idname
-            return 0.2
-        _state['last_idname'] = idname
-        if _state['ended'] is not None:
-            if idname == _state['ended']: return 0.25         # the tool the session just ended with: not again
-            _state['ended'] = None
-        from .native_core import NATIVE_TOOLS, RQNative
-        if IDNAME_TO_TOOL.get(idname) in NATIVE_TOOLS:
-            return 0.25                                   # (phase 3b: a native tool, no session)
-        if RQNative.instance is not None and IDNAME_TO_TOOL.get(idname) not in NATIVE_TOOLS:
-            RQNative.free_instance()                       # another tool: the native context goes
-        if idname not in IDNAME_TO_TOOL or ctx.mode != 'EDIT_MESH':
-            _state['refused'] = None
-            return 0.25
-        if _state['refused'] == (idname, ctx.edit_object.name if ctx.edit_object else None): return 0.25
-        name = IDNAME_TO_TOOL[idname]
-        op = getattr(bpy.ops.cgcookie, f'retopoflow_{name.lower()}')
-        ov = _view3d_override(ctx)
-        if ov is None: return 0.25
-        with ctx.temp_override(**ov):
-            if op.poll():
-                op('INVOKE_DEFAULT')
-                _state['refused'] = None
-            else:
-                # (no source to snap to, the edited object is not a valid target, ...): once per tool and object
-                _state['refused'] = (idname, ctx.edit_object.name if ctx.edit_object else None)
-                ctx.workspace.status_text_set(f'{identity.PRODUCT_NAME}: cannot start here (it needs a visible mesh to snap to and a mesh in Edit Mode)')
-                bpy.app.timers.register(lambda: (bpy.context.workspace.status_text_set(None) if bpy.context.workspace else None), first_interval=4.0)
+        from . import native_core
+        RQNative = native_core.RQNative
+        if RQNative.instance is not None and not native_core.HELD:
+            if IDNAME_TO_TOOL.get(active_tool_idname(bpy.context)) not in native_core.NATIVE_TOOLS:
+                RQNative.free_instance()
     except Exception as e:
         print(f'RetopoQuick: tool watcher: {e}')
     return 0.25
-
-
-def on_session_end():
-    '''The session ended: the toolbar goes back to Select Box (else the watcher would start it again).'''
-    _state['ended'] = active_tool_idname()           # until the toolbar shows another tool
-    back = _state.get('user_tool') or FALLBACK_TOOL
-    native_after, _state['native_after'] = _state.get('native_after'), None
-    _state['session'] = _state['user_tool'] = None
-    def later():
-        try:
-            from .native_core import NATIVE_TOOLS
-            cur = active_tool_idname()
-            if native_after:
-                if cur != native_after: set_active_tool(native_after)
-                _state['ended'] = None
-            elif cur in IDNAME_TO_TOOL: set_active_tool(back)       # (the toolbar followed the session's tool)
-        except Exception as e:
-            print(f'RetopoQuick: could not reset the active tool: {e}')
-        return None
-    bpy.app.timers.register(later, first_interval=0.05)
 
 
 # ----------------------------------------------------------------------------- panels (Properties > Tool tab, sidebar Tool tab)
@@ -529,26 +441,12 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
     bl_label = identity.PRODUCT_NAME
 
     def draw(self, context):
-        rf = _session()
         col = self.layout.column(align=True)
-        if rf is None:
-            col.label(text='Choose a tool in the toolbar to start', icon='TOOL_SETTINGS')
-            return
-        # during the session the target is out of Edit Mode (Blender shows Object Mode tools): the tools are here
-        cur = _active_tool_name(context)
-        grid = col.grid_flow(columns=4, align=True, even_columns=True)
-        for idname, name, icon in TOOLS:
-            grid.operator(RETOPOQUICK_OT_session_tool.bl_idname, text=identity.tool_label(name), depress=(name == cur)).tool = name
-        T = getattr(rf, 'rftarget', None)
-        if T is not None:
-            col.label(text=f'Vertices {T.get_vert_count()}   Edges {T.get_edge_count()}   Faces {T.get_face_count()}')
+        if _active_tool_name(context) is None:
+            col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
 
 
 def _active_tool_name(context):
-    rf = _session()
-    if rf is not None and getattr(rf, 'rftool', None) is not None:
-        t = rf.rftool
-        return t.host if getattr(t, 'embedded', False) else t.name
     return IDNAME_TO_TOOL.get(active_tool_idname(context))
 
 
@@ -604,8 +502,6 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
 
 
 def _target_object(context):
-    rf = _session()
-    if rf is not None and getattr(rf, 'rftarget', None) is not None: return rf.rftarget.obj
     return context.edit_object
 
 
@@ -620,7 +516,7 @@ class RETOPOQUICK_OT_session_action(bpy.types.Operator):
     has_arg: bpy.props.BoolProperty(default=False)
 
     @classmethod
-    def poll(cls, context): return session_tool() is not None      # (a session's tool or a native tool)
+    def poll(cls, context): return session_tool() is not None      # (the native tool context's tool)
 
     def execute(self, context):
         allowed = {m for acts in SESSION_ACTIONS.values() for m, *_ in acts}
@@ -629,54 +525,14 @@ class RETOPOQUICK_OT_session_action(bpy.types.Operator):
         fn = getattr(t, self.method)
         fn(self.arg) if self.has_arg else fn()
         from ..addon_common.common.blender import tag_redraw_all
-        if _session() is None:
-            # a native tool: written to the edit mesh; this operator is not an undo step itself, so one is pushed
-            from .native_core import RQNative
-            rq = RQNative.instance
-            if rq is not None:
-                rq.write()
-                try: bpy.ops.ed.undo_push(message=f'RetopoQuick {self.method}')
-                except Exception as e: print(f'RetopoQuick: undo step: {e}')
+        # written to the edit mesh; this operator is not an undo step itself, so one is pushed
+        from .native_core import RQNative
+        rq = RQNative.instance
+        if rq is not None:
+            rq.write()
+            try: bpy.ops.ed.undo_push(message=f'RetopoQuick {self.method}')
+            except Exception as e: print(f'RetopoQuick: undo step: {e}')
         tag_redraw_all('RetopoQuick panel action')
-        return {'FINISHED'}
-
-
-class RETOPOQUICK_OT_session_tool(bpy.types.Operator):
-    """Switch the running RetopoQuick session to this tool"""
-    bl_idname = 'retopoquick.session_tool'
-    bl_label = 'RetopoQuick Tool'
-    bl_options = {'INTERNAL'}
-    tool: bpy.props.StringProperty()
-
-    @classmethod
-    def poll(cls, context): return _session() is not None
-
-    def execute(self, context):
-        rf = _session()
-        t = next((x for x in rf.rftools if x.name == self.tool), None)
-        if t is None: return {'CANCELLED'}
-        rf.select_rftool(t)
-        return {'FINISHED'}
-
-
-class RETOPOQUICK_OT_session_symmetry(bpy.types.Operator):
-    """Toggle symmetry on this axis (the session's Mirror modifier)"""
-    bl_idname = 'retopoquick.session_symmetry'
-    bl_label = 'Symmetry Axis'
-    bl_options = {'INTERNAL'}
-    axis: bpy.props.EnumProperty(items=[('x', 'X', ''), ('y', 'Y', ''), ('z', 'Z', '')])
-
-    @classmethod
-    def poll(cls, context): return _session() is not None
-
-    def execute(self, context):
-        rf = _session()
-        mm = rf.rftarget.mirror_mod
-        rf.undo_push('symmetry')
-        setattr(mm, self.axis, not getattr(mm, self.axis))       # (the session's wrapper writes the modifier)
-        rf.rftarget.dirty()
-        from ..addon_common.common.blender import tag_redraw_all
-        tag_redraw_all('RetopoQuick symmetry')
         return {'FINISHED'}
 
 
@@ -708,14 +564,6 @@ class VIEW3D_PT_retopoquick_symmetry(RQPanel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        rf = _session()
-        if rf is not None and getattr(rf, 'rftarget', None) is not None:
-            mm = rf.rftarget.mirror_mod                     # the session holds the axes: go through it
-            row = layout.row(align=True)
-            for a in 'xyz':
-                row.operator(RETOPOQUICK_OT_session_symmetry.bl_idname, text=a.upper(), depress=bool(getattr(mm, a))).axis = a
-            _draw_controls(layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Symmetry'])
-            return
         ob = _target_object(context)
         mod = next((m for m in ob.modifiers if m.type == 'MIRROR'), None) if ob else None
         if mod is None:
@@ -753,9 +601,6 @@ class VIEW3D_PT_retopoquick_repair(RQPanel, bpy.types.Panel):
     def draw(self, context):
         from . import helper_operators as H
         layout = self.layout
-        if _session() is not None:
-            layout.label(text='Available outside a session (it edits the Blender mesh)')
-            return
         H.VIEW3D_PT_retopoflow_health.draw(self, context)       # the existing Topology Health panel (M20)
         layout.operator_menu_enum(H.MESH_OT_RetopoFlow_CleanupRepair.bl_idname, 'operation', text='Repair', icon='TOOL_SETTINGS')
 
@@ -787,7 +632,7 @@ class VIEW3D_PT_retopoquick_keymap(RQPanel, bpy.types.Panel):
         self.layout.operator(RETOPOQUICK_OT_keymap_reset.bl_idname, text='Reset All', icon='LOOP_BACK').action = ''
 
 
-OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_session_action, RETOPOQUICK_OT_session_tool, RETOPOQUICK_OT_session_symmetry]
+OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_session_action]
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
           VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
           VIEW3D_PT_retopoquick_keymap]

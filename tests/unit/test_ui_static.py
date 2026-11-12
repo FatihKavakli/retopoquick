@@ -30,9 +30,12 @@ class TestUIStatic(unittest.TestCase):
         """A key bound to several actions is only allowed for documented, never-simultaneous actions."""
         self.assertEqual(A.keymap_conflicts(), {})
 
-    def test_keymap_editor_lists_bound_actions(self):
-        """Every bound action can be seen and changed in the keymap editor."""
-        self.assertEqual(A.keymap_editor_missing(), [])
+    def test_keymap_panel_lists_the_native_tool_actions(self):
+        """(phase 3c: the keymap editor window is removed) Properties > RetopoQuick > Keymap lists every action
+        the native tools' keymaps are made from (native_actions)."""
+        src = (A.RF / 'retopoflow' / 'native_ui.py').read_text(encoding='utf-8')
+        self.assertIn('for action in native_actions():', src[src.index('class VIEW3D_PT_retopoquick_keymap'):])
+        self.assertIn('ann[keymap_prop_name(action)] = _make_keymap_prop(action)', src)
 
     def test_icons(self):
         """Every tool icon / BlenderIcon reference exists; the tool icons share one size."""

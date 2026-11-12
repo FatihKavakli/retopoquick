@@ -127,6 +127,8 @@ def base_scene(build, *, mirror=False, loc=(0, 0, 0), dist=12.0):
     r3d = area.spaces.active.region_3d
     r3d.view_perspective = 'ORTHO'; r3d.view_rotation = Quaternion((1, 0, 0, 0))
     r3d.view_location = loc; r3d.view_distance = dist
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='test scene')         # (Ctrl Z is Blender's undo: it stops here)
 
 
 def wire(pts, closed):
@@ -171,7 +173,8 @@ class Ctx:
 
     def tool(self, name, handles=True):
         rf = self.rf
-        rf.select_rftool(next(t for t in rf.rftools if t.name == name))
+        from tests.gui import native_session
+        native_session.use_tool(rf, name)               # (the toolbar button: the native tool follows it)
         key = rf.ch_option_key()
         M('retopoflow.config.options').options[key] = handles
         rf.ch_invalidate()
@@ -182,6 +185,10 @@ class Ctx:
         if faces: rf.select([T._wrap_bmface(f) for f in T.bme.faces], supparts=True, only=False)
         else: rf.select([T._wrap_bmedge(e) for e in T.bme.edges], supparts=False, only=False)
         rf.dirty()
+        rf.write()
+        win, area, region = view3d()
+        with bpy.context.temp_override(window=win, area=area, region=region):
+            bpy.ops.ed.undo_push(message='test selection')   # (as a user's selection: Blender's undo keeps it)
 
     def scr(self, world):
         r = self.inp.region
@@ -217,7 +224,7 @@ class Ctx:
         for fy in (0.12, 0.88, 0.3, 0.7):
             for fx in (0.5, 0.35, 0.65, 0.2, 0.8):
                 xy = (r.width * fx, r.height * fy)
-                if rf.document._body.get_under_mouse(P(xy)) in (None, rf.document._body) and rf.ch_hover(xy) is None:
+                if rf.ch_hover(xy) is None:                      # (no in-viewport interface any more)
                     return xy
         return (r.width * 0.5, r.height * 0.12)
 
@@ -251,7 +258,7 @@ def insert_case(c, label, *, s=None, t=0.37, drag=(0, 40), zoom=None):
     undo0 = len(rf.undo_stack_actions())
     yield from inp.move(p)
     hov = rf.ch_hover(p)
-    cls = type(rf)
+    cls = type(sys.modules['retopoflow.retopoflow.native_core'].RQNative.instance)     # (rf: the live context proxy)
     orig_ins, cost = cls.ch_insert_drag, []
     def timed(self, *a, **k):
         t1 = time.perf_counter(); r = orig_ins(self, *a, **k); cost.append((time.perf_counter() - t1) * 1000); return r
@@ -416,6 +423,10 @@ def phase_dense(rf):
     rf.deselect_all()
     rf.select([T._wrap_bmedge(e) for e in T.bme.edges if all(abs(W(v).y - 0.06) < 1e-3 for v in e.verts)], supparts=False, only=False)
     rf.dirty()
+    rf.write()
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='test selection')   # (as a user's selection: Blender's undo keeps it)
     yield 0.2
     hs = c.hs()
     record('dense target: the selected row gets a curve', hs is not None, {'verts': len(T.bme.verts)})
@@ -449,7 +460,8 @@ def dense_build(bm):
 def phase_patch(rf):
     c = Ctx(rf)
     tool = next(t for t in rf.rftools if t.name == 'Patches')
-    rf.select_rftool(tool)
+    from tests.gui import native_session
+    native_session.use_tool(rf, 'Patches')
     T = rf.rftarget
     loops = M('retopoflow.retopoflow.rfmesh.mesh_ops').boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
     outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
@@ -471,8 +483,10 @@ def phase_patch(rf):
     sol_faces = lambda: frozenset(frozenset(tuple(round(x, 4) for x in tool.ps_current().B.pos(i)) for i in f) for f in tool.ps_current().B.faces)
     record('Patches: the hole has several strategies to cycle', n >= 2, {'strategies': n})
     s0, f0 = key(), sol_faces()
+    n0 = sys.modules['retopoflow.retopoflow.native_core'].trace_count()
     yield from inp.wheel(True, ('shift',)); yield 0.1
     s1, f1 = key(), sol_faces()
+    results['meta']['wheel trace'] = [list(map(str, x)) for x in sys.modules['retopoflow.retopoflow.native_core'].trace_since(n0)][:30]
     yield from inp.wheel(False, ('shift',)); yield 0.1
     s2 = key()
     record('Shift + Wheel Up: next strategy, the preview updates; Shift + Wheel Down: previous', s1[0] == (s0[0] + 1) % n and f1 != f0 and s2 == s0,
@@ -509,66 +523,16 @@ def phase_patch(rf):
 def session(make, body, *args):
     make()
     yield 0.3
-    RF = M('retopoflow.retopoflow.retopoflow').RetopoFlow
-    win, area, region = view3d()
-    with bpy.context.temp_override(window=win, area=area, region=region):
-        bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-    t0 = time.time()
-    while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-        if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-        yield 0.2
-    rf = RF.instance
+    from tests.gui import native_session          # (phase 3c: the native tools, real events, no session)
+    rf = native_session.start_live('PolyStrips')
+    if rf is None: raise RuntimeError('the native tool context did not start')
     yield 0.5
-    if '--debug' in ARGS:
-        cls = type(rf)
-        orig = cls.ch_handle_input
-        def traced(self):
-            jp = self.actions.just_pressed
-            r = orig(self)
-            if jp and ('MOUSE' in jp or 'Z' in jp or 'ESC' in jp) and 'MOVE' not in jp:
-                h = getattr(self, '_ch_hover', None)
-                print('TRACE', jp, 'hover', h[1] if h else None, 'ret', r, 'click', getattr(self, '_ch_click', None), 'fsm', self.fsm.state, 'tool', self.rftool._fsm.state, 'undo', self.undo_stack_actions()[:3])
-            return r
-        cls.ch_handle_input = traced
-        A = type(rf.actions)._actions
-        oupd = A.update
-        def upd(context, event, *a, **k):
-            r = oupd(context, event, *a, **k)
-            if event.type not in ('TIMER', 'TIMER_REPORT', 'NONE', 'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE', 'WINDOW_DEACTIVATE'):
-                print('EVT', event.type, event.value, 'ctrl', event.ctrl, 'just', A.just_pressed, 'fsm', rf.fsm.state)
-            return r
-        A.update = upd
-        opr = A.pressed
-        import traceback as _tb
-        def pr(actions, *a, **k):
-            jp = A.just_pressed
-            r = opr(actions, *a, **k)
-            if r and jp and 'Z' in jp:
-                print('PRESSED', jp, actions, ' <- '.join(f'{f.name}:{f.lineno}' for f in _tb.extract_stack(limit=5)[:-1]))
-            return r
-        A.pressed = pr
-        oui = rf._cc_ui_update
-        def uu(*a, **k):
-            jp = A.just_pressed
-            r = oui(*a, **k)
-            if jp and 'Z' in jp: print('UIUPD', jp, r, rf.document._under_mouse)
-            return r
-        rf._cc_ui_update = uu
-    # an alert raised while loading (in a new scene: the "unsaved Blender file" warning) or the welcome window of a fresh options
-    # file (the `welcome` option only applies from the next session) sits over the viewport: close it, so the
-    # simulated events reach the view like a user's after dismissing it
-    for e in list(rf.document.body.children):
-        if 'alertdialog' in str(e) or 'id="helpsystem"' in str(e):     # (+ the first session's welcome window)
-            results['meta'].setdefault('alerts closed', []).append(str(e)[:80])
-            rf.document.body.delete_child(e)
-    yield 0.2
     try:
         yield from body(rf, *args)
     except Exception:
         results['errors'].append(f'{body.__name__}: ' + traceback.format_exc())
-    rf.done(cancel=True)
-    t0 = time.time()
-    while RF.instance and time.time() - t0 < 30: yield 0.2
+    native_session.end(rf)
+    sys.modules['retopoflow.retopoflow.native_ui'].set_active_tool('builtin.select_box')
     yield 0.3
 
 
@@ -581,11 +545,22 @@ def hole_build(bm):
     for v in [v for v in bm.verts if not v.link_edges]: bm.verts.remove(v)
 
 
+def warm_up():
+    '''The window's first simulated click is taken by the window activation (until then no event reaches
+    the view's keymaps): one click on the empty scene before the tests.'''
+    inp = Input()
+    yield from inp.move((inp.region.width * 0.5, inp.region.height * 0.5))
+    yield from inp.click()
+    yield 0.2
+
+
 def driver():
+    yield from warm_up()
     if '--only' in ARGS:
         only = ARGS[ARGS.index('--only') + 1]
         if only == 'straight': yield from session(lambda: base_scene(wire(STRAIGHT, False)), phase_curves)
         if only == 'sine': yield from session(lambda: base_scene(wire(SINE, False)), phase_shapes, 'curved open path', False)
+        if only == 'patch': yield from session(lambda: base_scene(hole_build, dist=9.0), phase_patch)
         return
     yield from session(lambda: base_scene(wire(STRAIGHT, False)), phase_curves)
     yield from session(lambda: base_scene(wire(SINE, False)), phase_shapes, 'curved open path', False)

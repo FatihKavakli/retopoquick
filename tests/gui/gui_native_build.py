@@ -28,7 +28,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):
@@ -197,9 +202,9 @@ def driver():
     # a key the tool does not use here goes to Blender (V off a curve point: no RetopoQuick step)
     ev('MOUSEMOVE', 'NOTHING', P(-3.0, 2.8)); yield 0.15
     ev('MOUSEMOVE', 'NOTHING', P(-2.9, 2.8)); yield 0.15
-    n0 = len(NC().TRACE)
+    n0 = NC().trace_count()
     yield from key('V', P(-2.9, 2.8))
-    ends = [x for x in NC().TRACE[n0:] if x[0] == 'gesture end']
+    ends = [x for x in NC().trace_since(n0) if x[0] == 'gesture end']
     yield 0.3
     # (Blender's rip is modal: Esc ends it if it started)
     yield from key('ESC', P(-3.0, 2.8))

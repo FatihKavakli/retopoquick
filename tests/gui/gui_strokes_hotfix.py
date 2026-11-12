@@ -244,7 +244,6 @@ def shape_scenarios(rf):
 
 
 def driver():
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     phases = [
         ('equals: sides reuse the neighbour columns (top view)', dict(hole=False), True),
         ('hole fill: all four sides reused (top view)', dict(hole=True), True),
@@ -259,22 +258,16 @@ def driver():
             view3d()[1].spaces.active.region_3d.view_distance = 14.0
         yield 0.3
         win, area, region = view3d()
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-        t0 = time.time()
-        while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-            if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-            yield 0.2
-        rf = RF.instance
+        from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+        rf = native_session.start()
+        if rf is None: raise RuntimeError('the native tool context did not start')
         yield 0.5
         try:
             if connect is None: shape_scenarios(rf)
             else: scenario(rf, name, hole=kw['hole'], connect=connect)
         except Exception:
             results['errors'].append(f'{name}: ' + traceback.format_exc())
-        rf.done(cancel=True)
-        t0 = time.time()
-        while RF.instance and time.time() - t0 < 30: yield 0.2
+        native_session.end(rf)
         yield 0.3
 
 

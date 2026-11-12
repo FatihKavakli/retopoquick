@@ -279,23 +279,16 @@ def phase_dense(rf):
 def session(make, body, **kw):
     make()
     yield 0.3
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     win, area, region = view3d()
-    with bpy.context.temp_override(window=win, area=area, region=region):
-        bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-    t0 = time.time()
-    while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-        if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-        yield 0.2
-    rf = RF.instance
+    from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+    rf = native_session.start()
+    if rf is None: raise RuntimeError('the native tool context did not start')
     yield 0.5
     try:
         body(rf)
     except Exception:
         results['errors'].append(traceback.format_exc())
-    rf.done(cancel=True)
-    t0 = time.time()
-    while RF.instance and time.time() - t0 < 30: yield 0.2
+    native_session.end(rf)
     yield 0.3
 
 

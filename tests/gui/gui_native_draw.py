@@ -30,7 +30,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):
@@ -270,13 +275,13 @@ def driver_smartfill():
     record('Smart Fill with native Draw: hovering the empty region shows its ghost fill and the hint in the status bar',
            hover is not None and status and 'Smart Fill' in status, {'status': status})
     c0 = counts(None)
-    n0 = len(NC().TRACE)
+    n0 = NC().trace_count()
     ev('LEFTMOUSE', 'PRESS', p); yield 0.03
     ev('LEFTMOUSE', 'RELEASE', p); yield 0.03
     ev('LEFTMOUSE', 'PRESS', p); yield 0.03
     ev('LEFTMOUSE', 'RELEASE', p); yield 0.4
     c1 = counts(None)
-    results['meta']['dbl'] = [list(map(str, x)) for x in NC().TRACE[n0:]]
+    results['meta']['dbl'] = [list(map(str, x)) for x in NC().trace_since(n0)]
     record('double-click over the ghost creates the fill (one Blender undo step)', c1[2] > c0[2], {'counts': [c0, c1]})
     win, area, region = view3d()
     with bpy.context.temp_override(window=win, area=area, region=region):

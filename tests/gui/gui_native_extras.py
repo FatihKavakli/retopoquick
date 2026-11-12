@@ -28,7 +28,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):

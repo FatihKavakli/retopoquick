@@ -159,7 +159,6 @@ def point_in_poly(p, poly):
 
 
 def driver():
-    RF = sys.modules['retopoflow.retopoflow.retopoflow'].RetopoFlow
     opts = sys.modules['retopoflow.config.options'].options
     maths = sys.modules['retopoflow.addon_common.common.maths']
     for name, loc, rotz, axes, dist, n in SETUPS:
@@ -167,13 +166,9 @@ def driver():
         set_view(dist)
         yield 0.3
         win, area, region = view3d()
-        with bpy.context.temp_override(window=win, area=area, region=region):
-            bpy.ops.cgcookie.retopoflow('INVOKE_DEFAULT')
-        t0 = time.time()
-        while not (RF.instance and getattr(RF.instance, 'loading_done', False)):
-            if time.time() - t0 > 120: raise RuntimeError('RF did not load')
-            yield 0.2
-        rf = RF.instance
+        from tests.gui import native_session          # (phase 3c: the native tool context, no session)
+        rf = native_session.start()
+        if rf is None: raise RuntimeError('the native tool context did not start')
         yield 0.5
         rgn, r3d = rf.actions.region, rf.actions.r3d
         with bpy.context.temp_override(window=win, area=area, region=region):
@@ -227,9 +222,7 @@ def driver():
             if gi % 6 == 5: yield 0.01
         print('PROBE', name, rec['hits'], 'far:', rec['far'], 'back side:', rec['back_side'])
         results['setups'].append(rec)
-        rf.done(cancel=True)
-        t0 = time.time()
-        while RF.instance and time.time() - t0 < 30: yield 0.2
+        native_session.end(rf)
         yield 0.3
 
 

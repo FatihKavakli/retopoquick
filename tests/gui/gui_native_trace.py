@@ -28,7 +28,12 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 def M(name): return sys.modules[name]
 def N(): return M('retopoflow.retopoflow.native_ui')
 def NC(): return M('retopoflow.retopoflow.native_core')
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow
+class _NoSession:
+    """(phase 3c) The modal session is removed: no session can be running."""
+    instance = None
+
+
+def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
 
 
 def record(name, ok, detail=None):
@@ -168,12 +173,12 @@ def driver():
     c7 = counts()
     record("Blender's undo takes the panel change back (one step)", c7 == c5, {'counts': c7})
     # Shift Q: the span mode pie (Blender's own pie menu); Esc closes it
-    n0 = len(NC().TRACE)
+    n0 = NC().trace_count()
     NC().NativePie.entries = []
     ev('MOUSEMOVE', 'NOTHING', P(0.0, -2.0)); yield 0.15
     yield from key('Q', P(0.0, -2.0), shift=True)
     pie = list(NC().NativePie.entries)
-    ends = [x for x in NC().TRACE[n0:] if x[0] == 'gesture end']
+    ends = [x for x in NC().trace_since(n0) if x[0] == 'gesture end']
     yield from key('ESC', P(0.0, -2.0))
     record('Shift Q with Trace opens the span mode pie menu (a Blender pie with the span modes; no mesh change)', len(pie) >= 2 and counts() == c7, {'entries': pie})
     # drag a selected edge: it moves on the surface

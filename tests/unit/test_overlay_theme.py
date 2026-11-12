@@ -91,26 +91,15 @@ class TestDrawCodeStatic(unittest.TestCase):
                 if 'screensize' in code or 'screen_size' in code:
                     self.assertNotIn('area.width', code, f'{rel}: {line.strip()}')
 
-    def test_cookiecutter_handlers_go_through_registry(self):
-        src = (ADDON_DIR / 'addon_common' / 'cookiecutter' / 'cookiecutter_ui.py').read_text(encoding='utf-8')
-        tree = ast.parse(src)
-        direct = [n.lineno for n in ast.walk(tree)
-                  if isinstance(n, ast.Call) and getattr(n.func, 'attr', None) in ('draw_handler_add', 'draw_handler_remove')]
-        self.assertEqual(direct, [], 'draw handlers must be added/removed through draw_registry')
-
-    def test_emergency_save_never_runs_inside_drawing(self):
-        """Saving from a draw callback crashed Blender (front buffer read for the thumbnail)."""
-        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_blender_save.py').read_text(encoding='utf-8')
-        tree = ast.parse(src)
-        fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'save_emergency')
-        first = fn.body[0]
-        self.assertIsInstance(first, ast.If)
-        self.assertIn('_cc_drawing', ast.unparse(first.test))
-        self.assertIn('add_timer', ast.unparse(first))
-        self.assertNotIn('save_as_mainfile', ast.unparse(fn))
+    # (phase 3c: the session's draw handlers and its emergency save are removed; the native tools' two
+    #  draw handlers are added in register and removed in unregister)
+    def test_native_draw_handlers_removed_on_unregister(self):
+        src = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        self.assertEqual(src.count('draw_handler_add('), 2)
+        self.assertIn('draw_handler_remove(', src[src.index('def unregister'):])
 
     def test_no_hardcoded_snap_colors(self):
-        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_drawing.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_overlays.py').read_text(encoding='utf-8')
         self.assertNotIn('SNAP_MARKER_COLORS', src)
         self.assertNotIn('(1.0, 0.2, 0.2, a)', src)
 

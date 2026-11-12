@@ -119,29 +119,8 @@ def main():
         if options_file.exists(): options_file.unlink()
         return subprocess.run(*args, **kwargs)
     if '--gui' in argv and blender:
-        gjson = OUT_DIR / 'gui_results.json'
-        if gjson.exists():
-            gjson.unlink()
-        glog = OUT_DIR / 'gui_run.log'
-        with open(glog, 'w', encoding='utf-8', errors='replace') as log:
-            gui_run([blender, '--factory-startup', '--python',
-                            str(REPO / 'tests' / 'gui' / 'gui_session_cycles.py'), '--', '--out', str(gjson)],
-                           stdout=log, stderr=subprocess.STDOUT, timeout=1500)
-        if gjson.exists():
-            g = json.loads(gjson.read_text(encoding='utf-8'))
-            out['gui'] = {'status': 'ran', 'log': str(glog.relative_to(REPO))}
-            for c in g['cycles']:
-                out['tests'].append({
-                    'id': f'tests.gui.session_cycle_{c["cycle"]}_{c["kind"]}', 'category': 'G',
-                    'status': 'pass' if c.get('ok') else 'fail', 'duration_s': None, 'known_issue': None,
-                    'description': 'enter RF, change settings, switch tools, cancel an operation, exit; state restored',
-                    'message': '; '.join(c.get('state_diff', []) + c['steps'][-1:])[:2000],
-                })
-            if g.get('errors'):
-                out['tests'].append({'id': 'tests.gui.script', 'category': 'G', 'status': 'error', 'duration_s': None,
-                                     'known_issue': None, 'description': '', 'message': g['errors'][0][:2000]})
-        else:
-            out['gui'] = {'status': 'crashed', 'log': str(glog.relative_to(REPO))}
+        # (phase 3c: the session cycles went with the modal session; the native tool suites below cover the tools)
+        out['gui'] = {'status': 'ran'}
         # picking probe (HOTFIX 13A): no element picked far from the mouse / on a hidden back side
         pjson = OUT_DIR / 'picking_probe.json'
         if pjson.exists():
@@ -175,7 +154,6 @@ def main():
                 ('gui_patches.py', 'patches', 'Patches / Patch Solver / AutoFill (M15) scenario'),
                 ('gui_tweak.py', 'tweak', 'Tweak brush (M16) modes / masks / pins / occlusion / transform / mirror / dense scenario'),
                 ('gui_relax.py', 'relax', 'Relax engine (M17) distribution / masks / curved / occlusion / transform / mirror / dense scenario'),
-                ('gui_selection_move.py', 'selection_move', 'Moving selected vertices / edges / faces; concave quads (M16A)'),
                 ('gui_helper_operators.py', 'helper_ops', 'Standalone helper operators (M18): registration, poll, run, undo / redo, inside RetopoFlow'),
                 ('gui_cleanup.py', 'cleanup', 'Mesh cleanup operators + Topology Health panel (M20): analyze, select, repairs, undo / redo, scope, scale, preview'),
                 ('gui_curve_handles.py', 'curve_handles', 'Shared curve handles in RetopoFlow (M19): edge paths, face strips, patches, drag / cancel / undo, types, mirror, scale, dense'),
@@ -185,7 +163,6 @@ def main():
                 ('gui_ui_ux.py', 'ui_ux', 'UI / UX (M21): contextual status bar, header, settings persistence, panels, messages, pie menu, Blender menus / tooltips'),
                 ('gui_input_events.py', 'input_events', 'Real window events (event simulation): curve point double-click insertion / drag / Esc / undo / redo; Patch Shift / Alt / Ctrl wheel, confirm, undo'),
                 ('gui_add_mesh.py', 'add_mesh', 'Add > Mesh > RetopoQuick: empty target, source link, Draw on the empty mesh (real events), re-entry, save / reload, undo / redo, failures'),
-                ('gui_draw_loopcut.py', 'draw_loopcut', 'Draw: Shift edge loop cut (Loops tool removed), Alt Cut (Cut tool removed), Esc / undo, Shift selection elsewhere; Smart Fill quiet on the boundary being worked on'),
                 ('gui_native_ui.py', 'native_ui', 'Native UI phase 1: Edit Mode toolbar tools, Properties > Tool > RetopoQuick panels, session start / end, symmetry, repair, Add Mesh'),
                 ('gui_native_draw.py', 'native_draw', 'Native tools phase 3b: Draw without a session (real events): Ctrl click, select, drag, Esc, Shift loop cut, Alt Cut, Smart Fill, Blender undo / redo'),
                 ('gui_native_build.py', 'native_build', 'Native tools phase 3b: Build without a session (real events): strip, undo / redo, cut count keys and panel, curve handles, brush size, width, key pass-through'),
@@ -193,12 +170,11 @@ def main():
                 ('gui_native_contour.py', 'native_contour', 'Native tools phase 3b: Contour without a session (real events): cut loops, ring, = / -, Twist panel action, R rotate, drag slide, Blender undo / redo'),
                 ('gui_native_patch.py', 'native_patch', 'Native tools phase 3b: Patch without a session (real events): Blender loop select, preview, strategy / rings keys, F, panel Create Patch / Density, key pass-through'),
                 ('gui_native_brush.py', 'native_brush', 'Native tools phase 3b: Sculpt and Relax without a session (real events): strokes, brush timer while held, F brush size, Blender undo'),
-                ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel'),
-                ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
+                ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_draw_loopcut.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py') else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)

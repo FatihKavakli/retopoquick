@@ -47,7 +47,7 @@ class TestSourceCompiles(unittest.TestCase):
                     problems.append(f'{p.relative_to(ADDON_DIR)}:{e.lineno} {e.msg}')
                 problems += [f'{p.relative_to(ADDON_DIR)}:{x.lineno} {x.message}' for x in w]
         self.assertEqual(problems, [])
-        self.assertGreaterEqual(len(PY_FILES), 151)
+        self.assertGreaterEqual(len(PY_FILES), 120)        # (phase 3c: the session and the HTML engine removed)
 
 
 class TestKnownIssuesStatic(unittest.TestCase):
@@ -77,7 +77,6 @@ class TestKnownIssuesStatic(unittest.TestCase):
                     missing.append(f'line {n.lineno}: {"." * n.level}{n.module}')
         self.assertEqual(missing, [])
 
-    @known_issue('RF3-019')
     def test_all_relative_imports_resolve(self):
         """Every relative import in the add-on points at an existing module or package."""
         missing = []
@@ -94,10 +93,9 @@ class TestKnownIssuesStatic(unittest.TestCase):
                         missing.append(f'{path.relative_to(ADDON_DIR)}:{n.lineno} {"." * n.level}{n.module}')
         self.assertEqual(missing, [])
 
-    @known_issue('RF3-010')
-    def test_no_shadowed_methods_in_fsm(self):
-        """RetopoFlow_FSM has no method defined twice."""
-        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'rf' / 'rf_fsm.py'), 'RetopoFlow_FSM')
+    def test_no_shadowed_methods_in_native_context(self):
+        """The native tool context (phase 3c: the session state machine is removed) has no method defined twice."""
+        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'native_core.py'), 'RQNative')
         names = [n.name for n in cls.body if isinstance(n, ast.FunctionDef)
                  and not any(ast.unparse(d).endswith(('.setter', '.deleter')) for d in n.decorator_list)]
         dups = sorted({n for n in names if names.count(n) > 1})
@@ -158,8 +156,9 @@ class TestM16AStatic(unittest.TestCase):
         src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_target.py').read_text(encoding='utf-8')
         fn = src[src.index('def set_accel_defer'):src.index('def get_accel_visible')]
         self.assertIn('self.rftarget.write_deferred = defer', fn)
-        end = (ADDON_DIR / 'retopoflow' / 'retopoflow.py').read_text(encoding='utf-8')
-        self.assertIn("('flush target',     self._flush_target)", end)
+        # (natively each gesture ends with a write of the edit mesh)
+        native = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        self.assertIn('rq.write()', native)
 
 
 class TestM18Static(unittest.TestCase):
@@ -176,14 +175,13 @@ class TestM18Static(unittest.TestCase):
 
 class TestM19Static(unittest.TestCase):
     def test_curve_handles_are_one_shared_layer(self):
-        """The RF main FSM gives curve handles the event before the tool; Edit as Curve uses the same core."""
-        fsm = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_fsm.py').read_text(encoding='utf-8')
-        self.assertIn('self.ch_handle_input()', fsm)
+        """The native tool context gives curve handles the event before the tool; Edit as Curve uses the same core."""
+        native = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        self.assertIn('self.ch_handle_input()', native)
         ops = (ADDON_DIR / 'retopoflow' / 'helper_operators.py').read_text(encoding='utf-8')
         self.assertIn('curve_handles.CurveHandleSet', ops)
         self.assertIn('curve_handles.apply', ops)
-        rf = (ADDON_DIR / 'retopoflow' / 'retopoflow.py').read_text(encoding='utf-8')
-        self.assertIn('RetopoFlow_CurveHandles', rf)
+        self.assertIn('RetopoFlow_CurveHandles', native)
         tools = list((ADDON_DIR / 'retopoflow').glob('rftool_*/*.py'))
         self.assertFalse([p.name for p in tools if 'CurveHandleSet' in p.read_text(encoding='utf-8')])   # no per-tool copies
 

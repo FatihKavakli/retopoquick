@@ -135,7 +135,7 @@ class TestToolLifecycleStatic(unittest.TestCase):
     def test_operation_states_handle_cancel(self):
         """Every operation state (not a hover/preview mode) handles cancel (Escape / right click)."""
         missing = []
-        for p in self.tool_files() + [RF_DIR / 'rf' / 'rf_fsm.py']:
+        for p in self.tool_files():                     # (phase 3c: the session state machine is removed)
             for fn, state, sub in _on_state_fns(p):
                 if sub != 'main' or state in NON_CANCELABLE_STATES: continue
                 if 'cancel' not in ast.unparse(fn):
@@ -153,13 +153,11 @@ class TestToolLifecycleStatic(unittest.TestCase):
                     problems.append(f'{p.relative_to(RF_DIR)} {state}')
         self.assertEqual(problems, [])
 
-    def test_session_end_shuts_tools_down_first(self):
-        tree = ast.parse((RF_DIR / 'retopoflow.py').read_text(encoding='utf-8'))
-        end = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'end')
-        steps = [e.elts[0].value for e in ast.walk(end) if isinstance(e, ast.Tuple) and len(e.elts) == 2
-                 and isinstance(e.elts[0], ast.Constant) and isinstance(e.elts[0].value, str)]
-        self.assertEqual(steps[0], 'tools')
-        self.assertLess(steps.index('tools'), steps.index('target'))
+    def test_native_context_free_deactivates_tools_first(self):
+        """(phase 3c: no session end) freeing the native tool context deactivates its tools before it lets go of the target."""
+        src = (RF_DIR / 'native_core.py').read_text(encoding='utf-8')
+        fn = src[src.index('    def free(self):'):src.index('    def _sources_key')]
+        self.assertLess(fn.index(".deactivate("), fn.index("'rftarget'"))
 
     def test_tool_switch_deactivates_previous_tool(self):
         src = (RF_DIR / 'rf' / 'rf_tools.py').read_text(encoding='utf-8')
@@ -169,14 +167,17 @@ class TestToolLifecycleStatic(unittest.TestCase):
         self.assertIn('.deactivate(', body)
         self.assertLess(body.index('.deactivate('), body.index('.activate(', body.index('.deactivate(') + 5))
 
-    def test_unregister_ends_running_session(self):
+    def test_unregister_frees_native_context_and_timers(self):
+        """(phase 3c: no session) unregister frees the native tool context and stops every timer before the classes go."""
         src = (RF_DIR / 'blenderregister.py').read_text(encoding='utf-8')
         tree = ast.parse(src)
         fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'unregister')
         body = ast.unparse(fn)
-        self.assertIn('.cancel(bpy.context)', body)
+        self.assertIn('native_ui.unregister()', body)          # (-> native_core.unregister: RQNative.free_instance)
         self.assertIn('TimerHandler.stop_all()', body)
-        self.assertLess(body.index('.cancel(bpy.context)'), body.index('unregister_class'))
+        self.assertLess(body.index('TimerHandler.stop_all()'), body.index('unregister_class'))
+        nc = (RF_DIR / 'native_core.py').read_text(encoding='utf-8')
+        self.assertIn('RQNative.free_instance()', nc[nc.index('def unregister'):])
 
 
 if __name__ == '__main__':

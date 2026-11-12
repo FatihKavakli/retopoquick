@@ -37,10 +37,6 @@ python tests/run_all.py --gui
 ```
 
 ```bash
-python tests/gui/run_gui_acceptance.py
-```
-
-```bash
 python tests/compare_results.py tests/baseline/m02_baseline.json tests/_out/results_latest.json
 ```
 
@@ -82,12 +78,6 @@ Relax engine (M17), real tool: distribution under the brush, Steps / RK4, frame 
 
 ```bash
 blender --factory-startup --python tests/gui/gui_relax.py -- --out tests/_out/gui_relax.json
-```
-
-Mirror display profiling (informational, not pass/fail; prints ms per redraw for every mode):
-
-```bash
-blender --factory-startup --python tests/gui/gui_profile_mirror.py -- --out tests/_out/mirror_profile.json
 ```
 
 - `--no-perf` skips the performance measurements, which take about 4 minutes. The tests themselves take about 25 s.

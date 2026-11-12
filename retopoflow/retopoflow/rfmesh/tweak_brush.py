@@ -459,14 +459,19 @@ def _closest_on_chain(p, chain):
 def validate_region(faces, to_world):
     '''Light check of the faces a stroke touched: no collapsed faces, no coincident verts.'''
     problems = []
-    for f in faces:
-        if not f.is_valid: continue
-        ps = [Vector(to_world(v.co)) for v in f.verts]
+    faces = [f for f in faces if f.is_valid]
+    loops = [[Vector(to_world(v.co)) for v in f.verts] for f in faces]
+    # thresholds relative to the region's own edge length: the mesh is in real units (no unit-box
+    # scaling since phase 3), and points that land on each other keep a little floating-point noise
+    lens = [(a - b).length for ps in loops for a, b in zip(ps, ps[1:] + ps[:1])]
+    avg = (sum(lens) / len(lens)) if lens else 1.0
+    tol_len, tol_area = max(1e-9, avg * 1e-5), max(1e-12, (avg * 1e-5) ** 2)
+    for f, ps in zip(faces, loops):
         for a, b in zip(ps, ps[1:] + ps[:1]):
-            if (a - b).length < 1e-9:
+            if (a - b).length < tol_len:
                 problems.append(f'face {f.index}: zero-length edge'); break
         c = sum(ps, Vector()) / len(ps)
         n = Vector((0, 0, 0))
         for a, b in zip(ps, ps[1:] + ps[:1]): n += (a - c).cross(b - c)
-        if n.length < 1e-12: problems.append(f'face {f.index}: no area')
+        if n.length < tol_area: problems.append(f'face {f.index}: no area')
     return problems

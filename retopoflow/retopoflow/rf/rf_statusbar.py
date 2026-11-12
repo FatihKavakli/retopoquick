@@ -30,6 +30,8 @@ is only written when the resolved text changes (checked once per event, no redra
 RF-level operations (rotate / scale selected) write their own text and are left alone.
 '''
 
+import re
+
 from ...config.options import options
 
 MOVE = '{{confirm}} Confirm (or release the drag)\t{{cancel}} Cancel'
@@ -64,6 +66,18 @@ CURVE_DRAG = 'Dragging curve handle: release to confirm\t{{cancel}} Cancel'
 
 
 class RetopoFlow_StatusBar:
+
+    def substitute_keymaps(self, mdown, wrap='`', pre='', post='', separator=', ', onlyfirst=None):
+        if type(wrap) is str: wrap_pre, wrap_post = wrap, wrap
+        else: wrap_pre, wrap_post = wrap
+        while True:
+            m = re.search(r'{{(?P<action>[^}]+)}}', mdown)
+            if not m: break
+            action = { s.strip() for s in m.group('action').split(',') }
+            sub = f'{pre}{wrap_pre}' + self.actions.to_human_readable(action, sep=f'{wrap_post}{separator}{wrap_pre}', onlyfirst=onlyfirst) + f'{wrap_post}{post}'
+            mdown = mdown[:m.start()] + sub + mdown[m.end():]
+        return mdown
+
 
     def statusbar_text(self):
         '''The raw status text (with {{keymap}} references) for the current state.'''

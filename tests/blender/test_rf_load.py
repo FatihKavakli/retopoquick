@@ -70,18 +70,23 @@ class TestHeadlessLoading(unittest.TestCase):
             try:
                 missing = [c.__name__ for c in classes if not c.is_registered]
                 self.assertEqual(missing, [])
-                self.assertIn('retopoflow', dir(bpy.ops.cgcookie))
+                self.assertIn('retopoflow_add_mesh', dir(bpy.ops.cgcookie))
+                self.assertNotIn('retopoflow', dir(bpy.ops.cgcookie))          # (phase 3c: no session operator)
+                self.assertIn('native_gesture', dir(bpy.ops.retopoquick))       # (the native tools' gestures)
             finally:
                 br.unregister()
             left = [c.__name__ for c in classes if c.is_registered]
             self.assertEqual(left, [])
 
-    def test_tool_start_operators_have_int_icons(self):
-        """Every per-tool start operator carries an int icon id (used as icon_value in the header popover)."""
+    def test_toolbar_tools_are_native(self):
+        """(phase 3c) Every toolbar tool is a native tool: its keymap calls the gesture operator; no start operators."""
         br = rf_headless.module('retopoflow.blenderregister')
-        bad = {c.__name__: type(c.icon_id).__name__ for c in br.RF_tool_classes if not isinstance(c.icon_id, int)}
-        self.assertEqual(bad, {})
-        self.assertEqual(len(br.RF_tool_classes), 8)          # (Loops: Shift in Draw; Cut: Alt in Draw)
+        nu = rf_headless.module('retopoflow.native_ui')
+        self.assertFalse(hasattr(br, 'RF_tool_classes'))
+        self.assertEqual(len(nu.TOOL_CLASSES), 7)
+        for cls in nu.TOOL_CLASSES:
+            ops = {item[0] for item in cls.bl_keymap}
+            self.assertIn('retopoquick.native_gesture', ops, cls.bl_idname)
 
     def test_tool_icon_id_is_int(self):
         """RFTool.icon_id evaluates to an int usable as icon_value."""

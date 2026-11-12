@@ -12,12 +12,8 @@ from tests.common.import_graph import build_graph, strongly_connected_components
 # through addon_common/common/__init__.py. It is self-contained and will be retired with the
 # RF3 modal UI; it must not grow and nothing outside it may join it.
 ACCEPTED_CYCLES = [sorted([
+    # (phase 3c: the HTML interface engine, most of the former cycle, is removed)
     'addon_common.common', 'addon_common.common.drawing', 'addon_common.common.fontmanager',
-    'addon_common.common.ui_core', 'addon_common.common.ui_core_content', 'addon_common.common.ui_core_dirtiness',
-    'addon_common.common.ui_core_draw', 'addon_common.common.ui_core_elements', 'addon_common.common.ui_core_fonts',
-    'addon_common.common.ui_core_layout', 'addon_common.common.ui_core_markdown', 'addon_common.common.ui_core_properties',
-    'addon_common.common.ui_core_style', 'addon_common.common.ui_core_utilities', 'addon_common.common.ui_draw',
-    'addon_common.common.ui_linefitter', 'addon_common.common.ui_styling',
 ])]
 
 UI_GPU = ('addon_common.cookiecutter', 'addon_common.common.drawing', 'addon_common.common.gpustate',

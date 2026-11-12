@@ -1,7 +1,8 @@
 """U: default hotkey conflicts (static, no bpy).
 
-Global actions in `modal_main` run only while the tool is in its main state and before the
-tool sees the event, so a global action on the same key silently disables a tool action.
+Phase 3c: the session (its global actions in `modal_main`) is removed. A native tool's keymap
+holds its own keys (TOOL_ACTIONS, the curve keys) and the mesh actions of every tool
+(ACTION_KEYS: pin, unpin, smooth edge flow); a key may not mean both.
 """
 
 import unittest
@@ -27,15 +28,31 @@ class TestKeymapConflicts(unittest.TestCase):
     def setUp(self):
         self.left, self.right = load_keymaps()
 
-    def test_no_two_global_actions_share_a_key(self):
-        for name, km in (('left', self.left), ('right', self.right)):
-            gg, _ = conflicts(km, allowed=ALLOWED)
-            self.assertEqual(gg, {}, f'{name}-select keymap')
+    def native_lists(self):
+        import ast
+        from tests.common import ADDON_DIR
+        src = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        ns = {}
+        for node in ast.parse(src).body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in
+                    {'COUNT', 'BRUSH', 'CURVE', 'TOOL_ACTIONS', 'ACTION_KEYS'} for t in node.targets):
+                exec(compile(ast.Module([node], []), 'native_core', 'exec'), ns)
+        return ns
 
-    def test_no_tool_action_shadowed_by_global_action(self):
+    def test_native_tool_keys_do_not_shadow_mesh_actions(self):
+        ns = self.native_lists()
+        mesh = [a for a, _ in ns['ACTION_KEYS']]
         for name, km in (('left', self.left), ('right', self.right)):
-            _, shadowed = conflicts(km, allowed=ALLOWED)
-            self.assertEqual(shadowed, {}, f'{name}-select keymap')
+            mesh_keys = {k for a in mesh for k in km.get(a, [])}
+            for tool, acts in ns['TOOL_ACTIONS'].items():
+                own = {k: a for a in acts + ns['CURVE'] for k in km.get(a, [])}
+                clash = {k: own[k] for k in own if k in mesh_keys}
+                self.assertEqual(clash, {}, f'{name}-select keymap, {tool}')
+
+    def test_native_tool_actions_exist(self):
+        ns = self.native_lists()
+        acts = {a for v in ns['TOOL_ACTIONS'].values() for a in v} | set(ns['CURVE']) | {a for a, _ in ns['ACTION_KEYS']}
+        self.assertEqual(sorted(a for a in acts if a not in self.left), [])
 
     def test_tool_switch_keys_unique(self):
         for name, km in (('left', self.left), ('right', self.right)):
@@ -65,10 +82,7 @@ class TestKeymapConflicts(unittest.TestCase):
             for a in ('select loop', 'select loop add', 'select ring', 'select ring add'):
                 self.assertTrue(km.get(a), f'{name}: {a!r} has no key')
 
-    def test_loop_ring_handled_globally(self):
-        g = global_first_actions()
-        for a in ('select loop', 'select loop add', 'select ring', 'select ring add'):
-            self.assertIn(a, g)
+    # (loop / ring select: natively Blender's own Alt / Ctrl Alt click; the tools leave Alt LMB to Blender)
 
     def test_blender_conventions(self):
         """Loop = Alt+click, ring = Ctrl+Alt+click, add with Shift (Blender's Edit Mode)."""
