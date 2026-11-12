@@ -92,6 +92,17 @@ def clean_session_ui():
         if 'alertdialog' in str(e) or 'id="helpsystem"' in str(e): rf.document.body.delete_child(e)
 
 
+def start_session(tool):
+    """The session with this tool, started like the menu / shortcut does (the toolbar tools are native)."""
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    op = getattr(bpy.ops.cgcookie, f'retopoflow_{tool.lower()}')
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        op('INVOKE_DEFAULT')
+    yield from wait(session_ready)
+
+
 def end_session():
     if RF().instance: RF().instance.done(cancel=True)
     yield from wait(lambda: RF().instance is None, 30)
@@ -124,8 +135,7 @@ def phase2():
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     tools_w0 = next(r for r in area.regions if r.type == 'TOOLS').width
-    N().set_active_tool('retopoquick.sculpt')
-    yield from wait(session_ready)
+    yield from start_session('Tweak')
     rf = RF().instance
     if rf is None:
         record('phase 2: session started', False, {}); return
@@ -215,8 +225,7 @@ def phase3a():
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     view = next(r for r in area.regions if r.type == 'WINDOW')
     ov = {'window': win, 'area': area, 'region': view}
-    N().set_active_tool('retopoquick.sculpt')
-    yield from wait(session_ready)
+    yield from start_session('Tweak')
     rf = RF().instance
     if rf is None:
         record('phase 3a: session started', False, {}); return
@@ -228,10 +237,6 @@ def phase3a():
            tgt.mode == 'EDIT' and bpy.context.mode == 'EDIT_MESH' and getattr(T, 'edit_backed', False)
            and len(ebm.faces) == len(T.bme.faces) and 'RetopoFlow_Rotate' not in bpy.data.objects,
            {'mode': tgt.mode, 'context': bpy.context.mode, 'edit backed': getattr(T, 'edit_backed', None)})
-    # toolbar -> session
-    N().set_active_tool('retopoquick.patch')
-    yield from wait(lambda: rf.rftool.name == 'Patches', 5)
-    record('3a: choosing Patch in the Edit Mode toolbar during the session switches the session tool', rf.rftool.name == 'Patches', {'tool': rf.rftool.label})
     # session -> toolbar
     rf.select_rftool(next(t for t in rf.rftools if t.name == 'Contours'))
     yield from wait(lambda: N().active_tool_idname() == 'retopoquick.contour', 5)
@@ -284,8 +289,7 @@ def phase3b():
     hole_scene()
     tgt = bpy.data.objects['nu_target']
     yield 0.5
-    N().set_active_tool('retopoquick.sculpt')
-    yield from wait(session_ready)
+    yield from start_session('Tweak')
     rf = RF().instance
     if rf is None:
         record('phase 3b: session started', False, {}); return
@@ -322,11 +326,13 @@ def driver():
     tgt = scene()
     yield 0.5
     N().set_active_tool('retopoquick.patch')
-    yield from wait(session_ready)
+    yield 1.0
+    record('choosing Patch in the toolbar starts no session (every RetopoQuick tool is native)', RF().instance is None
+           and N().active_tool_idname() == 'retopoquick.patch', {'session': RF().instance is not None})
+    yield from start_session('Patches')
     rf = RF().instance
-    ok1 = rf is not None and rf.rftool.name == 'Patches'
     if rf: clean_session_ui()
-    record('choosing Patch in the toolbar starts RetopoQuick with Patch', ok1, {'tool': rf.rftool.label if rf else None})
+    record('the session operator (menu / shortcut) starts RetopoQuick with Patch', rf is not None and rf.rftool.name == 'Patches', {'tool': rf.rftool.label if rf else None})
     if not rf: return
     # --- panels: Active Tool follows the tool, only its real settings
     per_tool = {}
@@ -363,8 +369,8 @@ def driver():
     # --- the session ends: toolbar back to Select Box, nothing restarts, nothing left running
     yield from end_session()
     yield 1.0
-    record('ending the session puts the toolbar back to Select Box; it does not start again by itself',
-           RF().instance is None and N().active_tool_idname() == 'builtin.select_box', {'toolbar': N().active_tool_idname()})
+    record('ending the session gives the toolbar back the tool it had before (Patch, native); nothing starts again by itself',
+           RF().instance is None and N().active_tool_idname() == 'retopoquick.patch', {'toolbar': N().active_tool_idname()})
 
     # --- outside a session: Symmetry, Smart Fill, Repair / Topology Health, Advanced
     errors = []
@@ -400,10 +406,9 @@ def driver():
     bpy.ops.object.mode_set(mode='OBJECT'); yield 0.3
     bpy.ops.object.mode_set(mode='EDIT'); yield 1.0
     stale = RF().instance is not None
-    N().set_active_tool('retopoquick.sculpt')
-    yield from wait(session_ready)
+    yield from start_session('Tweak')
     rf = RF().instance
-    record('Edit -> Object -> Edit: no session left or started by itself; choosing Sculpt starts it again with Sculpt',
+    record('Edit -> Object -> Edit: no session left or started by itself; the session operator starts it again (Sculpt)',
            not stale and rf is not None and rf.rftool.name == 'Tweak', {'tool': rf.rftool.label if rf else None})
     if rf: clean_session_ui()
     yield from end_session()
@@ -412,9 +417,15 @@ def driver():
     scene(with_source=False)
     yield 0.5
     N().set_active_tool('retopoquick.sculpt')
-    yield 2.0
-    record('no surface to snap to: the session does not start (no retry loop), the tool stays selected', RF().instance is None
-           and N()._state['refused'] is not None and N().active_tool_idname() == 'retopoquick.sculpt', {'refused': N()._state['refused']})
+    yield 1.0
+    NC = M('retopoflow.retopoflow.native_core')
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        rq = NC.RQNative.get(bpy.context, 'Tweak')
+    record('no surface to snap to: no session and no native tool context (the tool does nothing there), the tool stays selected',
+           RF().instance is None and rq is None and N().active_tool_idname() == 'retopoquick.sculpt', {})
     N().set_active_tool('builtin.select_box'); yield 0.5
 
     # --- Add > Mesh > RetopoQuick: the session starts with Draw and the toolbar shows Draw

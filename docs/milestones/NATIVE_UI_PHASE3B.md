@@ -80,6 +80,24 @@ Contour now runs natively.
   - **Workspace switch:** after switching the workspace during a session, the tool watcher saw that workspace's toolbar (a native tool left there) as a choice for this session and ended it, before the session guard. The watcher now only follows the session's own workspace.
   - **Shared input state:** a native context handed its user-action state (one shared Actions object) on to the next session. That made Knife's pixel-distance checks fail in about half of the full cycle runs, never in phase 3a (measured: 3a 2 of 2 runs clean; before the fix 3 of 5 failed; after it 2 of 2 clean). The context now ends that state when it is freed, so a session begins with its own.
 
+## Patch, Sculpt, Relax (step 5): every tool is native
+
+- **Patch:**
+  - Alt click on a boundary edge is Blender's own loop select: native tools other than Draw leave Alt LMB to Blender. Patch's fill preview follows the selection.
+  - Shift wheel: strategy. `=` / `-`: density. Ctrl wheel: smoothing. Ctrl Alt wheel: flow. Alt wheel: transition. Esc: reset corners.
+  - F / Enter, or Properties > Create Patch: create the patch, one Blender undo step. With nothing to fill, F goes to Blender.
+- **Sculpt and Relax** (brushes):
+  - A drag moves / relaxes the vertices under the brush on the surface; the whole stroke is one Blender undo step.
+  - Holding the brush still keeps working: the tools' timer ticks are fed to them during the gesture.
+  - F / Ctrl F / Shift F: brush size / falloff / strength. Shift Q: the preset pie.
+- **The toolbar starts no session any more.** The session is still there behind its operator (the RetopoQuick menu, shortcuts).
+  - Choosing a toolbar tool during a session ends the session (its work kept); the tool then runs natively.
+  - A session started from the menu gives the toolbar back the tool it had before (a native tool too).
+- **The framework gained:**
+  - **Pending transitions:** a gesture steps the tool and its widget until no state change is pending. Their state machines change state on the next update. F with Sculpt switches to the brush widget, which then starts the brush sizing.
+  - **"Did the key do anything?"** For a key gesture this is decided by the mesh content (elements, positions, selection) and the tool's own simple values (Patch's strategy, rings, ...), not by the target's version. Some tool actions mark the target changed even when they did nothing (Patch's Create Patch with nothing to fill).
+- **Tests:** `gui_native_ui` starts its sessions with the session operator. Its toolbar → session switch scenario was removed: choosing a tool now ends the session, which is checked instead.
+
 ## Fixes found on the way
 
 - **Crash:** edit-mesh writes now also update its triangles (`loop_triangles=True`). Blender draws the edit mesh from them, and stale triangles crashed its draw code (`EXCEPTION_ACCESS_VIOLATION` in `extract_tris`). In 3a the target was hidden, so this did not show.
@@ -87,7 +105,7 @@ Contour now runs natively.
 
 ## Not native yet
 
-- **Patch, Sculpt, Relax:** still the session; next steps.
+- **All seven tools are native.** The session (modal operator, HTML interface, its own undo) is still in the add-on behind its operator; phase 3c removes what is left of it (pie menus and reports natively, the HTML engine).
 - **For Draw:**
   - (Curve handles: they work natively since step 2; off by default for Draw, Alt C shows them.)
   - The insert-mode pie menu shortcut: Blender's own key there now.
@@ -105,6 +123,8 @@ Contour now runs natively.
 | G `gui_native_build.py` (new, step 2) | 10 / 10 |
 | G `gui_native_trace.py` (new, step 3) | 9 / 9 |
 | G `gui_native_contour.py` (new, step 4) | 8 / 8 |
+| G `gui_native_patch.py` (new, step 5) | 7 / 7 |
+| G `gui_native_brush.py` (new, step 5: Sculpt, Relax) | 8 / 8 |
 | G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Sculpt; +1 session → Draw) |
 | G `gui_add_mesh.py` | 14 / 14 (Draw scenarios changed to native) |
 | G `gui_session_cycles` | 19 / 19 (rerun after the fix below) |
@@ -129,3 +149,5 @@ A test note: the window's first simulated click after Blender starts is taken by
 **Step 3 (Trace) full run:** U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 535 pass / 4 fail. The 4 are the known machine-dependent budgets (status bar µs, 3 visibility accel rebuilds); nothing else failed.
 
 **Step 4 (Contour) full run** (after the fixes above): U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 543 pass / 4 fail. The 4 are the known machine-dependent budgets. A first full run (before the fixes) also had `session_cycle_14` "session ended unexpectedly", the intermittent issue documented since M09; it showed in phase 3a too (1 of 2 measured runs).
+
+**Step 5 (Patch, Sculpt, Relax) full run:** U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 558 pass / 4 fail. The 4 are the known machine-dependent budgets; nothing else failed. `gui_session_cycles` 19 / 19.

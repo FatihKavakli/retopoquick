@@ -51,7 +51,7 @@ from .rfmesh.source_query import SourceIndex
 from .rfmesh.snapping import Snapper
 
 # internal tool names that run natively (the rest still start the session)
-NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours']
+NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax']
 # tools a native tool hands over to internally (Draw: hold Alt for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
@@ -62,6 +62,9 @@ HOVER_STATES = {
     'PolyStrips': {'main'},
     'Strokes':    {'main', 'previs insert'},
     'Contours':   {'main'},
+    'Patches':    {'main'},
+    'Tweak':      {'main'},
+    'Relax':      {'main'},
 }
 # the tool's own snapshots kept between gestures (Trace's = / - re-make the strip just made from the one
 # before it); Blender's undo is the undo history
@@ -149,7 +152,7 @@ class RQNative(
         self._hover_ui = False
         self.grease_marks = []                      # (the session's grease pencil marks: not used natively)
         self._ch_state = False                      # a curve handle is being dragged
-        self.consumed = False
+        self.consumed = self.consumed_by_state = False
         self._set_context(context)
         self.fast_update_timer = self.actions.start_timer(120.0, enabled=False)
         sources = [o for o in self.get_sources(ignore_unused_mark=True) if o is not self.obj]
@@ -311,6 +314,10 @@ class RQNative(
             self._known = sig                       # Blender's own operators (or a script) changed the mesh
             self.undo_clear()                       # (the tool's snapshots are of the mesh before that change)
             self.dirty()
+        if event.type == 'TIMER':
+            # (the session called the tools' timer callbacks on its timer events)
+            tool._callback('timer')
+            if tool.rfwidget: tool.rfwidget._callback_widget('timer')
         view = self.get_view_version()
         if getattr(self, 'view_version', None) != view:
             self.view_version = view
@@ -356,6 +363,22 @@ class RQNative(
         self.rftarget.clean()
         self._known = self._mesh_sig()
 
+    def content_sig(self):
+        '''The mesh as the user sees it (elements, positions, selection): did a key do anything? (The
+        target's version is not enough: some tool actions mark it changed even when they did nothing.)'''
+        bm = self.rftarget.bme
+        simple = (int, float, str, bool, type(None))
+        def values(d):
+            out = []
+            for k, v in sorted(d.items()):
+                if isinstance(v, simple): out.append((k, v))
+                elif isinstance(v, dict): out.append((k, tuple((kk, vv) for kk, vv in sorted(v.items(), key=lambda x: str(x[0])) if isinstance(vv, simple))))
+            return tuple(out)
+        tool = values(self.rftool.__dict__) if self.rftool is not None else ()    # (Patch's strategy, rings, ...)
+        return (len(bm.verts), len(bm.edges), len(bm.faces), hash(tuple(tuple(v.co) for v in bm.verts)),
+                sum(1 for v in bm.verts if v.select), sum(1 for e in bm.edges if e.select), sum(1 for f in bm.faces if f.select),
+                hash(tool), hash(tuple((k, options[k]) for k in sorted(options.keys()) if isinstance(options[k], simple))))
+
     def _mesh_sig(self):
         '''What tells that the mesh changed outside the tool: its element counts and the last of
         Blender's operators that ran (not ours). An outside change resets the tool's state (e.g. Trace's
@@ -373,7 +396,7 @@ class RQNative(
 
     def _handled(self):
         '''The curve handles or Smart Fill took the event (not the tool).'''
-        self.consumed = True
+        self.consumed = self.consumed_by_state = True
         self.write()
         self._show_status()
         tag_redraw_all('RetopoQuick native')
@@ -395,7 +418,9 @@ class RQNative(
         # the session ran a state machine step per event and saw several events per gesture (the
         # modifier key, then the mouse); here one event may have to carry the tool through more
         # than one state (main -> previs insert -> insert): steps until the state settles
-        for _ in range(4):
+        def pending(fsm):
+            return fsm._state_next is not None and fsm._state_next != fsm._state
+        for _ in range(6):
             tool = self.rftool
             if tool is None: break
             st = tool._fsm.state
@@ -403,14 +428,24 @@ class RQNative(
             if w is not None:
                 ws = w._fsm.state
                 w._fsm_update()
-                if w._fsm.state != ws: self.consumed = True
+                if w._fsm.state != ws or pending(w._fsm): self.consumed = self.consumed_by_state = True
                 if w._fsm.state != 'main': break          # (the widget is busy: like the session, the tool waits)
             ret = tool._fsm_update()
-            if tool._fsm.state != st:
-                self.consumed = True
-                trace('step', tool.name, st, '->', tool._fsm.state)
-            if self.rftool is tool and tool._fsm.state == st: break
+            if tool._fsm.state != st or pending(tool._fsm):
+                self.consumed = self.consumed_by_state = True
+                if tool._fsm.state != st: trace('step', tool.name, st, '->', tool._fsm.state)
+            # state machines change state on their next update (a pending transition), and a tool that
+            # switched its widget has a widget that has not seen the event yet (F with Sculpt: the brush
+            # widget then starts the brush sizing): step again until nothing is pending
+            if (self.rftool is tool and tool._fsm.state == st and tool.rfwidget is w
+                    and not pending(tool._fsm) and not (w is not None and pending(w._fsm))):
+                break
         return ret
+
+    def tool_timers(self):
+        '''A tool timer runs (Sculpt / Relax apply their brush on its ticks while the button is held).'''
+        from ..addon_common.common.timerhandler import TimerHandler
+        return TimerHandler.live_count() > 0
 
     def tool_idle(self):
         tool = self.rftool
@@ -539,8 +574,9 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         self.rq = rq
         self.key = event.type
         self.v0 = rq.rftarget.get_version()
+        self.content0 = rq.content_sig() if event.type not in {'LEFTMOUSE', 'RIGHTMOUSE'} else None
         rq._operating = True
-        rq.consumed = False
+        rq.consumed = rq.consumed_by_state = False
         self.depth0 = len(rq._undostack._undo)   # (cancel goes back to here, not into earlier gestures)
         ret = self._step(context, event)
         if ret is not None: return ret
@@ -548,7 +584,9 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def modal(self, context, event):
-        if event.type in {'TIMER', 'TIMER_REPORT', 'NONE'}: return {'RUNNING_MODAL'}
+        if event.type in {'TIMER_REPORT', 'NONE'}: return {'RUNNING_MODAL'}
+        if event.type == 'TIMER' and not self.rq.tool_timers():
+            return {'RUNNING_MODAL'}            # (no tool timer runs: another timer's tick)
         ret = self._step(context, event)
         return ret if ret is not None else {'RUNNING_MODAL'}
 
@@ -565,7 +603,7 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         if rq.tool_idle() and (released or not held) and event.value != 'PRESS':
             return self._end()
         if rq.tool_idle() and event.type == self.key and event.value == 'PRESS' and self.key not in {'LEFTMOUSE', 'RIGHTMOUSE'}:
-            if not rq.consumed:
+            if not rq.consumed_by_state and rq.content_sig() == self.content0:
                 # a key the tool did nothing with here (X off a curve point, F without a brush, ...): Blender's
                 self._end(cancel=True)
                 return {'PASS_THROUGH'}
@@ -603,10 +641,13 @@ def tool_keymap(name):
     Tab, Ctrl Z, menus, navigation) are Blender's own.'''
     hover = 'retopoquick.native_hover'
     gesture = 'retopoquick.native_gesture'
-    km = [
-        (gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', 'any': True}, None),
-        (hover, {'type': 'MOUSEMOVE', 'value': 'ANY', 'any': True}, None),
-    ]
+    if name in LMB_ANY:
+        km = [(gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', 'any': True}, None)]
+    else:
+        # only the modifier combinations the tool uses: Alt LMB (and Ctrl Alt, Shift Alt) stay Blender's
+        # (edge loop / ring select)
+        km = [(gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', **m}, None) for m in LMB_MODS]
+    km.append((hover, {'type': 'MOUSEMOVE', 'value': 'ANY', 'any': True}, None))
     for k in MODIFIER_KEYS:
         km.append((hover, {'type': k, 'value': 'ANY', 'any': True}, None))
     for key, mods in TOOL_KEYS.get(name, []) + CURVE_KEYS:
@@ -614,6 +655,9 @@ def tool_keymap(name):
     return tuple(km)
 
 
+# LMB: Draw uses every modifier (Alt: Cut); the others leave Alt LMB to Blender
+LMB_ANY = {'PolyPen'}
+LMB_MODS = [{}, {'shift': True}, {'ctrl': True}, {'ctrl': True, 'shift': True}]
 # the tools' own keys (RetopoQuick keymap) beside LMB; a key the tool does not use at that moment
 # (e.g. X off a curve point) is passed on to Blender
 CURVE_KEYS = [('V', {}), ('I', {}), ('X', {}), ('DEL', {}), ('C', {'alt': True})]       # curve handles: type, insert, remove, show
@@ -631,6 +675,13 @@ TOOL_KEYS = {
     'Strokes': COUNT_KEYS + BRUSH_KEYS + PIE_KEYS,                                     # cross / loop count, span mode
     'Contours': COUNT_KEYS + [('R', {}), ('R', {'shift': True}),                          # cut count, rotate (plane / screen)
                               ('F', {}), ('RET', {}), ('NUMPAD_ENTER', {})],                # fill between loops
+    'Tweak': BRUSH_KEYS + PIE_KEYS + [('F', {'ctrl': True}), ('F', {'shift': True})],             # brush size / falloff / strength, mode pie
+    'Relax': BRUSH_KEYS + PIE_KEYS + [('F', {'ctrl': True}), ('F', {'shift': True})],
+    'Patches': COUNT_KEYS + [('F', {}), ('RET', {}), ('NUMPAD_ENTER', {}),                  # density; create the patch
+                             ('WHEELUPMOUSE', {'ctrl': True}), ('WHEELDOWNMOUSE', {'ctrl': True}),            # smoothing
+                             ('WHEELUPMOUSE', {'ctrl': True, 'alt': True}), ('WHEELDOWNMOUSE', {'ctrl': True, 'alt': True}),   # flow
+                             ('WHEELUPMOUSE', {'alt': True}), ('WHEELDOWNMOUSE', {'alt': True}),              # transition
+                             ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}), ('ESC', {})],               # (Esc: reset corners)
 }
 
 

@@ -369,7 +369,7 @@ def watch_tools():
                 # the tool the user had when the session started (started from the menu / shortcut,
                 # not from the toolbar): given back at the end
                 _state['session'] = rf
-                _state['user_tool'] = idname if idname and idname not in IDNAME_TO_TOOL else None
+                _state['user_tool'] = idname or None          # (a RetopoQuick tool too: they are native tools)
             if not getattr(rf, 'loading_done', False) or getattr(rf, 'rftool', None) is None: return 0.2
             g = getattr(rf, '_guard', None) or {}
             if g.get('workspace') and ctx.window and ctx.window.workspace.name != g['workspace']:
