@@ -79,7 +79,7 @@ def rf_session_running():
     would be overwritten / desynchronise it, so the standalone operators are not offered then.'''
     import sys
     mod = sys.modules.get(__package__ + '.retopoflow')
-    rf = getattr(mod, 'RetopoQuick', None) if mod else None
+    rf = getattr(mod, 'RetopoFlow', None) if mod else None      # (the operator class keeps its name)
     return bool(rf is not None and getattr(rf, 'instance', None) is not None)
 
 

@@ -185,6 +185,9 @@ class RetopoFlow_Blender_Objects:
     # methods for rotating about selection
 
     def setup_rotate_about_active(self):
+        # phase 3a: with the target in Edit Mode its selection is Blender's, so Blender's own Orbit
+        # Around Selection works; the helper object would also make it the active object (Object Mode)
+        if getattr(getattr(self, 'rftarget', None), 'edit_backed', False): return
         self.end_rotate_about_active()      # clear out previous rotate-about object
         auto_edit_mode = bpy.context.preferences.edit.use_enter_edit_mode # working around blender bug, see https://github.com/CGCookie/retopoflow/issues/786
         bpy.context.preferences.edit.use_enter_edit_mode = False

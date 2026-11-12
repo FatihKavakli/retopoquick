@@ -205,6 +205,81 @@ def phase2():
     yield from end_session()
 
 
+def phase3a():
+    # phase 3a: the session edits Blender's own edit mesh; the target stays in Edit Mode
+    hole_scene()
+    tgt = bpy.data.objects['nu_target']
+    bpy.context.tool_settings.mesh_select_mode = (True, False, False)
+    yield 0.5
+    win = bpy.context.window_manager.windows[0]
+    area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
+    view = next(r for r in area.regions if r.type == 'WINDOW')
+    ov = {'window': win, 'area': area, 'region': view}
+    N().set_active_tool('retopoquick.draw')
+    yield from wait(session_ready)
+    rf = RF().instance
+    if rf is None:
+        record('phase 3a: session started', False, {}); return
+    clean_session_ui()
+    yield 0.5
+    T = rf.rftarget
+    ebm = bmesh.from_edit_mesh(tgt.data)
+    record('3a: during the session the target stays in Edit Mode and the session edits its edit mesh (no copy)',
+           tgt.mode == 'EDIT' and bpy.context.mode == 'EDIT_MESH' and getattr(T, 'edit_backed', False)
+           and len(ebm.faces) == len(T.bme.faces) and 'RetopoFlow_Rotate' not in bpy.data.objects,
+           {'mode': tgt.mode, 'context': bpy.context.mode, 'edit backed': getattr(T, 'edit_backed', None)})
+    # toolbar -> session
+    N().set_active_tool('retopoquick.patch')
+    yield from wait(lambda: rf.rftool.name == 'Patches', 5)
+    record('3a: choosing Patch in the Edit Mode toolbar during the session switches the session tool', rf.rftool.name == 'Patches', {'tool': rf.rftool.label})
+    # session -> toolbar
+    rf.select_rftool(next(t for t in rf.rftools if t.name == 'Contours'))
+    yield from wait(lambda: N().active_tool_idname() == 'retopoquick.contour', 5)
+    record('3a: switching the tool in the session moves the toolbar with it (Contour)', N().active_tool_idname() == 'retopoquick.contour', {'toolbar': N().active_tool_idname()})
+    with bpy.context.temp_override(**ov):
+        bpy.ops.retopoquick.session_tool(tool='Patches')
+    yield 0.3
+    # an edit in the session is in Blender's edit mesh; undo restores it there
+    tool = rf.rftool
+    T = rf.rftarget
+    mesh_ops = M('retopoflow.retopoflow.rfmesh.mesh_ops')
+    loops = mesh_ops.boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
+    outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
+    edges = []
+    for vs, closed in loops:
+        if not closed or outer in vs: continue
+        edges += [e for a, b in zip(vs, vs[1:] + vs[:1]) for e in a.link_edges if e.other_vert(a) is b]
+    rf.deselect_all(); rf.select([T._wrap_bmedge(e) for e in edges], supparts=False, only=False)
+    rf.get_accel_visible(force=True); tool.update()
+    yield 0.3
+    f0 = len(bmesh.from_edit_mesh(tgt.data).faces)
+    with bpy.context.temp_override(**ov):
+        bpy.ops.retopoquick.session_action(tool='Patches', method='fill_patch')
+    yield 0.5
+    f1 = len(bmesh.from_edit_mesh(tgt.data).faces)
+    record('3a: Create Patch in the session adds the faces to the edit mesh itself', f1 > f0, {'edit mesh faces': [f0, f1]})
+    rf.undo_pop()
+    yield 0.5
+    f2 = len(bmesh.from_edit_mesh(tgt.data).faces)
+    ok_undo = f2 == f0
+    record('3a: undo in the session takes the faces out of the edit mesh again', ok_undo and getattr(rf.rftarget, 'edit_backed', False), {'edit mesh faces': f2})
+    rf.redo_pop()
+    yield 0.5
+    f3 = len(bmesh.from_edit_mesh(tgt.data).faces)
+    record('3a: redo puts them back', f3 == f1, {'edit mesh faces': f3})
+    # end: still in Edit Mode, the patch is in the mesh, the user's select mode is back, no pin layer added
+    rf.done()
+    yield from wait(lambda: RF().instance is None, 30)
+    yield 0.5
+    bm = bmesh.from_edit_mesh(tgt.data)
+    record('3a: after the session the target is still in Edit Mode with the result, the select mode is the one the user had (vertex), no pin layer was added',
+           tgt.mode == 'EDIT' and len(bm.faces) == f1 and tuple(bpy.context.tool_settings.mesh_select_mode) == (True, False, False)
+           and bm.verts.layers.int.get('pin') is None,
+           {'mode': tgt.mode, 'faces': len(bm.faces), 'select mode': tuple(bpy.context.tool_settings.mesh_select_mode),
+            'pin layer': bm.verts.layers.int.get('pin') is not None})
+    N().set_active_tool('builtin.select_box'); yield 0.5
+
+
 def driver():
     # --- toolbar
     from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
@@ -337,6 +412,7 @@ def driver():
     if rf: clean_session_ui()
     yield from end_session()
     yield from phase2()
+    yield from phase3a()
 
 
 GEN = None

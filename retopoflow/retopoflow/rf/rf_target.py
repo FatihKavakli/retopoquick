@@ -1284,6 +1284,7 @@ class RetopoFlow_Target:
     #######################################################
 
     def update_rot_object(self):
+        if retopoflow_datablocks['rotate object'] not in bpy.data.objects: return     # (phase 3a: no helper)
         bbox = self.rftarget.get_selection_bbox()
         if bbox.min == None:
             if not options['move rotate object if no selection']: return

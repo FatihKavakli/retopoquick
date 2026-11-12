@@ -153,7 +153,7 @@ class RetopoFlow(
 
         # self.store_window_state(self.actions.r3d, self.actions.space)
 
-        bpy.ops.object.mode_set(mode='OBJECT')
+        if not options['edit mesh session']: bpy.ops.object.mode_set(mode='OBJECT')   # (3a: stays in Edit Mode)
         self.init_normalize()       # get scaling factor to fit all sources into unit box
 
         print(f'RetopoQuick: Starting... normalizing {sw.elapsed():0.2f}')
@@ -174,6 +174,7 @@ class RetopoFlow(
         '''Final write of the target; never skipped by a deferral left on by an interrupted drag.'''
         self.rftarget.write_deferred = False
         self.rftarget.clean()
+        self.rftarget.finish_edit_session()
 
     def end(self):
         # Runs on commit, cancel, emergency bail and Blender-initiated cancel. Steps are

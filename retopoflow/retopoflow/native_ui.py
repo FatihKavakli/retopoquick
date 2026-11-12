@@ -326,7 +326,7 @@ def set_active_tool(idname, context=None):
         return False
 
 
-_state = {'refused': None, 'ended': None}
+_state = {'refused': None, 'ended': None, 'session': None, 'user_tool': None}
 
 
 def _session():
@@ -341,10 +341,28 @@ def watch_tools():
         rf = _session()
         idname = active_tool_idname(ctx)
         if rf is not None:
-            # during the session the target is out of Edit Mode (the session edits its own copy) and
-            # the session's own tool switching applies; the panels follow the session's tool
-            return 0.25
+            if _state.get('session') is not rf:
+                # the tool the user had when the session started (started from the menu / shortcut,
+                # not from the toolbar): given back at the end
+                _state['session'] = rf
+                _state['user_tool'] = idname if idname and idname not in IDNAME_TO_TOOL else None
+            if not getattr(rf, 'loading_done', False) or getattr(rf, 'rftool', None) is None: return 0.2
+            if ctx.mode != 'EDIT_MESH':
+                # (the old path, 'edit mesh session' off: the target is out of Edit Mode; Blender shows
+                # Object Mode tools, the session's own switching and the Properties tool row apply)
+                return 0.25
+            # phase 3a: the target stays in Edit Mode, the toolbar is the session's tool switch
+            cur = rf.rftool.host if getattr(rf.rftool, 'embedded', False) else rf.rftool.name
+            want = IDNAME_TO_TOOL.get(idname)
+            if want and want != cur and idname != _state.get('last_idname'):
+                tool = next((t for t in rf.rftools if t.name == want), None)          # toolbar -> session
+                if tool: rf.select_rftool(tool)
+            elif cur in TOOL_TO_IDNAME and idname != TOOL_TO_IDNAME[cur] and not getattr(rf.rftool, 'embedded', False):
+                set_active_tool(TOOL_TO_IDNAME[cur], ctx)                           # session -> toolbar
+                idname = TOOL_TO_IDNAME[cur]
+            _state['last_idname'] = idname
             return 0.2
+        _state['last_idname'] = idname
         if _state['ended'] is not None:
             if idname == _state['ended']: return 0.25         # the tool the session just ended with: not again
             _state['ended'] = None
@@ -373,9 +391,11 @@ def watch_tools():
 def on_session_end():
     '''The session ended: the toolbar goes back to Select Box (else the watcher would start it again).'''
     _state['ended'] = active_tool_idname()           # until the toolbar shows another tool
+    back = _state.get('user_tool') or FALLBACK_TOOL
+    _state['session'] = _state['user_tool'] = None
     def later():
         try:
-            if active_tool_idname() in IDNAME_TO_TOOL: set_active_tool(FALLBACK_TOOL)
+            if active_tool_idname() in IDNAME_TO_TOOL: set_active_tool(back)
         except Exception as e:
             print(f'RetopoQuick: could not reset the active tool: {e}')
         return None

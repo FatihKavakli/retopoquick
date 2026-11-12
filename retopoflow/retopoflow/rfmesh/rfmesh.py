@@ -1459,6 +1459,14 @@ class RFTarget(RFMesh):
 
     def __setup__(self, obj:bpy.types.Object, unit_scaling_factor:float, rftarget_copy=None):
         bme = rftarget_copy.bme.copy() if rftarget_copy else None
+        # phase 3a: a target in Edit Mode is edited where it is (Blender's edit BMesh), not copied;
+        # undo snapshots (rftarget_copy) are standalone copies
+        self.edit_backed = False
+        if bme is None and obj.mode == 'EDIT' and options['edit mesh session']:
+            bme = bmesh.from_edit_mesh(obj.data)
+            self.edit_backed = True
+            self._edit_select_mode = set(bme.select_mode)
+            bme.select_mode = {'FACE', 'EDGE', 'VERT'}
         xy_symmetry_accel = rftarget_copy.xy_symmetry_accel if rftarget_copy else None
         xz_symmetry_accel = rftarget_copy.xz_symmetry_accel if rftarget_copy else None
         yz_symmetry_accel = rftarget_copy.yz_symmetry_accel if rftarget_copy else None
@@ -1598,6 +1606,30 @@ class RFTarget(RFMesh):
     def rewrap(self):
         BMElemWrapper.wrap(self)
 
+    def load_snapshot(self, snap):
+        '''Undo / redo with an edit-backed target: the snapshot's geometry, selection and layers are
+        loaded into the live edit BMesh (it stays Blender's edit mesh).'''
+        tmp = bpy.data.meshes.new('RetopoQuick_undo')
+        try:
+            snap.bme.to_mesh(tmp)
+            self.bme.clear()
+            self.bme.from_mesh(tmp)
+        finally:
+            bpy.data.meshes.remove(tmp)
+        self.bme.select_mode = {'FACE', 'EDGE', 'VERT'}
+        self.layer_pin
+        bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+
+    def finish_edit_session(self):
+        '''End of the session with an edit-backed target: drop the pin layer if nothing is pinned
+        and the mesh did not have it, give the user back their select mode, write once more.'''
+        if not getattr(self, 'edit_backed', False) or not self.bme.is_valid: return
+        layer = self.bme.verts.layers.int.get('pin')
+        if layer is not None and not getattr(self, '_pin_attr_existed', True) and not any(v[layer] for v in self.bme.verts):
+            self.bme.verts.layers.int.remove(layer)
+        self.bme.select_mode = getattr(self, '_edit_select_mode', None) or {'VERT'}
+        bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+
     def commit(self):
         self.restore_state()
 
@@ -1632,6 +1664,10 @@ class RFTarget(RFMesh):
             raise
 
     def _clean_mesh(self):
+        if getattr(self, 'edit_backed', False):
+            if not self.bme.is_valid: return        # (Edit Mode was left: Blender wrote the mesh)
+            bmesh.update_edit_mesh(self.obj.data, loop_triangles=False, destructive=True)
+            return
         # write in place: the previous copy-and-remove approach deleted the Mesh datablock,
         # and with it every other object sharing that mesh (RF3-001)
         write_bmesh_to_object(self.bme, self.obj)
@@ -1647,6 +1683,7 @@ class RFTarget(RFMesh):
         if 'pin' in attrs: attrs.remove(attrs['pin'])
 
     def _clean_selection(self):
+        if getattr(self, 'edit_backed', False): return     # (the selection is the edit BMesh's own)
         for bmv,emv in zip(self.bme.verts, self.obj.data.vertices):
             emv.select = bmv.select
         for bme,eme in zip(self.bme.edges, self.obj.data.edges):

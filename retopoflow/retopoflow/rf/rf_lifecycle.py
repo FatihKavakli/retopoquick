@@ -159,6 +159,16 @@ class RetopoFlow_Lifecycle:
                 return 'viewport closed'
         except ReferenceError:
             return 'viewport closed'
+        if g['mode'] == 'EDIT_MESH':
+            # phase 3a: the target stays in Edit Mode and the session edits its edit mesh; leaving
+            # Edit Mode, or another object joining Edit Mode, ends it
+            try:
+                if target.mode != 'EDIT' or any(o is not target for o in ctx.objects_in_mode):
+                    return 'mode changed'
+                bme = getattr(getattr(self, 'rftarget', None), 'bme', None)
+                if bme is not None and not bme.is_valid: return 'mode changed'
+            except (ReferenceError, AttributeError):
+                return 'mode changed'
         if ctx.mode != g['mode']:
             # RetopoFlow works in Object Mode on its own copy of the target; another mode
             # (e.g. Edit Mode on a source from a second window) would edit data under it

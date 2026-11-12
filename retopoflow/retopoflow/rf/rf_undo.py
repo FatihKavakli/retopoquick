@@ -20,6 +20,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 
 import copy
+import bmesh
 from collections import namedtuple
 
 from ...config.options import options
@@ -45,7 +46,17 @@ class RetopoFlow_Undo:
         def restore_state(state, *, set_tool=True, reset_tool=True, instrument_action=None):
             nonlocal self
 
-            self.rftarget = state['rftarget']
+            snap, live = state['rftarget'], getattr(self, 'rftarget', None)
+            if live is not None and getattr(live, 'edit_backed', False) and snap is not live:
+                live.load_snapshot(snap)                     # (phase 3a: Blender's edit mesh stays the mesh)
+                old, snap.bme = snap.bme, live.bme
+                snap.edit_backed = True
+                snap._edit_select_mode = getattr(live, '_edit_select_mode', None)
+                try: old.free()
+                except Exception: pass
+                # the replaced target must not free Blender's edit BMesh when it is collected
+                live.bme, live.edit_backed = bmesh.new(), False
+            self.rftarget = snap
             # the stored copy may carry the write deferral of the drag it was taken in
             self.rftarget.write_deferred = bool(getattr(self, 'accel_defer_recomputing', False))
             self.rftarget.rewrap()

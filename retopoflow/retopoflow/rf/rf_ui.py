@@ -96,7 +96,7 @@ class RetopoFlow_UI:
 
     def blender_ui_set(self, scale_to_unit_box=True, add_rotate=True, hide_target=True):
         # print('RetopoFlow: blender_ui_set', 'scale_to_unit_box='+str(scale_to_unit_box), 'add_rotate='+str(add_rotate))
-        bpy.ops.object.mode_set(mode='OBJECT')
+        if not options['edit mesh session']: bpy.ops.object.mode_set(mode='OBJECT')   # (3a: the target stays in Edit Mode)
         if scale_to_unit_box:
             self.start_normalize()
             self.scene_scale_set(1.0)

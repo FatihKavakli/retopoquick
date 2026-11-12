@@ -498,6 +498,7 @@ class Options:
         'tweak mask symmetry':          'maintain',
         'tweak mask occluded':          'exclude',
         'tweak mask selected':          'all',
+        'edit mesh session':            True,       # phase 3a: the session edits Blender's edit mesh (the target stays in Edit Mode)
         'regional fill':                True,       # hover an empty closed region: ghost fill; double-click creates it
         'curve handles polypen':        False,      # M19 curve handles per tool (on in PolyStrips only; Alt C toggles)
         'curve handles polystrips':     True,
