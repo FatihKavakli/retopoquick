@@ -299,6 +299,10 @@ def phase_preview_draw(rf):
     w._fsm._state = 'stroking'
     def handler():
         try:
+            # (set at draw time: an event in between, a timer or the real mouse, lets the tool pick its widget again)
+            tool.set_widget('brushstroke'); w._fsm._state = 'stroking'
+            w.stroke2D = [P2D(s.scr(p)) for p in pts]; w.radius = 14
+            rf.actions.mouse = P2D(s.scr(pts[-1]))
             inspect.unwrap(type(tool).draw_connection_preview)(tool)
             calls.append('preview')
         except Exception:

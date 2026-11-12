@@ -188,11 +188,12 @@ def main():
                 ('gui_draw_loopcut.py', 'draw_loopcut', 'Draw: Shift edge loop cut (Loops tool removed), Alt Cut (Cut tool removed), Esc / undo, Shift selection elsewhere; Smart Fill quiet on the boundary being worked on'),
                 ('gui_native_ui.py', 'native_ui', 'Native UI phase 1: Edit Mode toolbar tools, Properties > Tool > RetopoQuick panels, session start / end, symmetry, repair, Add Mesh'),
                 ('gui_native_draw.py', 'native_draw', 'Native tools phase 3b: Draw without a session (real events): Ctrl click, select, drag, Esc, Shift loop cut, Alt Cut, Smart Fill, Blender undo / redo'),
+                ('gui_native_build.py', 'native_build', 'Native tools phase 3b: Build without a session (real events): strip, undo / redo, cut count keys and panel, curve handles, brush size, width, key pass-through'),
                 ('gui_profile_ui.py', 'ui_profile', 'UI state changes (mirror axes / display modes, tool switches, options) within budget (M16A)')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_draw_loopcut.py', 'gui_native_ui.py', 'gui_native_draw.py') else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_draw_loopcut.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)

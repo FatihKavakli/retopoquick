@@ -124,7 +124,7 @@ def phase2():
     win = bpy.context.window_manager.windows[0]
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     tools_w0 = next(r for r in area.regions if r.type == 'TOOLS').width
-    N().set_active_tool('retopoquick.build')
+    N().set_active_tool('retopoquick.trace')
     yield from wait(session_ready)
     rf = RF().instance
     if rf is None:
@@ -215,7 +215,7 @@ def phase3a():
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     view = next(r for r in area.regions if r.type == 'WINDOW')
     ov = {'window': win, 'area': area, 'region': view}
-    N().set_active_tool('retopoquick.build')
+    N().set_active_tool('retopoquick.trace')
     yield from wait(session_ready)
     rf = RF().instance
     if rf is None:
@@ -284,7 +284,7 @@ def phase3b():
     hole_scene()
     tgt = bpy.data.objects['nu_target']
     yield 0.5
-    N().set_active_tool('retopoquick.build')
+    N().set_active_tool('retopoquick.trace')
     yield from wait(session_ready)
     rf = RF().instance
     if rf is None:
@@ -400,21 +400,21 @@ def driver():
     bpy.ops.object.mode_set(mode='OBJECT'); yield 0.3
     bpy.ops.object.mode_set(mode='EDIT'); yield 1.0
     stale = RF().instance is not None
-    N().set_active_tool('retopoquick.build')
+    N().set_active_tool('retopoquick.trace')
     yield from wait(session_ready)
     rf = RF().instance
-    record('Edit -> Object -> Edit: no session left or started by itself; choosing Build starts it again with Build',
-           not stale and rf is not None and rf.rftool.name == 'PolyStrips', {'tool': rf.rftool.label if rf else None})
+    record('Edit -> Object -> Edit: no session left or started by itself; choosing Trace starts it again with Trace',
+           not stale and rf is not None and rf.rftool.name == 'Strokes', {'tool': rf.rftool.label if rf else None})
     if rf: clean_session_ui()
     yield from end_session()
 
     # --- cannot start (no source): no repeated attempts, a status message
     scene(with_source=False)
     yield 0.5
-    N().set_active_tool('retopoquick.build')
+    N().set_active_tool('retopoquick.trace')
     yield 2.0
     record('no surface to snap to: the session does not start (no retry loop), the tool stays selected', RF().instance is None
-           and N()._state['refused'] is not None and N().active_tool_idname() == 'retopoquick.build', {'refused': N()._state['refused']})
+           and N()._state['refused'] is not None and N().active_tool_idname() == 'retopoquick.trace', {'refused': N()._state['refused']})
     N().set_active_tool('builtin.select_box'); yield 0.5
 
     # --- Add > Mesh > RetopoQuick: the session starts with Draw and the toolbar shows Draw

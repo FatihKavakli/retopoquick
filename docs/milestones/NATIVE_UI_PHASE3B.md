@@ -33,6 +33,21 @@ Draw now runs natively.
   - Smart Fill: hover shows a ghost and a hint in the status bar; double-click creates the fill.
   - Blender's undo / redo, and Blender's own operators, work while Draw is active.
 
+## Build (step 2)
+
+Build now runs natively.
+- **What works, checked with real events in real Blender:**
+  - Ctrl drag: a strip on the surface.
+  - `=` / `-` (also Shift wheel, Shift ↑ / ↓): the selected strip's cut count. Properties > Active Tool > Cut Count changes it too, as one Blender undo step.
+  - Alt wheel: the strip width.
+  - F: brush size (click to confirm).
+  - Curve handles (on for Build): drag a control point to bend the strip; V / I / X / Del / Alt C on the curve.
+  - Smart Fill; Blender's undo / redo.
+- **The framework gained:**
+  - **Tool keys:** each native tool's own keys are in its tool keymap. A key the tool does not use at that moment (V, X, I off a curve point, ...) is passed on to Blender, so Blender's rip / delete / inset still work there.
+  - **Curve handles** (`rf_curvehandles`, the shared layer) run before the tool. The context itself runs their drag state, since there is no session state machine.
+- **Choosing a session tool:** with Draw and Build native, the session scenarios in `gui_native_ui` start with Trace.
+
 ## Fixes found on the way
 
 - **Crash:** edit-mesh writes now also update its triangles (`loop_triangles=True`). Blender draws the edit mesh from them, and stale triangles crashed its draw code (`EXCEPTION_ACCESS_VIOLATION` in `extract_tris`). In 3a the target was hidden, so this did not show.
@@ -40,13 +55,14 @@ Draw now runs natively.
 
 ## Not native yet
 
-- **Build, Trace, Contour, Patch, Sculpt, Relax:** still the session; next steps.
+- **Trace, Contour, Patch, Sculpt, Relax:** still the session; next steps.
 - **For Draw:**
-  - Curve handles: off by default for Draw (Alt C); they come with Build, where they are on.
+  - (Curve handles: they work natively since step 2; off by default for Draw, Alt C shows them.)
   - The insert-mode pie menu shortcut: Blender's own key there now.
   - Selection painting (drag on empty space).
   - Pin / unpin and seam keys.
   - The session's per-state status bar texts (Smart Fill's hint is shown).
+- **For Build:** G (move the selected strip) is Blender's own grab now; the strips' own RF3 handles (Shift drag: rotate, Ctrl Shift drag: scale) are off while the curve handles show, as in the session.
 - **G with Draw** is Blender's own grab now: no surface snapping unless Blender's snapping is on. RetopoQuick's drag on selected geometry still snaps.
 
 ## Tests (Blender 5.3.0)
@@ -54,7 +70,8 @@ Draw now runs natively.
 | Suite | Result |
 |---|---|
 | G `gui_native_draw.py` (new) | 16 / 16 |
-| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Build; +1 session → Draw) |
+| G `gui_native_build.py` (new, step 2) | 10 / 10 |
+| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Trace; +1 session → Draw) |
 | G `gui_add_mesh.py` | 14 / 14 (Draw scenarios changed to native) |
 | G `gui_session_cycles` | 19 / 19 (rerun after the fix below) |
 | U | 116 pass, 3 xfail |
@@ -67,3 +84,10 @@ Draw now runs natively.
 - After the fix, `gui_session_cycles` (19 / 19), `gui_native_draw` and `gui_native_ui` were rerun. A second full run was not made.
 
 A test note: the window's first simulated click after Blender starts is taken by the window activation (measured: 0 of 1 before any click, 4 of 4 after one). The tests click once before they start.
+
+**Step 2 (Build) full run:** U 115 pass / 1 fail / 3 xfail, B 412 pass / 1 xfail, G 525 pass / 5 fail.
+- 3 of the 5 G fails and the U fail are the known budgets or were fixed:
+  - U `test_terminology`: a two-string tuple of internal tool names was read as an (id, label) pair; now a list. Rerun: all pass.
+  - G `gui_tool_fixes` connection preview: flaky (1 of 2 reruns failed). The test set the stroke widget, then waited for a redraw; any event in between (a timer, the real mouse: this suite runs without event simulation) let the tool pick its widget again. The test now sets it at draw time. Reruns: 3 of 3 pass.
+- The other 4 G fails are the known budgets (status bar µs, 3 visibility accel rebuilds).
+- A second full run was not made.

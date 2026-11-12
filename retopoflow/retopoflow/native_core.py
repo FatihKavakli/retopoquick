@@ -44,13 +44,14 @@ from .rf.rf_undo import RetopoFlow_Undo
 from .rf.rf_fsm import RetopoFlow_FSM
 from .rf.rf_drawing import RetopoFlow_Drawing
 from .rf.rf_regional import RetopoFlow_Regional
+from .rf.rf_curvehandles import RetopoFlow_CurveHandles
 from .rfmesh.rfmesh import RFSource, RFTarget
 from ..addon_common.common.maths import BBox
 from .rfmesh.source_query import SourceIndex
 from .rfmesh.snapping import Snapper
 
 # internal tool names that run natively (the rest still start the session)
-NATIVE_TOOLS = ('PolyPen',)
+NATIVE_TOOLS = ['PolyPen', 'PolyStrips']
 # tools a native tool hands over to internally (Draw: hold Alt for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
@@ -58,6 +59,7 @@ NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 HOVER_STATES = {
     'PolyPen': {'main', 'previs insert', 'loop cut'},
     'Knife':   {'main', 'insert'},
+    'PolyStrips': {'main'},
 }
 # recent native events (op, event, tool state), for tests and bug reports
 TRACE = []
@@ -69,6 +71,7 @@ def trace(*a):
 
 
 class RQNative(
+    RetopoFlow_CurveHandles,
     RetopoFlow_Regional,
     RetopoFlow_Undo,
     RetopoFlow_Tools,
@@ -141,6 +144,8 @@ class RQNative(
         self._nav_time = 0.0
         self._hover_ui = False
         self.grease_marks = []                      # (the session's grease pencil marks: not used natively)
+        self._ch_state = False                      # a curve handle is being dragged
+        self.consumed = False
         self._set_context(context)
         self.fast_update_timer = self.actions.start_timer(120.0, enabled=False)
         sources = [o for o in self.get_sources(ignore_unused_mark=True) if o is not self.obj]
@@ -304,25 +309,43 @@ class RQNative(
             self.rftarget_version = version
             tool._callback('target change')
             if tool.rfwidget: tool.rfwidget._callback_widget('target change')
-        # Smart Fill (hover an empty closed region: ghost fill, double-click creates it) sees the event
-        # before the tool, as in the session
-        if self.tool_idle() and self.rg_handle_input():
-            self.rftarget.clean()
-            self._show_status()
-            tag_redraw_all('RetopoQuick Smart Fill')
-            return None
+        # the shared curve handles (Build: on), then Smart Fill (hover an empty closed region: ghost fill,
+        # double-click creates it) see the event before the tool, as in the session
+        if self._ch_state:
+            if _state_fn(RetopoFlow_CurveHandles.ch_drag_main)(self) == 'main':
+                _state_fn(RetopoFlow_CurveHandles.ch_drag_exit)(self)
+                self._ch_state = False
+            return self._handled()
+        if self.tool_idle():
+            ch = self.ch_handle_input()
+            if ch == 'curve handle':
+                _state_fn(RetopoFlow_CurveHandles.ch_drag_enter)(self)
+                self._ch_state = True
+                return self._handled()
+            if ch: return self._handled()
+            if self.rg_handle_input(): return self._handled()
+        v0 = self.rftarget.get_version()
         ret = self._steps()
         if event.value == 'RELEASE':
             # a click's release is seen by released() only after the next unpress (the session got
             # a timer or mouse event right after it): settle it here
             self.actions.unpress()
             ret = self._steps()
+        if self.rftarget.get_version() != v0: self.consumed = True
         tool = self.rftool
         trace('feed', event.type, event.value, event.ctrl, tool.name if tool else None, tool._fsm.state if tool else None, len(self.rftarget.bme.verts))
         self.rftarget.clean()                       # (writes the edit mesh: Blender redraws it)
         self._show_status()
         tag_redraw_all('RetopoQuick native')
         return ret
+
+    def _handled(self):
+        '''The curve handles or Smart Fill took the event (not the tool).'''
+        self.consumed = True
+        self.rftarget.clean()
+        self._show_status()
+        tag_redraw_all('RetopoQuick native')
+        return None
 
     def _show_status(self):
         '''Smart Fill's hint in Blender's status bar while a region is hovered.'''
@@ -346,16 +369,21 @@ class RQNative(
             st = tool._fsm.state
             w = tool.rfwidget
             if w is not None:
+                ws = w._fsm.state
                 w._fsm_update()
+                if w._fsm.state != ws: self.consumed = True
                 if w._fsm.state != 'main': break          # (the widget is busy: like the session, the tool waits)
             ret = tool._fsm_update()
-            if tool._fsm.state != st: trace('step', tool.name, st, '->', tool._fsm.state)
+            if tool._fsm.state != st:
+                self.consumed = True
+                trace('step', tool.name, st, '->', tool._fsm.state)
             if self.rftool is tool and tool._fsm.state == st: break
         return ret
 
     def tool_idle(self):
         tool = self.rftool
         if tool is None: return True
+        if self._ch_state: return False
         w = tool.rfwidget
         return tool._fsm.state in HOVER_STATES.get(tool.name, {'main'}) and (w is None or w._fsm.state == 'main')
 
@@ -372,6 +400,7 @@ class RQNative(
                 if tool.rfwidget: tool.rfwidget._draw_post3d()
             else:
                 if self.tool_idle(): self.rg_draw()       # (the Smart Fill ghost)
+                self.ch_draw()                           # (the curve handles)
                 tool._draw_post2d()
                 if tool.rfwidget: tool.rfwidget._draw_post2d()
         except Exception as e:
@@ -416,6 +445,11 @@ class RETOPOQUICK_OT_native_pie_choose(bpy.types.Operator):
 
 
 # ----------------------------------------------------------------------------- operators
+
+def _state_fn(fn):
+    '''A session state machine handler, called directly (natively there is no session FSM).'''
+    return getattr(fn, '__wrapped__', fn)
+
 
 def _session_running():
     from .retopoflow import RetopoFlow
@@ -474,6 +508,7 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         self.key = event.type
         self.v0 = rq.rftarget.get_version()
         rq._operating = True
+        rq.consumed = False
         rq.undo_clear()
         rq.dirty()                          # (Blender's own operators may have changed the mesh)
         ret = self._step(context, event)
@@ -499,7 +534,11 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         if rq.tool_idle() and (released or not held) and event.value != 'PRESS':
             return self._end()
         if rq.tool_idle() and event.type == self.key and event.value == 'PRESS' and self.key not in {'LEFTMOUSE', 'RIGHTMOUSE'}:
-            return self._end()              # (a key press the tool did nothing with)
+            if not rq.consumed:
+                # a key the tool did nothing with here (X off a curve point, F without a brush, ...): Blender's
+                self._end(cancel=True)
+                return {'PASS_THROUGH'}
+            return self._end()
         return None
 
     def _end(self, cancel=False):
@@ -535,7 +574,24 @@ def tool_keymap(name):
     ]
     for k in MODIFIER_KEYS:
         km.append((hover, {'type': k, 'value': 'ANY', 'any': True}, None))
+    for key, mods in TOOL_KEYS.get(name, []) + CURVE_KEYS:
+        km.append((gesture, {'type': key, 'value': 'PRESS', **mods}, None))
     return tuple(km)
+
+
+# the tools' own keys (RetopoQuick keymap) beside LMB; a key the tool does not use at that moment
+# (e.g. X off a curve point) is passed on to Blender
+CURVE_KEYS = [('V', {}), ('I', {}), ('X', {}), ('DEL', {}), ('C', {'alt': True})]       # curve handles: type, insert, remove, show
+TOOL_KEYS = {
+    'PolyStrips': [
+        ('EQUAL', {}), ('EQUAL', {'shift': True}), ('MINUS', {}), ('NUMPAD_PLUS', {}), ('NUMPAD_MINUS', {}),
+        ('UP_ARROW', {'shift': True}), ('DOWN_ARROW', {'shift': True}),
+        ('WHEELUPMOUSE', {'shift': True}), ('WHEELDOWNMOUSE', {'shift': True}),           # cut count
+        ('WHEELUPMOUSE', {'alt': True}), ('WHEELDOWNMOUSE', {'alt': True}),               # strip width
+        ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}),
+        ('F', {}), ('LEFT_BRACKET', {}), ('RIGHT_BRACKET', {}),                         # brush size
+    ],
+}
 
 
 _draw_handles = []

@@ -251,8 +251,11 @@ SESSION_ACTIONS = {
 
 
 def session_tool(name=None):
-    '''The running session's active tool (if it is `name`).'''
+    '''The running session's active tool (if it is `name`); without a session, the native tool's.'''
     rf = _session()
+    if rf is None:
+        from .native_core import RQNative
+        rf = RQNative.instance
     t = getattr(rf, 'rftool', None) if rf is not None else None
     return t if t is not None and (name is None or t.name == name) else None
 
@@ -271,6 +274,14 @@ def _make_session_prop(tool, attr, label, tip, lo, hi):
         try:
             setattr(t, attr, int(v))
             from ..addon_common.common.blender import tag_redraw_all
+            if _session() is None:
+                # a native tool: the change is written to the edit mesh and is one Blender undo step
+                from .native_core import RQNative
+                rq = RQNative.instance
+                if rq is not None:
+                    rq.rftarget.clean()
+                    try: bpy.ops.ed.undo_push(message=f'RetopoQuick {label}')
+                    except Exception as e: print(f'RetopoQuick: undo step: {e}')
             tag_redraw_all('RetopoQuick panel value')
         except Exception as e:
             print(f'RetopoQuick: {tool}.{attr}: {e}')
