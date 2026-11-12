@@ -371,6 +371,9 @@ def watch_tools():
                 _state['session'] = rf
                 _state['user_tool'] = idname if idname and idname not in IDNAME_TO_TOOL else None
             if not getattr(rf, 'loading_done', False) or getattr(rf, 'rftool', None) is None: return 0.2
+            g = getattr(rf, '_guard', None) or {}
+            if g.get('workspace') and ctx.window and ctx.window.workspace.name != g['workspace']:
+                return 0.2           # (another workspace's toolbar: not a choice made for this session; the guard ends it)
             if ctx.mode != 'EDIT_MESH':
                 # (the old path, 'edit mesh session' off: the target is out of Edit Mode; Blender shows
                 # Object Mode tools, the session's own switching and the Properties tool row apply)
@@ -437,7 +440,7 @@ def on_session_end():
             if native_after:
                 if cur != native_after: set_active_tool(native_after)
                 _state['ended'] = None
-            elif cur in IDNAME_TO_TOOL and IDNAME_TO_TOOL[cur] not in NATIVE_TOOLS: set_active_tool(back)
+            elif cur in IDNAME_TO_TOOL: set_active_tool(back)       # (the toolbar followed the session's tool)
         except Exception as e:
             print(f'RetopoQuick: could not reset the active tool: {e}')
         return None
@@ -543,7 +546,7 @@ class RETOPOQUICK_OT_session_action(bpy.types.Operator):
     has_arg: bpy.props.BoolProperty(default=False)
 
     @classmethod
-    def poll(cls, context): return _session() is not None
+    def poll(cls, context): return session_tool() is not None      # (a session's tool or a native tool)
 
     def execute(self, context):
         allowed = {m for acts in SESSION_ACTIONS.values() for m, *_ in acts}
@@ -552,6 +555,14 @@ class RETOPOQUICK_OT_session_action(bpy.types.Operator):
         fn = getattr(t, self.method)
         fn(self.arg) if self.has_arg else fn()
         from ..addon_common.common.blender import tag_redraw_all
+        if _session() is None:
+            # a native tool: written to the edit mesh; this operator is not an undo step itself, so one is pushed
+            from .native_core import RQNative
+            rq = RQNative.instance
+            if rq is not None:
+                rq.write()
+                try: bpy.ops.ed.undo_push(message=f'RetopoQuick {self.method}')
+                except Exception as e: print(f'RetopoQuick: undo step: {e}')
         tag_redraw_all('RetopoQuick panel action')
         return {'FINISHED'}
 

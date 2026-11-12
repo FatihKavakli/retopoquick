@@ -62,6 +62,24 @@ Trace now runs natively.
   - **Outside changes:** the tool context tells a change from outside (Blender's own operators, a script) by the mesh's element counts and Blender's last operator that was not ours. It does not use depsgraph updates: they also report the tool's own writes, more than once per write, and that reset the tool, losing Trace's "strip just made". The gesture's unconditional refresh at its start went for the same reason.
 - **Session tool in the tests:** with Draw, Build and Trace native, the session scenarios in `gui_native_ui` start with Contour.
 
+## Contour (step 4)
+
+Contour now runs natively.
+- **What works, checked with real events in real Blender:**
+  - Ctrl drag across a cylinder: a closed loop around it. A second cut next to the selected loop is connected to it (a ring of quads).
+  - `=` / `-`: vertices around a free selected loop. A loop already joined by quads keeps its count, as in the session.
+  - Properties > Active Tool > Twist Left / Right: the tool's actions now work natively too, each one Blender undo step.
+  - R: rotate the loop in its plane (Shift R: in screen space), a click confirms.
+  - Drag the selected loop: it slides along the surface.
+  - F / Enter: fill between loops.
+  - Blender's undo / redo.
+- **Keys:** R, F and Enter go to Blender when Contour does not use them there.
+- **Session tool in the tests:** with four tools native, the session scenarios in `gui_native_ui` start with Sculpt.
+- **Three bugs found by the session cycles** (in `gui_session_cycles` beside native tools; all fixed):
+  - **Toolbar after a session:** the session's end did not give back the user's tool when the toolbar showed a native tool (it followed the session's Draw). Now only a native tool the user chose during the session stays.
+  - **Workspace switch:** after switching the workspace during a session, the tool watcher saw that workspace's toolbar (a native tool left there) as a choice for this session and ended it, before the session guard. The watcher now only follows the session's own workspace.
+  - **Shared input state:** a native context handed its user-action state (one shared Actions object) on to the next session. That made Knife's pixel-distance checks fail in about half of the full cycle runs, never in phase 3a (measured: 3a 2 of 2 runs clean; before the fix 3 of 5 failed; after it 2 of 2 clean). The context now ends that state when it is freed, so a session begins with its own.
+
 ## Fixes found on the way
 
 - **Crash:** edit-mesh writes now also update its triangles (`loop_triangles=True`). Blender draws the edit mesh from them, and stale triangles crashed its draw code (`EXCEPTION_ACCESS_VIOLATION` in `extract_tris`). In 3a the target was hidden, so this did not show.
@@ -69,7 +87,7 @@ Trace now runs natively.
 
 ## Not native yet
 
-- **Contour, Patch, Sculpt, Relax:** still the session; next steps.
+- **Patch, Sculpt, Relax:** still the session; next steps.
 - **For Draw:**
   - (Curve handles: they work natively since step 2; off by default for Draw, Alt C shows them.)
   - The insert-mode pie menu shortcut: Blender's own key there now.
@@ -86,7 +104,8 @@ Trace now runs natively.
 | G `gui_native_draw.py` (new) | 16 / 16 |
 | G `gui_native_build.py` (new, step 2) | 10 / 10 |
 | G `gui_native_trace.py` (new, step 3) | 9 / 9 |
-| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Contour; +1 session → Draw) |
+| G `gui_native_contour.py` (new, step 4) | 8 / 8 |
+| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Sculpt; +1 session → Draw) |
 | G `gui_add_mesh.py` | 14 / 14 (Draw scenarios changed to native) |
 | G `gui_session_cycles` | 19 / 19 (rerun after the fix below) |
 | U | 116 pass, 3 xfail |
@@ -108,3 +127,5 @@ A test note: the window's first simulated click after Blender starts is taken by
 - A second full run was not made.
 
 **Step 3 (Trace) full run:** U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 535 pass / 4 fail. The 4 are the known machine-dependent budgets (status bar µs, 3 visibility accel rebuilds); nothing else failed.
+
+**Step 4 (Contour) full run** (after the fixes above): U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 543 pass / 4 fail. The 4 are the known machine-dependent budgets. A first full run (before the fixes) also had `session_cycle_14` "session ended unexpectedly", the intermittent issue documented since M09; it showed in phase 3a too (1 of 2 measured runs).

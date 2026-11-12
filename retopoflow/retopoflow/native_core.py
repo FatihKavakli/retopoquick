@@ -51,7 +51,7 @@ from .rfmesh.source_query import SourceIndex
 from .rfmesh.snapping import Snapper
 
 # internal tool names that run natively (the rest still start the session)
-NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes']
+NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours']
 # tools a native tool hands over to internally (Draw: hold Alt for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
@@ -61,6 +61,7 @@ HOVER_STATES = {
     'Knife':   {'main', 'insert'},
     'PolyStrips': {'main'},
     'Strokes':    {'main', 'previs insert'},
+    'Contours':   {'main'},
 }
 # the tool's own snapshots kept between gestures (Trace's = / - re-make the strip just made from the one
 # before it); Blender's undo is the undo history
@@ -171,6 +172,11 @@ class RQNative(
         if RFTool.rfcontext is self:
             for attr in ('rfcontext', 'drawing', 'actions', 'document'): setattr(RFTool, attr, None)
         try: self.fast_update_timer.done()
+        except Exception: pass
+        # the user-action state (one Actions object for everything) is not handed on to a session that
+        # starts next: it begins with its own
+        try:
+            if hasattr(self, 'actions'): self.actions.done()
         except Exception: pass
         for attr in ('snapper', 'source_index', 'rftarget', 'rfsources', 'rftools', '_undostack'):
             if hasattr(self, attr):
@@ -623,6 +629,8 @@ TOOL_KEYS = {
         ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}),
     ],
     'Strokes': COUNT_KEYS + BRUSH_KEYS + PIE_KEYS,                                     # cross / loop count, span mode
+    'Contours': COUNT_KEYS + [('R', {}), ('R', {'shift': True}),                          # cut count, rotate (plane / screen)
+                              ('F', {}), ('RET', {}), ('NUMPAD_ENTER', {})],                # fill between loops
 }
 
 
