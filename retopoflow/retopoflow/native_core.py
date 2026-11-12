@@ -51,7 +51,7 @@ from .rfmesh.source_query import SourceIndex
 from .rfmesh.snapping import Snapper
 
 # internal tool names that run natively (the rest still start the session)
-NATIVE_TOOLS = ['PolyPen', 'PolyStrips']
+NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes']
 # tools a native tool hands over to internally (Draw: hold Alt for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
@@ -60,7 +60,11 @@ HOVER_STATES = {
     'PolyPen': {'main', 'previs insert', 'loop cut'},
     'Knife':   {'main', 'insert'},
     'PolyStrips': {'main'},
+    'Strokes':    {'main', 'previs insert'},
 }
+# the tool's own snapshots kept between gestures (Trace's = / - re-make the strip just made from the one
+# before it); Blender's undo is the undo history
+NATIVE_UNDO_KEEP = 3
 # recent native events (op, event, tool state), for tests and bug reports
 TRACE = []
 
@@ -139,7 +143,6 @@ class RQNative(
         self._rftool_return = None
         self._overlay = None
         self._operating = False                     # a gesture is running
-        self._external_change = False
         self._nav = False                           # (navigation is Blender's own, never inside a tool event)
         self._nav_time = 0.0
         self._hover_ui = False
@@ -156,6 +159,7 @@ class RQNative(
         self.setup_sources_symmetry()
         self.init_undo()
         self._make_tools()
+        self._known = self._mesh_sig()
         self.ok = True
 
     def free(self):
@@ -296,8 +300,10 @@ class RQNative(
         from .rftool import RFTool
         self._draw_count += 1
         tool._new_frame()
-        if self._external_change:
-            self._external_change = False
+        sig = self._mesh_sig()
+        if sig != self._known:
+            self._known = sig                       # Blender's own operators (or a script) changed the mesh
+            self.undo_clear()                       # (the tool's snapshots are of the mesh before that change)
             self.dirty()
         view = self.get_view_version()
         if getattr(self, 'view_version', None) != view:
@@ -334,15 +340,35 @@ class RQNative(
         if self.rftarget.get_version() != v0: self.consumed = True
         tool = self.rftool
         trace('feed', event.type, event.value, event.ctrl, tool.name if tool else None, tool._fsm.state if tool else None, len(self.rftarget.bme.verts))
-        self.rftarget.clean()                       # (writes the edit mesh: Blender redraws it)
+        self.write()                                # (writes the edit mesh: Blender redraws it)
         self._show_status()
         tag_redraw_all('RetopoQuick native')
         return ret
 
+    def write(self):
+        '''Writes the target to the edit mesh when it changed (and remembers it as known).'''
+        self.rftarget.clean()
+        self._known = self._mesh_sig()
+
+    def _mesh_sig(self):
+        '''What tells that the mesh changed outside the tool: its element counts and the last of
+        Blender's operators that ran (not ours). An outside change resets the tool's state (e.g. Trace's
+        "the strip just made"); our own writes must not look like one (the depsgraph reports them too).'''
+        bm = self.rftarget.bme
+        op = None
+        try:
+            ops = bpy.context.window_manager.operators
+            if len(ops):
+                last = ops[-1]
+                op = getattr(self, '_known', (None,) * 4)[3] if last.bl_idname.startswith('RETOPOQUICK_OT') else last.as_pointer()
+        except Exception:
+            pass
+        return (len(bm.verts), len(bm.edges), len(bm.faces), op)
+
     def _handled(self):
         '''The curve handles or Smart Fill took the event (not the tool).'''
         self.consumed = True
-        self.rftarget.clean()
+        self.write()
         self._show_status()
         tag_redraw_all('RetopoQuick native')
         return None
@@ -509,8 +535,7 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         self.v0 = rq.rftarget.get_version()
         rq._operating = True
         rq.consumed = False
-        rq.undo_clear()
-        rq.dirty()                          # (Blender's own operators may have changed the mesh)
+        self.depth0 = len(rq._undostack._undo)   # (cancel goes back to here, not into earlier gestures)
         ret = self._step(context, event)
         if ret is not None: return ret
         context.window_manager.modal_handler_add(self)
@@ -547,12 +572,16 @@ class RETOPOQUICK_OT_native_gesture(bpy.types.Operator):
         rq._operating = False
         if cancel:
             try:
-                while rq._undostack._undo: rq.undo_cancel()   # back to the state before the gesture
+                while len(rq._undostack._undo) > self.depth0: rq.undo_cancel()   # back to the state before the gesture
             except Exception as e:
                 print(f'RetopoQuick native gesture rollback: {e}')
         changed = rq.rftarget.get_version() != self.v0
-        rq.undo_clear()
-        try: rq.rftarget.clean()
+        # the tool's own snapshots stay for the next gestures (Trace's = / - re-make the strip just made from
+        # the snapshot before it), a few only; Blender's undo is the undo history
+        st = rq._undostack
+        del st._undo[:-NATIVE_UNDO_KEEP]
+        st._redo.clear()
+        try: rq.write()
         except Exception: pass
         tag_redraw_all('RetopoQuick gesture end')
         return {'FINISHED'} if (changed and not cancel) else {'CANCELLED'}
@@ -582,15 +611,18 @@ def tool_keymap(name):
 # the tools' own keys (RetopoQuick keymap) beside LMB; a key the tool does not use at that moment
 # (e.g. X off a curve point) is passed on to Blender
 CURVE_KEYS = [('V', {}), ('I', {}), ('X', {}), ('DEL', {}), ('C', {'alt': True})]       # curve handles: type, insert, remove, show
+COUNT_KEYS = [('EQUAL', {}), ('EQUAL', {'shift': True}), ('MINUS', {}), ('NUMPAD_PLUS', {}), ('NUMPAD_MINUS', {}),
+              ('UP_ARROW', {'shift': True}), ('DOWN_ARROW', {'shift': True}),
+              ('WHEELUPMOUSE', {'shift': True}), ('WHEELDOWNMOUSE', {'shift': True})]
+BRUSH_KEYS = [('F', {}), ('LEFT_BRACKET', {}), ('RIGHT_BRACKET', {})]
+PIE_KEYS = [('Q', {'shift': True}), ('ACCENT_GRAVE', {'shift': True})]                # the tool's mode pie menu
 TOOL_KEYS = {
-    'PolyStrips': [
-        ('EQUAL', {}), ('EQUAL', {'shift': True}), ('MINUS', {}), ('NUMPAD_PLUS', {}), ('NUMPAD_MINUS', {}),
-        ('UP_ARROW', {'shift': True}), ('DOWN_ARROW', {'shift': True}),
-        ('WHEELUPMOUSE', {'shift': True}), ('WHEELDOWNMOUSE', {'shift': True}),           # cut count
+    'PolyPen': PIE_KEYS,                                                            # insert mode
+    'PolyStrips': COUNT_KEYS + BRUSH_KEYS + [
         ('WHEELUPMOUSE', {'alt': True}), ('WHEELDOWNMOUSE', {'alt': True}),               # strip width
         ('EQUAL', {'alt': True}), ('MINUS', {'alt': True}),
-        ('F', {}), ('LEFT_BRACKET', {}), ('RIGHT_BRACKET', {}),                         # brush size
     ],
+    'Strokes': COUNT_KEYS + BRUSH_KEYS + PIE_KEYS,                                     # cross / loop count, span mode
 }
 
 
@@ -616,19 +648,9 @@ def _on_load(*args):
     RQNative.free_instance()
 
 
-@bpy.app.handlers.persistent
-def _on_depsgraph(scene, depsgraph):
-    rq = RQNative.instance
-    if rq is None or rq._operating: return
-    for u in depsgraph.updates:
-        if u.id.original is getattr(rq.obj, 'data', None) and u.is_updated_geometry:
-            rq._external_change = True      # Blender's own operators changed the mesh
-            return
-
-
 CLASSES = [RETOPOQUICK_MT_native_pie, RETOPOQUICK_OT_native_pie_choose, RETOPOQUICK_OT_native_hover, RETOPOQUICK_OT_native_gesture]
 HANDLERS = [(bpy.app.handlers.undo_post, _on_undo_redo), (bpy.app.handlers.redo_post, _on_undo_redo),
-            (bpy.app.handlers.load_post, _on_load), (bpy.app.handlers.depsgraph_update_post, _on_depsgraph)]
+            (bpy.app.handlers.load_post, _on_load)]
 
 
 def register():

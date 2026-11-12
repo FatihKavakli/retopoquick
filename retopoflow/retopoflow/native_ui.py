@@ -279,7 +279,7 @@ def _make_session_prop(tool, attr, label, tip, lo, hi):
                 from .native_core import RQNative
                 rq = RQNative.instance
                 if rq is not None:
-                    rq.rftarget.clean()
+                    rq.write()
                     try: bpy.ops.ed.undo_push(message=f'RetopoQuick {label}')
                     except Exception as e: print(f'RetopoQuick: undo step: {e}')
             tag_redraw_all('RetopoQuick panel value')

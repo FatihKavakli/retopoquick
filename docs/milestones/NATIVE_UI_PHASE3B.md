@@ -48,6 +48,20 @@ Build now runs natively.
   - **Curve handles** (`rf_curvehandles`, the shared layer) run before the tool. The context itself runs their drag state, since there is no session state machine.
 - **Choosing a session tool:** with Draw and Build native, the session scenarios in `gui_native_ui` start with Trace.
 
+## Trace (step 3)
+
+Trace now runs natively.
+- **What works, checked with real events in real Blender:**
+  - Ctrl drag: an edge strip on the surface; beside a selected edge row, quads between them.
+  - `=` / `-`: re-make the strip just made with one more or one less cross / loop. Properties > Active Tool > Cross / Loop Count changes it too; each is one Blender undo step.
+  - Shift Q: the span mode pie, a Blender pie menu.
+  - Drag a selected edge: it moves on the surface.
+  - Blender's undo.
+- **The framework gained:**
+  - **Snapshots between gestures:** the tool's own snapshots are kept between gestures (the last 3). Trace's `=` / `-` re-make the strip from the snapshot before it. Cancel goes back only to the start of its own gesture. The snapshots are dropped when the mesh changed outside the tool, and on Blender's undo / redo (the context is rebuilt).
+  - **Outside changes:** the tool context tells a change from outside (Blender's own operators, a script) by the mesh's element counts and Blender's last operator that was not ours. It does not use depsgraph updates: they also report the tool's own writes, more than once per write, and that reset the tool, losing Trace's "strip just made". The gesture's unconditional refresh at its start went for the same reason.
+- **Session tool in the tests:** with Draw, Build and Trace native, the session scenarios in `gui_native_ui` start with Contour.
+
 ## Fixes found on the way
 
 - **Crash:** edit-mesh writes now also update its triangles (`loop_triangles=True`). Blender draws the edit mesh from them, and stale triangles crashed its draw code (`EXCEPTION_ACCESS_VIOLATION` in `extract_tris`). In 3a the target was hidden, so this did not show.
@@ -55,7 +69,7 @@ Build now runs natively.
 
 ## Not native yet
 
-- **Trace, Contour, Patch, Sculpt, Relax:** still the session; next steps.
+- **Contour, Patch, Sculpt, Relax:** still the session; next steps.
 - **For Draw:**
   - (Curve handles: they work natively since step 2; off by default for Draw, Alt C shows them.)
   - The insert-mode pie menu shortcut: Blender's own key there now.
@@ -71,7 +85,8 @@ Build now runs natively.
 |---|---|
 | G `gui_native_draw.py` (new) | 16 / 16 |
 | G `gui_native_build.py` (new, step 2) | 10 / 10 |
-| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Trace; +1 session → Draw) |
+| G `gui_native_trace.py` (new, step 3) | 9 / 9 |
+| G `gui_native_ui.py` | 28 / 28 (Draw scenarios changed to native; session scenarios use Contour; +1 session → Draw) |
 | G `gui_add_mesh.py` | 14 / 14 (Draw scenarios changed to native) |
 | G `gui_session_cycles` | 19 / 19 (rerun after the fix below) |
 | U | 116 pass, 3 xfail |
@@ -91,3 +106,5 @@ A test note: the window's first simulated click after Blender starts is taken by
   - G `gui_tool_fixes` connection preview: flaky (1 of 2 reruns failed). The test set the stroke widget, then waited for a redraw; any event in between (a timer, the real mouse: this suite runs without event simulation) let the tool pick its widget again. The test now sets it at draw time. Reruns: 3 of 3 pass.
 - The other 4 G fails are the known budgets (status bar µs, 3 visibility accel rebuilds).
 - A second full run was not made.
+
+**Step 3 (Trace) full run:** U 116 pass / 3 xfail, B 412 pass / 1 xfail, G 535 pass / 4 fail. The 4 are the known machine-dependent budgets (status bar µs, 3 visibility accel rebuilds); nothing else failed.
