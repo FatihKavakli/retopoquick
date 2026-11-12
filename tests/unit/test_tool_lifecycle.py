@@ -6,8 +6,7 @@ import unittest
 
 from tests.common import ADDON_DIR
 
-RF_DIR = ADDON_DIR / 'retopoflow'
-
+RF_DIR = ADDON_DIR
 # States that are not operations the user confirms or cancels: hover/preview modes held by a
 # modifier key (they end when it is released) and one-frame decision states (click vs drag).
 # The lifecycle still ends them on tool switch / session end.
@@ -17,7 +16,7 @@ NON_CANCELABLE_STATES = {
 
 
 def load():
-    spec = importlib.util.spec_from_file_location('tool_lifecycle', RF_DIR / 'tool_lifecycle.py')
+    spec = importlib.util.spec_from_file_location('tool_lifecycle', RF_DIR / 'core' / 'lifecycle.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -121,7 +120,7 @@ def _on_state_fns(path):
 
 class TestToolLifecycleStatic(unittest.TestCase):
     def tool_files(self):
-        return sorted(list(RF_DIR.glob('rftool_*/*.py')) + list(RF_DIR.glob('rfwidgets/*.py')))
+        return sorted(list(RF_DIR.glob('tools/*/*.py')) + list(RF_DIR.glob('widgets/*.py')))
 
     def test_tool_timers_go_through_the_lifecycle(self):
         """A timer started with actions.start_timer() outlived the session if its exit callback never ran."""
@@ -155,12 +154,12 @@ class TestToolLifecycleStatic(unittest.TestCase):
 
     def test_native_context_free_deactivates_tools_first(self):
         """(phase 3c: no session end) freeing the native tool context deactivates its tools before it lets go of the target."""
-        src = (RF_DIR / 'native_core.py').read_text(encoding='utf-8')
+        src = (RF_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
         fn = src[src.index('    def free(self):'):src.index('    def _sources_key')]
         self.assertLess(fn.index(".deactivate("), fn.index("'rftarget'"))
 
     def test_tool_switch_deactivates_previous_tool(self):
-        src = (RF_DIR / 'rf' / 'rf_tools.py').read_text(encoding='utf-8')
+        src = (RF_DIR / 'core' / 'parts' / 'tools.py').read_text(encoding='utf-8')
         tree = ast.parse(src)
         fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_select_rftool')
         body = ast.unparse(fn)
@@ -169,15 +168,15 @@ class TestToolLifecycleStatic(unittest.TestCase):
 
     def test_unregister_frees_native_context_and_timers(self):
         """(phase 3c: no session) unregister frees the native tool context and stops every timer before the classes go."""
-        src = (RF_DIR / 'blenderregister.py').read_text(encoding='utf-8')
+        src = (RF_DIR / 'registration.py').read_text(encoding='utf-8')
         tree = ast.parse(src)
         fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'unregister')
         body = ast.unparse(fn)
-        self.assertIn('native_ui.unregister()', body)          # (-> native_core.unregister: RQNative.free_instance)
+        self.assertIn('native_ui.unregister()', body)          # (-> native_core.unregister: RQToolContext.free_instance)
         self.assertIn('TimerHandler.stop_all()', body)
         self.assertLess(body.index('TimerHandler.stop_all()'), body.index('unregister_class'))
-        nc = (RF_DIR / 'native_core.py').read_text(encoding='utf-8')
-        self.assertIn('RQNative.free_instance()', nc[nc.index('def unregister'):])
+        nc = (RF_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
+        self.assertIn('RQToolContext.free_instance()', nc[nc.index('def unregister'):])
 
 
 if __name__ == '__main__':

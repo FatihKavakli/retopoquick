@@ -42,7 +42,7 @@ def record(name, ok, detail=None):
 
 
 def M(name): return sys.modules[name]
-def P2D(p): return M('retopoflow.addon_common.common.maths').Point2D(p)
+def P2D(p): return M('retopoquick.lib.maths').Point2D(p)
 
 
 def scene(build, *, mirror=False, loc=(0, 0, 0), dist=10.0, src_size=8.0):
@@ -81,7 +81,7 @@ class S:
         self.rgn, self.r3d = rf.actions.region, rf.actions.r3d
 
     def scr(self, p):
-        return P2D(location_3d_to_region_2d(self.rgn, self.r3d, self.rf.rftarget.xform.l2w_point(M('retopoflow.addon_common.common.maths').Point(p))))
+        return P2D(location_3d_to_region_2d(self.rgn, self.r3d, self.rf.rftarget.xform.l2w_point(M('retopoquick.lib.maths').Point(p))))
 
     def counts(self):
         bm = self.rf.rftarget.bme
@@ -104,7 +104,7 @@ class S:
             del acts.pressed
 
     def valid(self):
-        TC = M('retopoflow.retopoflow.rfmesh.topology_check')
+        TC = M('retopoquick.geometry.topology_check')
         rf = self.rf
         axes, th = TC.mirror_spec(rf.rftarget)
         return TC.check(rf.rftarget.bme, list(rf.rftarget.bme.faces), to_world=lambda co: Vector(rf.rftarget.xform.l2w_point(co)),
@@ -112,7 +112,7 @@ class S:
 
 
 def count_solves():
-    RG = M('retopoflow.retopoflow.rfmesh.regional')
+    RG = M('retopoquick.geometry.regional')
     calls = []
     orig = RG.solve
     def wrapped(*a, **k):
@@ -297,9 +297,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            M('retopoflow.config.options').options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            M('retopoquick.config.options').options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

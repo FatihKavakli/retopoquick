@@ -86,10 +86,10 @@ class Session:
     def __init__(self, rf):
         self.rf = rf
         self.tool = next(t for t in rf.rftools if t.name == 'PolyStrips')
-        self.opts = sys.modules['retopoflow.config.options'].options
-        self.maths = sys.modules['retopoflow.addon_common.common.maths']
-        self.TC = sys.modules['retopoflow.retopoflow.rfmesh.topology_check']
-        self.ST = sys.modules['retopoflow.retopoflow.rfmesh.strip_ops']
+        self.opts = sys.modules['retopoquick.config.options'].options
+        self.maths = sys.modules['retopoquick.lib.maths']
+        self.TC = sys.modules['retopoquick.geometry.topology_check']
+        self.ST = sys.modules['retopoquick.geometry.build_ops']
         rf.select_rftool(self.tool)
         self.to_world, self.to_local, self.project, self.normal = self.tool._ps_space()
         rgn, r3d = rf.actions.region, rf.actions.r3d
@@ -280,9 +280,9 @@ def coverage(S, pts):
 def run_edge_only(S, W=0.4):
     '''M16A: face-less (edge-only) topology is continued by PolyStrips.'''
     rf = S.rf
-    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
-    maths = sys.modules['retopoflow.addon_common.common.maths']
-    opts = sys.modules['retopoflow.config.options'].options
+    O = sys.modules['retopoquick.geometry.mesh_ops']
+    maths = sys.modules['retopoquick.lib.maths']
+    opts = sys.modules['retopoquick.config.options'].options
     S.set_width(W)
     depth = len(rf._undostack._undo)
     def wire(points):
@@ -372,7 +372,7 @@ def run_mirror(S):
 
 
 def driver():
-    opts = sys.modules['retopoflow.config.options'].options
+    opts = sys.modules['retopoquick.config.options'].options
     saved = {k: opts[k] for k in ('polystrips size method', 'polystrips alongside')}
     phases = [
         ('plain', {}),
@@ -412,9 +412,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

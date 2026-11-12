@@ -2,7 +2,8 @@ __pycache__/
 *.py[cod]
 # generated test output (fixtures .blend, run results)
 tests/_out/
-# files RetopoFlow writes into its own folder at runtime
-retopoflow/RetopoFlow_*.txt
-retopoflow/RetopoFlow_*.json
-retopoflow/RetopoFlow_debug.txt.bkp
+# files RetopoQuick writes into its own folder at runtime (and the legacy names it adopts)
+retopoquick/RetopoQuick_*.txt
+retopoquick/RetopoQuick_*.json
+retopoquick/RetopoQuick_debug.txt.bkp
+retopoquick/RetopoFlow_*.json

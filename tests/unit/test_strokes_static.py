@@ -6,11 +6,9 @@ import unittest
 
 from tests.common import ADDON_DIR
 
-SK = ADDON_DIR / 'retopoflow' / 'rftool_strokes'
+SK = ADDON_DIR / 'tools' / 'trace'
 OPTIONS = ADDON_DIR / 'config' / 'options.py'
-STROKE_OPS = ADDON_DIR / 'retopoflow' / 'rfmesh' / 'stroke_ops.py'
-
-
+STROKE_OPS = ADDON_DIR / 'geometry' / 'trace_ops.py'
 def literal(path, name):
     tree = ast.parse(path.read_text(encoding='utf-8'))
     for n in ast.walk(tree):
@@ -22,9 +20,9 @@ def literal(path, name):
 class TestStrokesWiring(unittest.TestCase):
     def test_count_methods(self):
         methods = literal(STROKE_OPS, 'COUNT_METHODS')
-        mapping = literal(SK / 'strokes_insert.py', 'SPAN_METHODS')
+        mapping = literal(SK / 'insert.py', 'SPAN_METHODS')
         self.assertEqual(set(mapping.values()), set(methods))
-        html = (SK / 'strokes_options.html').read_text(encoding='utf-8')
+        html = (SK / 'options.html').read_text(encoding='utf-8')
         for ui_value in mapping:
             self.assertIn(f"value='{ui_value}'", html, ui_value)
         default = re.search(r"'strokes span insert mode':\s+'([^']+)'", OPTIONS.read_text(encoding='utf-8')).group(1)
@@ -32,7 +30,7 @@ class TestStrokesWiring(unittest.TestCase):
 
     def test_options_in_panel_with_rf3_defaults(self):
         opts = OPTIONS.read_text(encoding='utf-8')
-        html = (SK / 'strokes_options.html').read_text(encoding='utf-8')
+        html = (SK / 'options.html').read_text(encoding='utf-8')
         defaults = {'strokes stabilize': '0.0', 'strokes smoothing': '0.0', 'strokes spacing': '0.0',
                     'strokes circle': 'False', 'strokes extrapolation': "'FLAT'"}
         for key, val in defaults.items():
@@ -42,7 +40,7 @@ class TestStrokesWiring(unittest.TestCase):
             self.assertIn(f"options['{key}']", html, key)
 
     def test_shapes_go_through_stroke_ops(self):
-        src = (SK / 'strokes_insert.py').read_text(encoding='utf-8')
+        src = (SK / 'insert.py').read_text(encoding='utf-8')
         tree = ast.parse(src)
         fns = {n.name: ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
         for fn, op in (('create_strip_ws', 'stroke_ops.edge_strip'), ('create_cycle_ws', 'stroke_ops.edge_strip'),

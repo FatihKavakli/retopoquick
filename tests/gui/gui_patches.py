@@ -251,8 +251,8 @@ def svg(name, rf, sol, flatten):
 
 
 def run_case(rf, tool, name, edges=(), faces=(), params=None):
-    TC = sys.modules['retopoflow.retopoflow.rfmesh.topology_check']
-    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    TC = sys.modules['retopoquick.geometry.topology_check']
+    O = sys.modules['retopoquick.geometry.mesh_ops']
     bm = rf.rftarget.bme
     if edges or faces:
         pts = [Vector(rf.rftarget.xform.l2w_point(v.co)) for e in (list(edges) + list(faces)) for v in e.verts]
@@ -282,7 +282,7 @@ def run_case(rf, tool, name, edges=(), faces=(), params=None):
     drawing = svg(name, rf, sol, flatten) if sol else None
     desc = {'kind': sol.kind if sol else None, 'valid': sol.valid if sol else None,
             'solution': sol.describe() if sol else tool.ps_message, 'solutions': len(tool.ps_solutions),
-            'classification': sys.modules['retopoflow.retopoflow.rfmesh.patch_solver'].classify(tool.ps_input) if tool.ps_input else None,
+            'classification': sys.modules['retopoquick.geometry.patch_solver'].classify(tool.ps_input) if tool.ps_input else None,
             'quality': {k: (round(v, 3) if isinstance(v, float) else v) for k, v in (sol.quality or {}).items() if k != 'pole_points'} if sol else None,
             'screenshot': shot, 'drawing': drawing}
     results['visual'][name] = desc
@@ -313,7 +313,7 @@ def run_case(rf, tool, name, edges=(), faces=(), params=None):
     tool.fill_patch()
     bm = rf.rftarget.bme
     new = [f for f in bm.faces if f not in before_faces]
-    border = set(sys.modules['retopoflow.retopoflow.rfmesh.patch_solver'].patch_border(new))
+    border = set(sys.modules['retopoquick.geometry.patch_solver'].patch_border(new))
     sel_e = {e for e in bm.edges if e.select}
     record(f'{name}: after the commit only the outer edges of the patch are selected (faces not)',
            sel_e == border and not any(f.select for f in bm.faces), {'outer edges': len(border), 'selected edges': len(sel_e)})
@@ -386,7 +386,7 @@ def autofill_operator():
     with bpy.context.temp_override(window=win, area=area, region=region):
         bpy.ops.ed.undo_push(message='before autofill')
     with bpy.context.temp_override(window=win, area=area, region=region):
-        r = bpy.ops.cgcookie.retopoflow_autofill('EXEC_DEFAULT', True)    # (undo=True: as a UI call)
+        r = bpy.ops.retopoquick.autofill('EXEC_DEFAULT', True)    # (undo=True: as a UI call)
     tgt = bpy.data.objects['pt_target']
     bm = bmesh.from_edit_mesh(tgt.data)
     filled = len(bm.faces) - nf0
@@ -404,7 +404,7 @@ def autofill_operator():
     with bpy.context.temp_override(window=win, area=area, region=region):
         bpy.ops.ed.undo()
         # redo panel: the same operator run again with another setting (what the panel does)
-        r2 = bpy.ops.cgcookie.retopoflow_autofill('EXEC_DEFAULT', True, smooth=2)
+        r2 = bpy.ops.retopoquick.autofill('EXEC_DEFAULT', True, smooth=2)
     tgt = bpy.data.objects['pt_target']
     bm = bmesh.from_edit_mesh(tgt.data)
     record('AutoFill operator: re-run with redo panel settings', r2 == {'FINISHED'} and len(bm.faces) == nf0 + 12, {'faces': len(bm.faces)})
@@ -421,7 +421,7 @@ def autofill_operator():
     bmesh.update_edit_mesh(tgt.data)
     n1 = len(bm.faces)
     with bpy.context.temp_override(window=win, area=area, region=region):
-        r3 = bpy.ops.cgcookie.retopoflow_autofill('EXEC_DEFAULT', True)
+        r3 = bpy.ops.retopoquick.autofill('EXEC_DEFAULT', True)
     tgt = bpy.data.objects['pt_target']
     bm = bmesh.from_edit_mesh(tgt.data)
     record('AutoFill operator refuses an ambiguous selection (mesh unchanged)', r3 == {'CANCELLED'} and len(bm.faces) == n1, {'result': list(r3)})
@@ -462,9 +462,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

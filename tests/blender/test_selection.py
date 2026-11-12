@@ -1,4 +1,4 @@
-"""B: selection semantics (rfmesh/selection.py) and their use by RFTarget (M08).
+"""B: selection semantics (rfmesh/selection.py) and their use by RQTarget (M08).
 
 Loops, rings, boundaries, islands, weighted paths, region (box / lasso / circle) selection,
 hidden-element handling, and selection validity after topology changes.
@@ -16,11 +16,11 @@ from tests.fixtures.generate import build_fixture, remove_object
 
 
 def sel():
-    return rf_headless.module('retopoflow.rfmesh.selection')
+    return rf_headless.module('geometry.selection')
 
 
 def ops():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 def grid_bmesh(n=4, dx=1.0, dy=1.0):
@@ -510,18 +510,18 @@ class TestSelectionAfterTopologyChanges(SelTestCase):
 
 
 class TestRFTargetSelection(unittest.TestCase):
-    """RF3's RFMesh select_all / select_invert / select_linked use the new semantics."""
+    """RF3's RQMesh select_all / select_invert / select_linked use the new semantics."""
 
     def target(self, fixture):
         rf_headless.load()
-        rfmesh = rf_headless.module('retopoflow.rfmesh.rfmesh')
+        rfmesh = rf_headless.module('geometry.mesh')
         obj = build_fixture(fixture)
         for o in bpy.context.view_layer.objects:
             o.select_set(False)
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
         self.addCleanup(remove_object, obj)
-        return rfmesh.RFTarget.new(obj, 1.0)
+        return rfmesh.RQTarget.new(obj, 1.0)
 
     def test_select_all_invert_with_hidden(self):
         t = self.target('quad_plane')

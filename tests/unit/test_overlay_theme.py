@@ -84,7 +84,7 @@ class TestOverlayTheme(unittest.TestCase):
 class TestDrawCodeStatic(unittest.TestCase):
     def test_no_area_size_for_screen_size(self):
         """2D overlay shaders get the region size (the area includes headers)."""
-        for rel in ('addon_common/common/drawing.py', 'addon_common/common/bmesh_render.py'):
+        for rel in ('lib/drawing.py', 'lib/bmesh_render.py'):
             src = (ADDON_DIR / rel).read_text(encoding='utf-8')
             for line in src.splitlines():
                 code = line.split('#')[0]
@@ -94,12 +94,12 @@ class TestDrawCodeStatic(unittest.TestCase):
     # (phase 3c: the session's draw handlers and its emergency save are removed; the native tools' two
     #  draw handlers are added in register and removed in unregister)
     def test_native_draw_handlers_removed_on_unregister(self):
-        src = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
         self.assertEqual(src.count('draw_handler_add('), 2)
         self.assertIn('draw_handler_remove(', src[src.index('def unregister'):])
 
     def test_no_hardcoded_snap_colors(self):
-        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_overlays.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'core' / 'parts' / 'overlays.py').read_text(encoding='utf-8')
         self.assertNotIn('SNAP_MARKER_COLORS', src)
         self.assertNotIn('(1.0, 0.2, 0.2, a)', src)
 

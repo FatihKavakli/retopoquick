@@ -176,7 +176,7 @@ class Ctx:
         from tests.gui import native_session
         native_session.use_tool(rf, name)               # (the toolbar button: the native tool follows it)
         key = rf.ch_option_key()
-        M('retopoflow.config.options').options[key] = handles
+        M('retopoquick.config.options').options[key] = handles
         rf.ch_invalidate()
 
     def select_all_edges(self, faces=False):
@@ -220,7 +220,7 @@ class Ctx:
     def neutral(self):
         '''A region point over the bare viewport: no RetopoFlow UI element and no curve under it.'''
         rf, r = self.rf, self.inp.region
-        P = M('retopoflow.addon_common.common.maths').Point2D
+        P = M('retopoquick.lib.maths').Point2D
         for fy in (0.12, 0.88, 0.3, 0.7):
             for fx in (0.5, 0.35, 0.65, 0.2, 0.8):
                 xy = (r.width * fx, r.height * fy)
@@ -258,7 +258,7 @@ def insert_case(c, label, *, s=None, t=0.37, drag=(0, 40), zoom=None):
     undo0 = len(rf.undo_stack_actions())
     yield from inp.move(p)
     hov = rf.ch_hover(p)
-    cls = type(sys.modules['retopoflow.retopoflow.native_core'].RQNative.instance)     # (rf: the live context proxy)
+    cls = type(sys.modules['retopoquick.core.context'].RQToolContext.instance)     # (rf: the live context proxy)
     orig_ins, cost = cls.ch_insert_drag, []
     def timed(self, *a, **k):
         t1 = time.perf_counter(); r = orig_ins(self, *a, **k); cost.append((time.perf_counter() - t1) * 1000); return r
@@ -432,8 +432,8 @@ def phase_dense(rf):
     record('dense target: the selected row gets a curve', hs is not None, {'verts': len(T.bme.verts)})
     if hs is None: return
     builds = []
-    orig = M('retopoflow.retopoflow.rfmesh.curve_handles').paths_from_selection
-    mod = M('retopoflow.retopoflow.rfmesh.curve_handles')
+    orig = M('retopoquick.geometry.curve_handles').paths_from_selection
+    mod = M('retopoquick.geometry.curve_handles')
     mod.paths_from_selection = lambda *a, **k: (builds.append(1), orig(*a, **k))[1]
     _, _, w = c.between(hs, t=0.5)
     p = c.scr(w)
@@ -463,7 +463,7 @@ def phase_patch(rf):
     from tests.gui import native_session
     native_session.use_tool(rf, 'Patches')
     T = rf.rftarget
-    loops = M('retopoflow.retopoflow.rfmesh.mesh_ops').boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
+    loops = M('retopoquick.geometry.mesh_ops').boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
     outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
     edges = []
     for vs, closed in loops:
@@ -483,10 +483,10 @@ def phase_patch(rf):
     sol_faces = lambda: frozenset(frozenset(tuple(round(x, 4) for x in tool.ps_current().B.pos(i)) for i in f) for f in tool.ps_current().B.faces)
     record('Patches: the hole has several strategies to cycle', n >= 2, {'strategies': n})
     s0, f0 = key(), sol_faces()
-    n0 = sys.modules['retopoflow.retopoflow.native_core'].trace_count()
+    n0 = sys.modules['retopoquick.core.context'].trace_count()
     yield from inp.wheel(True, ('shift',)); yield 0.1
     s1, f1 = key(), sol_faces()
-    results['meta']['wheel trace'] = [list(map(str, x)) for x in sys.modules['retopoflow.retopoflow.native_core'].trace_since(n0)][:30]
+    results['meta']['wheel trace'] = [list(map(str, x)) for x in sys.modules['retopoquick.core.context'].trace_since(n0)][:30]
     yield from inp.wheel(False, ('shift',)); yield 0.1
     s2 = key()
     record('Shift + Wheel Up: next strategy, the preview updates; Shift + Wheel Down: previous', s1[0] == (s0[0] + 1) % n and f1 != f0 and s2 == s0,
@@ -532,7 +532,7 @@ def session(make, body, *args):
     except Exception:
         results['errors'].append(f'{body.__name__}: ' + traceback.format_exc())
     native_session.end(rf)
-    sys.modules['retopoflow.retopoflow.native_ui'].set_active_tool('builtin.select_box')
+    sys.modules['retopoquick.ui.interface'].set_active_tool('builtin.select_box')
     yield 0.3
 
 
@@ -582,9 +582,9 @@ def tick():
         if GEN is None:
             if not bpy.app.use_event_simulate:
                 raise RuntimeError('run with --enable-event-simulate')
-            import retopoflow
-            retopoflow.register()
-            opts = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            opts = M('retopoquick.config.options').options
             opts['source filter mode'] = 'ALL'
             opts['welcome'] = False
             GEN = driver()

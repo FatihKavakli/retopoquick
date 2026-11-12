@@ -152,9 +152,9 @@ class RX:
         self.rf = rf
         self.tool = next(t for t in rf.rftools if t.name == 'Relax')
         rf.select_rftool(self.tool)
-        self.opts = sys.modules['retopoflow.config.options'].options
+        self.opts = sys.modules['retopoquick.config.options'].options
         self.k = rf.unit_scaling_factor
-        self.S = sys.modules['retopoflow.retopoflow.rfmesh.relax_solver']
+        self.S = sys.modules['retopoquick.geometry.relax_solver']
 
     def scr(self, p):
         rgn, r3d = self.rf.actions.region, self.rf.actions.r3d
@@ -171,7 +171,7 @@ class RX:
         o = self.opts
         for k, v in DEFAULTS.items(): o[k] = v                   # options are global and saved
         for k, v in opts.items(): o[k.replace('_', ' ')] = v
-        P2 = sys.modules['retopoflow.addon_common.common.maths'].Point2D
+        P2 = sys.modules['retopoquick.lib.maths'].Point2D
         pts = path or [at] * frames
         rf._draw_count += 1
         rf.get_accel_visible(force=True)
@@ -205,7 +205,7 @@ class RX:
 
 
 def mesh_valid(rf):
-    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    O = sys.modules['retopoquick.geometry.mesh_ops']
     bm = rf.rftarget.bme
     probs = O.validate(bm)
     bad = [f for f in bm.faces if f.calc_area() < 1e-9]
@@ -223,7 +223,7 @@ def moved_verts(rf, snap, eps=1e-6):
 
 
 def topo(rf):
-    return sys.modules['retopoflow.retopoflow.rfmesh.relax_solver'].topology_signature(rf.rftarget.bme)
+    return sys.modules['retopoquick.geometry.relax_solver'].topology_signature(rf.rftarget.bme)
 
 
 def flipped_up(rf):
@@ -524,7 +524,7 @@ def phase_dense(rf, n_verts):
     results['profile'][f'{n_verts} verts idle redraw ms'] = round((time.perf_counter() - t) * 1000 / 5, 2)
     o = rx.opts
     out = {}
-    P2 = sys.modules['retopoflow.addon_common.common.maths'].Point2D
+    P2 = sys.modules['retopoquick.lib.maths'].Point2D
     for method in ('STEPS', 'RK4'):
         for k, v in DEFAULTS.items(): o[k] = v
         o['relax method'] = method
@@ -651,9 +651,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)
@@ -662,7 +662,7 @@ def tick():
     except Exception:
         results['errors'].append(traceback.format_exc())
     try:
-        o = sys.modules['retopoflow.config.options'].options
+        o = sys.modules['retopoquick.config.options'].options
         for k, v in DEFAULTS.items(): o[k] = v
         o['relax radius'] = 50
         o.clean(force=True)

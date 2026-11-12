@@ -18,11 +18,11 @@ S = 0.5          # grid spacing
 
 
 def K():
-    return rf_headless.module('retopoflow.rfmesh.stroke_ops')
+    return rf_headless.module('geometry.trace_ops')
 
 
 def T():
-    return rf_headless.module('retopoflow.rfmesh.topology_check')
+    return rf_headless.module('geometry.topology_check')
 
 
 class Plane:

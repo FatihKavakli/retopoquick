@@ -17,7 +17,7 @@ from tests.fixtures.generate import build_fixture, remove_object
 
 
 def sq():
-    return rf_headless.module('retopoflow.rfmesh.source_query')
+    return rf_headless.module('geometry.source_query')
 
 
 def reference_bvh(obj):

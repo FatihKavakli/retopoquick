@@ -1,6 +1,6 @@
 # RetopoFlow test infrastructure
 
-The add-on lives in `retopoflow/`. Tests live outside it in `tests/`, so they are never packaged.
+The add-on lives in `retopoquick/`. Tests live outside it in `tests/`, so they are never packaged.
 
 ## Test categories
 
@@ -132,7 +132,7 @@ tests/
 
 ## Headless loading
 
-Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped. `tests/blender/rf_headless.py` only puts the repository root on `sys.path` and imports the add-on folder as the package `retopoflow`. In M02 a test-only shim, `gpu.init()` plus a Drawing stub, was still needed; that shim has been removed.
+Since M03, RF3-018 is fixed and the add-on imports in background mode as shipped. `tests/blender/rf_headless.py` only puts the repository root on `sys.path` and imports the add-on folder as the package `retopoquick`. In M02 a test-only shim, `gpu.init()` plus a Drawing stub, was still needed; that shim has been removed.
 
 ## Baselines
 

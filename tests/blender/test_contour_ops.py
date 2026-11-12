@@ -32,7 +32,7 @@ OUT = Path(__file__).resolve().parents[1] / '_out' / 'contours_methods.json'
 
 
 def C():
-    return rf_headless.module('retopoflow.rfmesh.contour_ops')
+    return rf_headless.module('geometry.contour_ops')
 
 
 def to_arrays(bm):

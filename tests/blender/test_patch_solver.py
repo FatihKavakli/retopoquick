@@ -18,15 +18,15 @@ IDENT = lambda p: Vector(p)
 
 
 def P():
-    return rf_headless.module('retopoflow.rfmesh.patch_solver')
+    return rf_headless.module('geometry.patch_solver')
 
 
 def T():
-    return rf_headless.module('retopoflow.rfmesh.topology_check')
+    return rf_headless.module('geometry.topology_check')
 
 
 def O():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 def grid(nx, ny, *, holes=(), fn=None, size=1.0):

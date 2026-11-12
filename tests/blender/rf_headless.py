@@ -14,11 +14,11 @@ from tests.common import REPO_DIR
 def load():
     if str(REPO_DIR) not in sys.path:
         sys.path.insert(0, str(REPO_DIR))
-    importlib.import_module('retopoflow.config.options')
-    return sys.modules['retopoflow']
+    importlib.import_module('retopoquick.config.options')
+    return sys.modules['retopoquick']
 
 
 def module(name):
-    """Import `retopoflow.<name>` after load()."""
+    """Import `retopoquick.<name>` after load()."""
     load()
-    return importlib.import_module(f'retopoflow.{name}')
+    return importlib.import_module(f'retopoquick.{name}')

@@ -10,11 +10,11 @@ from tests.blender import rf_headless
 
 
 def H():
-    return rf_headless.module('retopoflow.rfmesh.helper_ops')
+    return rf_headless.module('geometry.helper_ops')
 
 
 def O():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 IDENT = lambda co: Vector(co)
@@ -272,7 +272,7 @@ class TestDiamond(Base):
         self.valid(bm)
         self.assertTrue(all(len(f.verts) == 4 for f in bm.faces), [len(f.verts) for f in bm.faces if len(f.verts) != 4])
         self.assertEqual(len(bm.faces), nf + 2 * 3 + 2 - 2 + 2)     # rows (6) + splits at the ends; 2 diamonds
-        tc = rf_headless.module('retopoflow.rfmesh.topology_check')
+        tc = rf_headless.module('geometry.topology_check')
         self.assertEqual(tc.check(bm, list(bm.faces), to_world=IDENT), [])
         self.assertTrue(new)
         bm.free()

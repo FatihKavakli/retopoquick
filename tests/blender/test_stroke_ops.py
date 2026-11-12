@@ -15,11 +15,11 @@ IDENT = lambda p: Vector(p)
 
 
 def K():
-    return rf_headless.module('retopoflow.rfmesh.stroke_ops')
+    return rf_headless.module('geometry.trace_ops')
 
 
 def O():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 class TiltedPlane:

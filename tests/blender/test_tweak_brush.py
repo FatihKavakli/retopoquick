@@ -11,7 +11,7 @@ from tests.blender import rf_headless
 
 
 def K():
-    return rf_headless.module('retopoflow.rfmesh.tweak_brush')
+    return rf_headless.module('geometry.sculpt_brush')
 
 
 def ortho_view(px_per_unit=100.0, size=1000):
@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
         return st
 
     def valid(self, bm):
-        O = rf_headless.module('retopoflow.rfmesh.mesh_ops')
+        O = rf_headless.module('geometry.mesh_ops')
         self.assertEqual(O.validate(bm), [])
         for f in bm.faces:
             self.assertGreater(f.normal.z if f.calc_area() > 0 else 1, 0, 'flipped face')
@@ -284,7 +284,7 @@ class TestModes(Base):
 
     def test_concave_quad_triangulation(self):
         '''Drawing: a concave quad is split through its reflex corner (both triangles inside).'''
-        R = rf_headless.module('addon_common.common.bmesh_render')
+        R = rf_headless.module('lib.bmesh_render')
         bm = bmesh.new()
         vs = [bm.verts.new(p) for p in ((0, 0, 0), (1, 0, 0), (0.3, 0.3, 0), (0, 1, 0))]   # reflex at index 2
         for order in (vs, vs[1:] + vs[:1], vs[2:] + vs[:2], vs[3:] + vs[:3]):

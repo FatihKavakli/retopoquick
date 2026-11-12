@@ -14,11 +14,11 @@ IDENT = lambda p: Vector(p)
 
 
 def S():
-    return rf_headless.module('retopoflow.rfmesh.strip_ops')
+    return rf_headless.module('geometry.build_ops')
 
 
 def O():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 # ----------------------------------------------------------------------------- sources

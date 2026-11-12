@@ -18,11 +18,11 @@ from tests.fixtures.generate import build_fixture
 
 
 def sn():
-    return rf_headless.module('retopoflow.rfmesh.snapping')
+    return rf_headless.module('geometry.snapping')
 
 
 def sq():
-    return rf_headless.module('retopoflow.rfmesh.source_query')
+    return rf_headless.module('geometry.source_query')
 
 
 class View:

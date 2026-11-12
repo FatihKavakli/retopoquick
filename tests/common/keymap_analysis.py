@@ -24,25 +24,6 @@ def _pressed_names(node):
     return out
 
 
-def global_first_actions():
-    """Actions handled in modal_main before the tool runs."""
-    tree = ast.parse((ADDON_DIR / 'retopoflow' / 'rf' / 'rf_fsm.py').read_text(encoding='utf-8'))
-    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'modal_main')
-    return set(_pressed_names(fn))
-
-
-def tool_actions():
-    """{tool package: set(actions)} for every rftool_* package (rfwidgets counted as shared)."""
-    out = {}
-    base = ADDON_DIR / 'retopoflow'
-    for pkg in sorted(base.glob('rftool_*')):
-        names = set()
-        for p in pkg.glob('*.py'):
-            names |= set(_pressed_names(ast.parse(p.read_text(encoding='utf-8'))))
-        out[pkg.name] = names
-    return out
-
-
 def load_keymaps():
     """Default keymaps as (left-select, right-select) dicts, evaluated from config/keymaps.py."""
     tree = ast.parse((ADDON_DIR / 'config' / 'keymaps.py').read_text(encoding='utf-8'))
@@ -64,22 +45,3 @@ def keys_to_actions(keymap, actions):
     return out
 
 
-def conflicts(keymap, *, allowed=()):
-    """
-    Returns (global_vs_global, shadowed_tool_actions):
-      global_vs_global: {key: {actions}} two global-first actions on one key
-      shadowed: {(tool, action): (key, global_action)} tool actions a global-first action eats
-    `allowed` lists (key, action_a, action_b) pairs that are intentional.
-    """
-    g = global_first_actions()
-    allowed = {frozenset((k, a, b)) for (k, a, b) in allowed}
-    gg = {k: v for k, v in keys_to_actions(keymap, g).items() if len(v) > 1}
-    shadowed = {}
-    gkeys = keys_to_actions(keymap, g)
-    for tool, acts in tool_actions().items():
-        for a in acts - g:
-            for k in keymap.get(a, []):
-                for ga in gkeys.get(k, ()):
-                    if frozenset((k, a, ga)) not in allowed:
-                        shadowed[(tool, a)] = (k, ga)
-    return gg, shadowed

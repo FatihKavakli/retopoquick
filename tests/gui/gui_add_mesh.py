@@ -26,7 +26,7 @@ from mathutils import Quaternion, Vector  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_add_mesh.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': []}
-OP = 'retopoflow_add_mesh'
+OP = 'add_mesh'
 
 
 def M(name): return sys.modules[name]
@@ -35,7 +35,7 @@ class _NoSession:
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def view3d():
@@ -53,7 +53,7 @@ def run_op():
     win, area, region = view3d()
     with bpy.context.temp_override(window=win, area=area, region=region):
         try:
-            return bpy.ops.cgcookie.retopoflow_add_mesh('INVOKE_DEFAULT')
+            return bpy.ops.retopoquick.add_mesh('INVOKE_DEFAULT')
         except RuntimeError as e:                                   # a reported ERROR (refusal): nothing was created
             results['meta'].setdefault('reports', []).append(str(e).strip()[:160])
             return {'CANCELLED'}
@@ -117,7 +117,7 @@ def click(xy, ctrl=False):
 
 def native_sources():
     '''The sources a native tool uses here (the same rule as the native tool context).'''
-    BO = M('retopoflow.retopoflow.rf.rf_blender_objects').RetopoFlow_Blender_Objects
+    BO = M('retopoquick.core.parts.blender_objects').RQContext_Blender_Objects
     ed = bpy.context.edit_object
     return sorted(o.name for o in BO.get_sources(ignore_unused_mark=True) if o is not ed)
 
@@ -125,7 +125,7 @@ def native_sources():
 def wait_draw():
     '''Add > Mesh > RetopoQuick ends with Draw as the active tool (phase 3b: native, no session).'''
     t0 = time.time()
-    while M('retopoflow.retopoflow.native_ui').active_tool_idname() != 'retopoquick.draw' and time.time() - t0 < 10: yield 0.2
+    while M('retopoquick.ui.interface').active_tool_idname() != 'retopoquick.draw' and time.time() - t0 < 10: yield 0.2
     yield 0.5
 
 
@@ -139,7 +139,7 @@ def phase_menu():
     for f in funcs:
         if f.__name__ == '_add_mesh_menu': f(type('Menu', (), {'layout': L()})(), bpy.context)
     record('Add > Mesh (Shift A, Object and Edit Mode) has one native entry "RetopoQuick"',
-           log == [('cgcookie.retopoflow_add_mesh', 'RetopoQuick')], {'entries': log})
+           log == [('retopoquick.add_mesh', 'RetopoQuick')], {'entries': log})
     yield 0.1
 
 
@@ -165,7 +165,7 @@ def phase_basic():
     record('source: unchanged (geometry, modifier not applied, transform), still visible',
            snapshot(src) == before and src.visible_get() and src.modifiers.get('Subdivision') is not None, {'modifiers': [m.type for m in src.modifiers]})
     names = native_sources()
-    NU = M('retopoflow.retopoflow.native_ui')
+    NU = M('retopoquick.ui.interface')
     record('Draw is the active tool (native, no session); its only source is the captured object (not the other selected mesh, not the target)',
            RF().instance is None and NU.active_tool_idname() == 'retopoquick.draw' and tgt.mode == 'EDIT' and names == ['HighPoly_Head'],
            {'toolbar': NU.active_tool_idname(), 'sources': names})
@@ -301,9 +301,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            opts = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            opts = M('retopoquick.config.options').options
             opts['welcome'] = False
             GEN = driver()
             return 0.5

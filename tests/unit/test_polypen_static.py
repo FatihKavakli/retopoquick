@@ -6,14 +6,12 @@ import unittest
 
 from tests.common import ADDON_DIR
 
-RF = ADDON_DIR / 'retopoflow'
-OPS = RF / 'rfmesh' / 'polypen_ops.py'
-INSERT = RF / 'rftool_polypen' / 'polypen_insert.py'
-TOOL = RF / 'rftool_polypen' / 'polypen.py'
-HTML = RF / 'rftool_polypen' / 'polypen_options.html'
+RF = ADDON_DIR
+OPS = RF / 'geometry' / 'draw_ops.py'
+INSERT = RF / 'tools' / 'draw' / 'insert.py'
+TOOL = RF / 'tools' / 'draw' / 'tool.py'
+HTML = RF / 'tools' / 'draw' / 'options.html'
 OPTIONS = ADDON_DIR / 'config' / 'options.py'
-
-
 def literal(path, name):
     tree = ast.parse(path.read_text(encoding='utf-8'))
     for n in ast.walk(tree):

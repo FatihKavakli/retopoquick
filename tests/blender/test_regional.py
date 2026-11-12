@@ -16,10 +16,10 @@ from tests.blender import rf_headless
 IDENT = lambda co: Vector(co)
 
 
-def RG(): return rf_headless.module('retopoflow.rfmesh.regional')
-def PS(): return rf_headless.module('retopoflow.rfmesh.patch_solver')
-def TC(): return rf_headless.module('retopoflow.rfmesh.topology_check')
-def O(): return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+def RG(): return rf_headless.module('geometry.regional')
+def PS(): return rf_headless.module('geometry.patch_solver')
+def TC(): return rf_headless.module('geometry.topology_check')
+def O(): return rf_headless.module('geometry.mesh_ops')
 
 
 def wire_loop(bm, pts):

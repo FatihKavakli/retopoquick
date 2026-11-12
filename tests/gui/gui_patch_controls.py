@@ -43,7 +43,7 @@ def record(name, ok, detail=None):
 
 
 def M(name): return sys.modules[name]
-def P2D(p): return M('retopoflow.addon_common.common.maths').Point2D(p)
+def P2D(p): return M('retopoquick.lib.maths').Point2D(p)
 
 
 def scene(build, *, mirror=False, loc=(0, 0, 0), dist=9.0, curved=False):
@@ -96,7 +96,7 @@ class S:
         rf = self.rf
         T = rf.rftarget
         outer = min(T.bme.verts, key=lambda v: v.co.x + v.co.y)
-        loops = M('retopoflow.retopoflow.rfmesh.mesh_ops').boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
+        loops = M('retopoquick.geometry.mesh_ops').boundary_loops([e for e in T.bme.edges if len(e.link_faces) == 1])
         edges = []
         for vs, closed in loops:
             if not closed or outer in vs: continue
@@ -123,7 +123,7 @@ class S:
         return frozenset(frozenset(tuple(round(c, 4) for c in sol.B.pos(i)) for i in f) for f in sol.B.faces)
 
     def valid(self):
-        TC = M('retopoflow.retopoflow.rfmesh.topology_check')
+        TC = M('retopoquick.geometry.topology_check')
         rf = self.rf
         axes, th = TC.mirror_spec(rf.rftarget)
         return TC.check(rf.rftarget.bme, list(rf.rftarget.bme.faces), to_world=lambda co: Vector(rf.rftarget.xform.l2w_point(co)),
@@ -201,7 +201,7 @@ def phase_controls(rf):
     tool._ps_hot_corner = hit
     inspect.unwrap(type(tool).corner_drag_enter)(tool)
     j = (i + 1) % len(b.verts)
-    q = rf.Point_to_Point2D(M('retopoflow.addon_common.common.maths').Point(b.pos[j]))
+    q = rf.Point_to_Point2D(M('retopoquick.lib.maths').Point(b.pos[j]))
     moved = tool.ps_corner_drag_to(q)
     k1 = s.sol_key()
     nb = tool.ps_input.boundaries[0]
@@ -253,7 +253,7 @@ def phase_curved(rf):
     s.select_hole()
     tool.ps_params['rings'] = 1; tool._ps_solve()
     sol = tool.ps_current()
-    proj = lambda p: rf.nearest_sources_Point(M('retopoflow.addon_common.common.maths').Point(p))[0]
+    proj = lambda p: rf.nearest_sources_Point(M('retopoquick.lib.maths').Point(p))[0]
     dev = max((Vector(p) - Vector(proj(p))).length for p, new in zip(sol.preview()['points'], sol.preview()['new']) if new) / rf.unit_scaling_factor if sol else None
     s.key('fill')
     record('curved surface: the generated vertices lie on the source, the patch is valid',
@@ -322,9 +322,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            M('retopoflow.config.options').options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            M('retopoquick.config.options').options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

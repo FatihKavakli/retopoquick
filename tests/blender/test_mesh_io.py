@@ -10,7 +10,7 @@ from tests.fixtures.generate import build_fixture, remove_object
 
 
 def mesh_io():
-    return rf_headless.module('retopoflow.rfmesh.mesh_io')
+    return rf_headless.module('geometry.mesh_io')
 
 
 def make_active(obj):
@@ -117,7 +117,7 @@ class TestMeshIOWrite(unittest.TestCase):
 
 class TestDeferredMirror(unittest.TestCase):
     def setUp(self):
-        self.rfmesh = rf_headless.module('retopoflow.rfmesh.rfmesh')
+        self.rfmesh = rf_headless.module('geometry.mesh')
         self.obj = build_fixture('quad_plane', obj_name='mirror_target')
         make_active(self.obj)
 
@@ -128,7 +128,7 @@ class TestDeferredMirror(unittest.TestCase):
         return [m for m in self.obj.modifiers if m.type == 'MIRROR']
 
     def test_enabling_symmetry_creates_modifier_with_axis(self):
-        t = self.rfmesh.RFTarget.new(self.obj, 1.0)
+        t = self.rfmesh.RQTarget.new(self.obj, 1.0)
         self.assertEqual(self.mirrors(), [])
         t.enable_symmetry('x')
         mods = self.mirrors()
@@ -139,20 +139,20 @@ class TestDeferredMirror(unittest.TestCase):
         self.assertEqual(tuple(self.mirrors()[0].use_axis), (False, False, False))
 
     def test_commit_without_symmetry_adds_nothing(self):
-        t = self.rfmesh.RFTarget.new(self.obj, 1.0)
+        t = self.rfmesh.RQTarget.new(self.obj, 1.0)
         t.dirty(); t.clean()
         self.assertEqual([m.type for m in self.obj.modifiers], [])
 
     def test_existing_user_mirror_is_reused(self):
         m = self.obj.modifiers.new('UserMirror', 'MIRROR')
         m.use_axis = (False, True, False)
-        t = self.rfmesh.RFTarget.new(self.obj, 1.0)
+        t = self.rfmesh.RQTarget.new(self.obj, 1.0)
         self.assertEqual(t.mirror_mod.xyz, {'y'})
         self.assertEqual(len(self.mirrors()), 1)
 
     def test_undo_snapshot_rebinds_to_created_modifier(self):
         """A snapshot taken before symmetry was enabled turns the axis off again when restored."""
-        t = self.rfmesh.RFTarget.new(self.obj, 1.0)
+        t = self.rfmesh.RQTarget.new(self.obj, 1.0)
         snap = copy.deepcopy(t)                    # before: no symmetry
         t.enable_symmetry('z')
         self.assertTrue(self.mirrors()[0].use_axis[2])

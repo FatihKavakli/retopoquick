@@ -26,14 +26,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -158,7 +158,7 @@ def driver():
     c7 = counts()
     record('Properties > Active Tool > Cut Count changes the selected strip (native Build)', t is not None and c7[2] == c6[2] + 2, {'cut count': n0, 'counts': [c6, c7]})
     # curve handles (on for Build): drag a control point of the selected strip
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     sets = rq.ch_sets() if rq else []
     pt = None
     if sets:
@@ -175,7 +175,7 @@ def driver():
     record('curve handles: dragging a control point of the strip bends it (vertices move, stay on the surface, topology kept)',
            pt is not None and moved > 0 and counts() == c7 and zmax < 1e-3, {'sets': len(sets), 'moved': moved, 'max |z|': zmax})
     # F: brush size (move the mouse, click to confirm); Esc cancels
-    opts = M('retopoflow.config.options').options
+    opts = M('retopoquick.config.options').options
     r0 = opts['polystrips radius']
     p = P(0.0, -2.0)
     ev('MOUSEMOVE', 'NOTHING', p); yield 0.15
@@ -188,7 +188,7 @@ def driver():
     ev('LEFTMOUSE', 'PRESS', q); yield 0.05
     ev('LEFTMOUSE', 'RELEASE', q); yield 0.4
     r1 = opts['polystrips radius']
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     record('F with Build: brush size follows the mouse, a click confirms it (no mesh change)', r1 != r0 and counts() == c7 and rq is not None and rq.tool_idle(),
            {'radius': [r0, r1]})
     # Alt + wheel: the selected strip's width
@@ -219,9 +219,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5

@@ -12,7 +12,7 @@ IDENT = lambda co: Vector(co)
 
 
 def C():
-    return rf_headless.module('retopoflow.rfmesh.curve_handles')
+    return rf_headless.module('geometry.curve_handles')
 
 
 def chain(bm, pts, closed=False):

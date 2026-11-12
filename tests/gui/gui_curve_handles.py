@@ -72,7 +72,7 @@ class S:
     def __init__(self, rf):
         self.rf = rf
         self.k = rf.unit_scaling_factor
-        self.opts = sys.modules['retopoflow.config.options'].options
+        self.opts = sys.modules['retopoquick.config.options'].options
 
     def tool(self, name):
         self.rf.select_rftool(next(t for t in self.rf.rftools if t.name == name))
@@ -225,7 +225,7 @@ def phase_main(rf):
     record('a face patch or a single face gets no curve handles (vertices stay editable); the status bar explains',
            patch and single and '3+ quads in a row' in (rf._statusbar_raw or ''), {'status': rf._statusbar_raw})
     # handle dots: screen-space size and a hit area larger than the dot, independent of zoom
-    CH = sys.modules['retopoflow.retopoflow.rf.rf_curvehandles']
+    CH = sys.modules['retopoquick.core.parts.curve_handles']
     record('handle dots are large and their hit area is larger than the dot (screen space)',
            CH.POINT_SIZE >= 14 and rf.drawing.scale(max(s.opts['action dist'], CH.HIT_MIN)) > rf.drawing.scale(CH.POINT_SIZE) / 2,
            {'dot': CH.POINT_SIZE, 'hit': max(s.opts['action dist'], CH.HIT_MIN)})
@@ -306,9 +306,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

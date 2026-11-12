@@ -15,7 +15,7 @@ from tests.fixtures.generate import build_fixture, remove_object
 
 
 def bs_cls():
-    return rf_headless.module('addon_common.common.blender').BlenderSettings
+    return rf_headless.module('lib.blender').BlenderSettings
 
 
 def view3d():

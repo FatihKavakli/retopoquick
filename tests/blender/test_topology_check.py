@@ -12,11 +12,11 @@ IDENT = lambda p: Vector(p)
 
 
 def T():
-    return rf_headless.module('retopoflow.rfmesh.topology_check')
+    return rf_headless.module('geometry.topology_check')
 
 
 def S():
-    return rf_headless.module('retopoflow.rfmesh.strip_ops')
+    return rf_headless.module('geometry.build_ops')
 
 
 def grid(n=3, size=1.0, x0=0.0):

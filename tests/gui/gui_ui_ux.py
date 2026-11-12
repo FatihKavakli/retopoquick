@@ -41,7 +41,7 @@ def record(name, ok, detail=None):
     print('SCENARIO', 'ok  ' if ok else 'FAIL', name, detail or '')
 
 
-def opts(): return sys.modules['retopoflow.config.options'].options
+def opts(): return sys.modules['retopoquick.config.options'].options
 
 
 def scene():
@@ -152,7 +152,7 @@ def phase_settings_panels(rf):
            o['polypen insert mode'] == 'Tri-Only', {'mode': o['polypen insert mode']})
 
     # (native UI phase 2: the tool settings are in Properties > Tool > RetopoQuick, not an in-viewport window)
-    NU = sys.modules['retopoflow.retopoflow.native_ui']
+    NU = sys.modules['retopoquick.ui.interface']
     def drawn(panel):
         log = []
         class L:
@@ -183,10 +183,10 @@ def phase_restart_check(rf):
 
 
 def health_poll():
-    H = sys.modules['retopoflow.retopoflow.helper_operators']
+    H = sys.modules['retopoquick.operators']
     win, area, region = view3d()
     with bpy.context.temp_override(window=win, area=area, region=region):
-        return H.VIEW3D_PT_retopoflow_health.poll(bpy.context)
+        return H.VIEW3D_PT_retopoquick_health.poll(bpy.context)
 
 
 def session(body):
@@ -207,7 +207,7 @@ def session(body):
 
 def phase_blender():
     # RetopoFlow edit-mesh menu: cleanup entries
-    H = sys.modules['retopoflow.retopoflow.helper_operators']
+    H = sys.modules['retopoquick.operators']
     log = []
 
     class L:
@@ -215,10 +215,10 @@ def phase_blender():
         def operator_menu_enum(self, idname, prop, **kw): log.append(('enum', idname, prop))
         def separator(self): pass
     fake = type('M', (), {'layout': L()})()
-    H.VIEW3D_MT_retopoflow_helpers.draw(fake, bpy.context)
+    H.VIEW3D_MT_retopoquick_helpers.draw(fake, bpy.context)
     ids = [x[1] for x in log]
     record('RetopoFlow edit-mesh menu: Analyze Topology and the Repair Topology submenu are there, no duplicates',
-           'cgcookie.retopoflow_helper_cleanup_analyze' in ids and ('enum', 'cgcookie.retopoflow_helper_cleanup_repair', 'operation') in log
+           'retopoquick.helper_cleanup_analyze' in ids and ('enum', 'retopoquick.helper_cleanup_repair', 'operation') in log
            and len(ids) == len(set(ids)), {'entries': ids})
 
 
@@ -250,9 +250,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

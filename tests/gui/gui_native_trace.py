@@ -26,14 +26,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -205,9 +205,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5

@@ -27,8 +27,8 @@ from mathutils import Vector  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_helper_operators.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': []}
-OPS = ['retopoflow_helper_relax', 'retopoflow_helper_even', 'retopoflow_helper_twist_loops', 'retopoflow_helper_diamond_bevel',
-       'retopoflow_helper_rotate_topology', 'retopoflow_helper_edit_as_curve', 'retopoflow_autofill']
+OPS = ['helper_relax', 'helper_even', 'helper_twist_loops', 'helper_diamond_bevel',
+       'helper_rotate_topology', 'helper_edit_as_curve', 'autofill']
 
 
 def record(name, ok, detail=None):
@@ -111,9 +111,9 @@ def run(op, **props):
     '''As F3 does: execute, then the undo step Blender pushes for an operator with the UNDO flag
     (operators called from a script do not push one themselves).'''
     with ctx():
-        r = getattr(bpy.ops.cgcookie, op)('EXEC_DEFAULT', **props)
+        r = getattr(bpy.ops.retopoquick, op)('EXEC_DEFAULT', **props)
     if r == {'FINISHED'}:
-        assert 'UNDO' in getattr(bpy.types, 'CGCOOKIE_OT_' + op).bl_options, op
+        assert 'UNDO' in getattr(bpy.types, 'RETOPOQUICK_OT_' + op).bl_options, op
         bpy.ops.ed.undo_push(message=op)
     return r
 
@@ -137,7 +137,7 @@ def edge_cv(obj):
 
 
 def valid(obj):
-    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    O = sys.modules['retopoquick.geometry.mesh_ops']
     return O.validate(bmesh.from_edit_mesh(obj.data)) == []
 
 
@@ -156,12 +156,12 @@ def standard_cycle(name, obj, op, check, **props):
 # ----------------------------------------------------------------------------- scenarios
 
 def test_registration():
-    have = lambda: [hasattr(bpy.types, 'CGCOOKIE_OT_' + o) for o in OPS]
+    have = lambda: [hasattr(bpy.types, 'RETOPOQUICK_OT_' + o) for o in OPS]
     first = have()
-    import retopoflow
-    retopoflow.unregister()
+    import retopoquick
+    retopoquick.unregister()
     gone = have()
-    retopoflow.register()
+    retopoquick.register()
     again = have()
     record('registration: all operators registered, removed on unregister, re-registered without duplicates',
            all(first) and not any(gone) and all(again), {'registered': first, 'after unregister': gone})
@@ -171,15 +171,15 @@ def test_poll():
     clear()
     obj = make('pl', grid(2))
     with ctx():
-        edit = [getattr(bpy.ops.cgcookie, o).poll() for o in OPS]
+        edit = [getattr(bpy.ops.retopoquick, o).poll() for o in OPS]
     bpy.ops.object.mode_set(mode='OBJECT')
     with ctx():
-        objmode = [getattr(bpy.ops.cgcookie, o).poll() for o in OPS]
+        objmode = [getattr(bpy.ops.retopoquick, o).poll() for o in OPS]
     cu = bpy.data.curves.new('c', 'CURVE'); co = bpy.data.objects.new('c', cu); bpy.context.scene.collection.objects.link(co)
     for o in bpy.context.view_layer.objects: o.select_set(False)
     co.select_set(True); bpy.context.view_layer.objects.active = co
     with ctx():
-        curve = [getattr(bpy.ops.cgcookie, o).poll() for o in OPS[:-1]]
+        curve = [getattr(bpy.ops.retopoquick, o).poll() for o in OPS[:-1]]
     record('poll: Edit Mode mesh yes; Object Mode no; a curve no', all(edit) and not any(objmode) and not any(curve),
            {'edit': edit, 'object mode': objmode, 'curve': curve})
 
@@ -195,7 +195,7 @@ def test_even():
         M = o.matrix_world
         xs = sorted(round((M @ v.co).x, 4) for v in bmesh.from_edit_mesh(o.data).verts)
         return xs == [0, 1, 2, 3, 4], {'world x': xs}
-    standard_cycle('Even (open chain, object scaled 1 / 2 / 0.5)', obj, 'retopoflow_helper_even', check, snap='NONE')
+    standard_cycle('Even (open chain, object scaled 1 / 2 / 0.5)', obj, 'helper_even', check, snap='NONE')
     # branch (T): each branch evened on its own, the junction kept
     clear()
     def tee(bm):
@@ -205,7 +205,7 @@ def test_even():
         for p, q in zip(b, b[1:]): bm.edges.new((p, q))
     obj = make('tee', tee)
     select(obj, pred_e=lambda e: True)
-    r = run('retopoflow_helper_even', snap='NONE', preserve_sharp=False)
+    r = run('helper_even', snap='NONE', preserve_sharp=False)
     bm = bmesh.from_edit_mesh(obj.data)
     junction = [v for v in bm.verts if len(v.link_edges) == 3]
     xs = sorted(round(v.co.x, 4) for v in bm.verts if abs(v.co.y) < 1e-6)
@@ -216,7 +216,7 @@ def test_even():
     # nothing selected: refused, mesh unchanged
     select(obj)
     before = state(obj)
-    r = run('retopoflow_helper_even')
+    r = run('helper_even')
     record('Even: no selection is refused with a message, mesh unchanged', r == {'CANCELLED'} and state(obj) == before, {'result': list(r)})
     # faces
     clear()
@@ -225,7 +225,7 @@ def test_even():
     c0 = edge_cv(obj)
     def check_f(o):
         return edge_cv(o) < c0 * 0.6, {'edge cv': [round(c0, 3), round(edge_cv(o), 3)]}
-    standard_cycle('Even (face region: edge lengths equalized, border kept)', obj, 'retopoflow_helper_even', check_f, snap='ORIGINAL')
+    standard_cycle('Even (face region: edge lengths equalized, border kept)', obj, 'helper_even', check_f, snap='ORIGINAL')
 
 
 def test_relax():
@@ -235,7 +235,7 @@ def test_relax():
     for it in (1, 10):
         select(obj, pred_v=lambda v: True)
         before = state(obj)
-        run('retopoflow_helper_relax', iterations=it, boundary='FIXED')
+        run('helper_relax', iterations=it, boundary='FIXED')
         res[it] = edge_cv(obj)
         with ctx(): bpy.ops.ed.undo()
     c0 = edge_cv(obj)
@@ -249,7 +249,7 @@ def test_relax():
         fixed = all((bm.verts[i].co - b0[i]).length == 0 for i in bnd)
         return fixed and edge_cv(o) < c0, {'boundary fixed': fixed}
     select(obj, pred_v=lambda v: True)
-    standard_cycle('Relax (boundary fixed)', obj, 'retopoflow_helper_relax', check, iterations=10, boundary='FIXED')
+    standard_cycle('Relax (boundary fixed)', obj, 'helper_relax', check, iterations=10, boundary='FIXED')
 
 
 def test_twist():
@@ -267,11 +267,11 @@ def test_twist():
         bm = bmesh.from_edit_mesh(o.data)
         moved = {round(p.z) for v, p in zip(bm.verts, p0) if (v.co - p).length > 1e-6}
         return len(moved) == 3, {'rings moved (z)': sorted(moved)}
-    standard_cycle('Twist Loops (4 rings: one end stays, the others turn progressively)', obj, 'retopoflow_helper_twist_loops', check,
+    standard_cycle('Twist Loops (4 rings: one end stays, the others turn progressively)', obj, 'helper_twist_loops', check,
                    angle=math.radians(90))
     select(obj, pred_e=lambda e: e.verts[0].co.z == 0 and e.verts[1].co.z == 1)
     before = state(obj)
-    r = run('retopoflow_helper_twist_loops')
+    r = run('helper_twist_loops')
     record('Twist Loops: a selection without loops is refused, mesh unchanged', r == {'CANCELLED'} and state(obj) == before)
 
 
@@ -284,11 +284,11 @@ def test_diamond():
         quads = all(len(f.verts) == 4 for f in bm.faces)
         sel = [e for e in bm.edges if e.select]
         return quads and len(sel) > 0, {'faces': len(bm.faces), 'selected new edges': len(sel)}
-    standard_cycle('Diamond Bevel (inner chain: all quads, diamond ends)', obj, 'retopoflow_helper_diamond_bevel', check)
+    standard_cycle('Diamond Bevel (inner chain: all quads, diamond ends)', obj, 'helper_diamond_bevel', check)
     select(obj, pred_e=lambda e: all(abs(v.co.y - 3) < 1e-6 and 2 <= v.co.x <= 4 for v in e.verts)
            or all(abs(v.co.x - 3) < 1e-6 and 3 <= v.co.y <= 4 for v in e.verts))
     before = state(obj)
-    r = run('retopoflow_helper_diamond_bevel')
+    r = run('helper_diamond_bevel')
     record('Diamond Bevel: unsupported (branched) selection refused, mesh unchanged', r == {'CANCELLED'} and state(obj) == before)
 
 
@@ -300,7 +300,7 @@ def test_rotate_topology():
         bm = bmesh.from_edit_mesh(o.data)
         sel = [f for f in bm.faces if f.select]
         return len(sel) == 9 and len(bm.faces) == 25 and all(abs(v.co.z) < 1e-6 for v in bm.verts), {'selected faces': len(sel)}
-    standard_cycle('Rotate Topology (3 x 3 region re-routed, boundary and surface kept)', obj, 'retopoflow_helper_rotate_topology', check)
+    standard_cycle('Rotate Topology (3 x 3 region re-routed, boundary and surface kept)', obj, 'helper_rotate_topology', check)
 
 
 def test_autofill():
@@ -311,7 +311,7 @@ def test_autofill():
         bm = bmesh.from_edit_mesh(o.data)
         return (len(bm.faces) == 36 and not any(f.select for f in bm.faces) and sum(e.select for e in bm.edges) > 0,
                 {'faces': len(bm.faces), 'selected edges': sum(e.select for e in bm.edges)})
-    standard_cycle('AutoFill (Patch Solver; outer edges selected, faces not)', obj, 'retopoflow_autofill', check)
+    standard_cycle('AutoFill (Patch Solver; outer edges selected, faces not)', obj, 'autofill', check)
 
 
 def test_edit_as_curve():
@@ -321,18 +321,18 @@ def test_edit_as_curve():
         for a, b in zip(vs, vs[1:]): bm.edges.new((a, b))
     obj = make('ec', chain)
     select(obj, pred_e=lambda e: True)
-    r = run('retopoflow_helper_edit_as_curve')
+    r = run('helper_edit_as_curve')
     cobj = bpy.context.active_object
     made = r == {'FINISHED'} and cobj.type == 'CURVE' and cobj.mode == 'EDIT' and len(cobj.data.splines) == 1
     # an unedited round trip moves nothing (the curve is exactly the shared handle set)
-    run('retopoflow_helper_apply_curve', snap='NONE')
+    run('helper_apply_curve', snap='NONE')
     bm0 = bmesh.from_edit_mesh(obj.data)
     untouched = [round(v.co.x, 5) for v in bm0.verts] == [0, 0.5, 2.0, 3.0, 4.0] and all(abs(v.co.y) < 1e-6 for v in bm0.verts)
     select(obj, pred_e=lambda e: True)
-    run('retopoflow_helper_edit_as_curve')
+    run('helper_edit_as_curve')
     cobj = bpy.context.active_object
     cobj.location.y += 1.0                                  # the edit: the whole curve moved by 1
-    r2 = run('retopoflow_helper_apply_curve', snap='NONE')
+    r2 = run('helper_apply_curve', snap='NONE')
     bm = bmesh.from_edit_mesh(obj.data)
     ys = [round(v.co.y, 4) for v in bm.verts]
     xs = [round(v.co.x, 4) for v in bm.verts]
@@ -360,9 +360,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

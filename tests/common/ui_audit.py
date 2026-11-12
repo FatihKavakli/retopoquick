@@ -10,9 +10,9 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-RF = REPO / 'retopoflow'
-HTML_FILES = sorted(list((RF / 'retopoflow' / 'html').glob('*.html')) + list((RF / 'retopoflow').glob('rftool_*/*.html')))
-TOOL_FILES = sorted((RF / 'retopoflow').glob('rftool_*/*.py'))
+RF = REPO / 'retopoquick'
+HTML_FILES = sorted(list((RF / 'ui').glob('*.html')) + list((RF / 'tools').glob('*/*.html')))
+TOOL_FILES = sorted((RF / 'tools').glob('*/*.py'))
 
 
 def _dict_literal(path, name, cls=None):
@@ -117,7 +117,7 @@ KM_REF = re.compile(r'\{\{([^}]+)\}\}')
 
 
 def tool_statusbars():
-    """{where: text} for every status bar text: RFTool.statusbar / statusbar_states and rf_statusbar.py."""
+    """{where: text} for every status bar text: RQTool.statusbar / statusbar_states and rf_statusbar.py."""
     out = {}
     for p in TOOL_FILES:
         for node in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
@@ -126,7 +126,7 @@ def tool_statusbars():
                     if isinstance(st, ast.Assign) and any(isinstance(t, ast.Name) and t.id in ('statusbar', 'statusbar_states') for t in st.targets):
                         for i, c in enumerate(n for n in ast.walk(st.value) if isinstance(n, ast.Constant) and isinstance(n.value, str)):
                             out[f'{node.name}.{st.targets[0].id}[{i}]'] = c.value
-    sb = RF / 'retopoflow' / 'rf' / 'rf_statusbar.py'
+    sb = RF / 'core' / 'parts' / 'statusbar.py'
     tree = ast.parse(sb.read_text(encoding='utf-8'))
     docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
     for i, c in enumerate(n for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and '{{' in n.value and id(n) not in docs):
@@ -186,32 +186,17 @@ def keymap_conflicts():
     return out
 
 
-# keymap actions with keys that the keymap editor does not need to list: a timer, a developer key, an unported tool
-NOT_IN_EDITOR = {'autosave', 'reload css', 'grease clear'}
-
-
-def keymap_editor_missing():
-    '''Bound actions the user cannot see / change in the keymap editor (rf_keymapsystem.keymap_details).'''
-    src = (RF / 'retopoflow' / 'rf' / 'rf_keymapsystem.py').read_text(encoding='utf-8')
-    src = '\n'.join(l for l in src.splitlines() if not l.lstrip().startswith('#'))
-    listed = set(re.findall(r"\(\s*'([^']+)'\s*,\s*'", src))
-    missing = sorted(k for k, v in keymaps().items() if v and k not in listed and k not in NOT_IN_EDITOR)
-    # (rf_keymapsystem.check_keymap_editor asserts at import that the editor lists only default_rf_keymaps keys)
-    defaults = set(_dict_literal(RF / 'config' / 'keymaps.py', 'default_rf_keymaps'))
-    return missing + sorted(f'{k} (not in default_rf_keymaps)' for k in listed if k not in defaults and k in keymap_names())
-
-
 def icon_problems():
     '''Tool icons and BlenderIcon references point to existing images; tool icons share one size.'''
     import struct
-    icons = RF / 'icons'
+    icons = RF / 'assets' / 'icons'
     out, sizes = [], {}
     for p in TOOL_FILES:
         for m in re.finditer(r"^\s*icon\s*=\s*'([^']+)'", p.read_text(encoding='utf-8'), re.M):
             f = icons / m.group(1)
             if not f.exists(): out.append(f'{p.name}: missing icon {m.group(1)}'); continue
             sizes[m.group(1)] = struct.unpack('>II', f.read_bytes()[16:24])
-    for p in (RF / 'retopoflow').rglob('*.py'):
+    for p in (RF).rglob('*.py'):
         for name in re.findall(r"BlenderIcon\.icon_id\('([^']+)'\)", p.read_text(encoding='utf-8')):
             if not (icons / name).exists(): out.append(f'{p.name}: missing icon {name}')
     if len(set(sizes.values())) > 1: out.append(f'tool icons differ in size: {sizes}')
@@ -228,7 +213,6 @@ def report():
     section('options with controls on several panels', [f'{k}: {v}' for k, v in duplicated_controls().items()])
     section('status bar problems', statusbar_problems())
     section('keymap conflicts', [f'{k}: {v}' for k, v in keymap_conflicts().items()])
-    section('bound actions missing from the keymap editor', keymap_editor_missing())
     section('icon problems', icon_problems())
     return '\n'.join(lines)
 

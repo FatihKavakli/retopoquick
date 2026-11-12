@@ -75,8 +75,8 @@ def _quad_grid(name, n):
 
 def run(repeat=3):
     rf_headless.load()
-    rfmesh = rf_headless.module('retopoflow.rfmesh.rfmesh')
-    maths = rf_headless.module('addon_common.common.maths')
+    rfmesh = rf_headless.module('geometry.mesh')
+    maths = rf_headless.module('lib.maths')
     perf = {'note': 'seconds, median of %d unless noted; machine-specific' % repeat}
 
     # fixture generation and integrity check cost
@@ -88,14 +88,14 @@ def run(repeat=3):
         remove_object(obj)
     perf['fixtures'] = gen
 
-    # source loading: RF3 RFSource.new vs. Blender's BVHTree.FromObject reference
+    # source loading: RF3 RQSource.new vs. Blender's BVHTree.FromObject reference
     src = {}
     for label, (u, v) in {'sphere_8k': (128, 64), 'sphere_131k': (512, 256), 'sphere_524k': (1024, 512)}.items():
         obj = _uv_sphere(f'perf_{label}', u, v)
         reps = 1 if u >= 512 else repeat
         gc.collect()
         rss0 = _rss_mb()
-        t_rf, s = _timeit(lambda: rfmesh.RFSource.new(obj), repeat=reps)
+        t_rf, s = _timeit(lambda: rfmesh.RQSource.new(obj), repeat=reps)
         def rebuild_bvh():
             s.dirty()                     # drops the cached BVH
             return s.get_bvh()
@@ -110,7 +110,7 @@ def run(repeat=3):
             rays.append(maths.Ray(maths.Point(d * 5.0), -d))
         t_rc, _ = _timeit(lambda: [s.raycast(r) for r in rays], repeat=reps)
         # M06 source query engine: cold build, warm refresh (cache hit), queries
-        sq = rf_headless.module('retopoflow.rfmesh.source_query')
+        sq = rf_headless.module('geometry.source_query')
         cache = sq.SourceCache(); cache.install()
         t_cold, idx = _timeit(lambda: sq.SourceIndex([obj], cache=cache), repeat=1)
         t_warm, _ = _timeit(lambda: idx.refresh(), repeat=reps)
@@ -138,7 +138,7 @@ def run(repeat=3):
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     obj.select_set(True); bpy.context.view_layer.objects.active = obj
-    t_new, t = _timeit(lambda: rfmesh.RFTarget.new(obj, 1.0), repeat=1)
+    t_new, t = _timeit(lambda: rfmesh.RQTarget.new(obj, 1.0), repeat=1)
     t_copy, _ = _timeit(lambda: copy.deepcopy(t), repeat=repeat)
     gc.collect()
     rss0 = _rss_mb()
@@ -152,7 +152,7 @@ def run(repeat=3):
     t_commit, _ = _timeit(commit, repeat=repeat)
 
     # shared mesh operations (M05): single-step op vs. transactional (snapshot) op
-    mesh_ops = rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    mesh_ops = rf_headless.module('geometry.mesh_ops')
     from mathutils import Vector
     def create_face_op():
         vs = [mesh_ops.create_vert(t.bme, Vector(co)) for co in ((5, 5, 0), (6, 5, 0), (6, 6, 0))]

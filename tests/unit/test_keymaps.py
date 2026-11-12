@@ -7,9 +7,7 @@ holds its own keys (TOOL_ACTIONS, the curve keys) and the mesh actions of every 
 
 import unittest
 
-from tests.common.keymap_analysis import (
-    conflicts, global_first_actions, keys_to_actions, load_keymaps,
-)
+from tests.common.keymap_analysis import keys_to_actions, load_keymaps
 
 # Intentional overlaps: 'done alt0' (ESC) is only honoured with the opt-in option
 # 'escape to quit' (default False); tools' 'cancel' on ESC is used in their modal states,
@@ -31,7 +29,7 @@ class TestKeymapConflicts(unittest.TestCase):
     def native_lists(self):
         import ast
         from tests.common import ADDON_DIR
-        src = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
         ns = {}
         for node in ast.parse(src).body:
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in

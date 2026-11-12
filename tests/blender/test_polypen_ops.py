@@ -11,15 +11,15 @@ DOWN = Vector((0, 0, -1))           # view direction for a top view of the XY gr
 
 
 def pp():
-    return rf_headless.module('retopoflow.rfmesh.polypen_ops')
+    return rf_headless.module('geometry.draw_ops')
 
 
 def ops():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 def sel_mod():
-    return rf_headless.module('retopoflow.rfmesh.selection')
+    return rf_headless.module('geometry.selection')
 
 
 def grid(n=4):
@@ -166,7 +166,7 @@ class TestCreation(PPTestCase):
         self.assertEqual(len(side), 3)
         self.valid()
         # HOTFIX 13A: the extruded quads wind like their neighbours (no flipped seam)
-        TC = rf_headless.module('retopoflow.rfmesh.topology_check')
+        TC = rf_headless.module('geometry.topology_check')
         new_faces = {f for v in new for f in v.link_faces}
         self.assertEqual(TC.check(self.bm, list(new_faces), to_world=lambda co: Vector(co)), [])
 

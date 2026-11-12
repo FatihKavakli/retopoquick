@@ -101,9 +101,9 @@ def record(name, ok, detail):
 def scenario(rf, name, *, hole, connect=True):
     tool = next(t for t in rf.rftools if t.name == 'Strokes')
     rf.select_rftool(tool)
-    opts = sys.modules['retopoflow.config.options'].options
-    maths = sys.modules['retopoflow.addon_common.common.maths']
-    TC = sys.modules['retopoflow.retopoflow.rfmesh.topology_check']
+    opts = sys.modules['retopoquick.config.options'].options
+    maths = sys.modules['retopoquick.lib.maths']
+    TC = sys.modules['retopoquick.geometry.topology_check']
     saved = {k: opts[k] for k in ('strokes snap stroke', 'strokes connect neighbors', 'strokes automerge')}
     opts['strokes snap stroke'] = False
     opts['strokes connect neighbors'] = connect
@@ -157,8 +157,8 @@ def shape_scenarios(rf):
     and a short stroke beside a long selection continues only the edges it runs along.'''
     tool = next(t for t in rf.rftools if t.name == 'Strokes')
     rf.select_rftool(tool)
-    opts = sys.modules['retopoflow.config.options'].options
-    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoquick.config.options'].options
+    maths = sys.modules['retopoquick.lib.maths']
     saved = {k: opts[k] for k in ('strokes snap stroke', 'strokes connect neighbors', 'strokes automerge', 'strokes circle')}
     opts['strokes snap stroke'] = False; opts['strokes connect neighbors'] = False
     opts['strokes automerge'] = False; opts['strokes circle'] = False
@@ -278,9 +278,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

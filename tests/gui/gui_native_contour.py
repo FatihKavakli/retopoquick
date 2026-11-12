@@ -26,14 +26,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -169,7 +169,7 @@ def driver():
     # the panel: Twist Right (an action of the tool) is one Blender undo step
     a = coords()
     with bpy.context.temp_override(**ov()):
-        r = bpy.ops.retopoquick.session_action(tool='Contours', method='twist_selected', arg=1, has_arg=True)
+        r = bpy.ops.retopoquick.tool_action(tool='Contours', method='twist_selected', arg=1, has_arg=True)
     yield 0.3
     b = coords()
     with bpy.context.temp_override(**ov()): bpy.ops.ed.undo()
@@ -189,7 +189,7 @@ def driver():
     ev('LEFTMOUSE', 'PRESS', q); yield 0.05
     ev('LEFTMOUSE', 'RELEASE', q); yield 0.4
     b = coords()
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     record('R with Contour rotates the selected loop about its plane normal; a click confirms', moved(a, b) > 0 and counts() == c5 and rq is not None and rq.tool_idle(),
            {'moved': moved(a, b)})
     # drag the selected loop: it slides along the cylinder
@@ -210,9 +210,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5

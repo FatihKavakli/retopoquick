@@ -12,7 +12,7 @@ from tests.blender import rf_headless
 
 
 def MV():
-    return rf_headless.module('retopoflow.rfmesh.mirror_viz')
+    return rf_headless.module('geometry.mirror_viz')
 
 
 def sphere_mesh(name='mv_sphere', u=32, v=16, radius=1.0):

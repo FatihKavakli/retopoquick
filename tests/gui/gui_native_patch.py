@@ -26,14 +26,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -129,7 +129,7 @@ def hole_target():
 
 
 def tool():
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     return next((t for t in rq.rftools if t.name == 'Patches'), None) if rq else None
 
 
@@ -186,7 +186,7 @@ def driver():
     # after the undo the selection (the boundary) is back: Properties > Create Patch makes it again
     ev('MOUSEMOVE', 'NOTHING', (p[0] + 3, p[1])); yield 0.2
     with bpy.context.temp_override(**ov()):
-        r = bpy.ops.retopoquick.session_action(tool='Patches', method='fill_patch')
+        r = bpy.ops.retopoquick.tool_action(tool='Patches', method='fill_patch')
     yield 0.3
     c3 = counts()
     record('Properties > Active Tool > Create Patch (native Patch) makes the patch', 'FINISHED' in r and c3[2] > c0[2], {'counts': [c0, c3]})
@@ -218,9 +218,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5

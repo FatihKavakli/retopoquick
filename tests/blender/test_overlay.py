@@ -8,11 +8,11 @@ from tests.blender import rf_headless
 
 
 def overlay():
-    return rf_headless.module('retopoflow.overlay')
+    return rf_headless.module('core.overlay')
 
 
 def registry():
-    return rf_headless.module('addon_common.common.draw_registry')
+    return rf_headless.module('lib.draw_registry')
 
 
 class FakeClock:

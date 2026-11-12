@@ -8,11 +8,11 @@ from tests.blender import rf_headless
 
 
 def fsm_mod():
-    return rf_headless.module('addon_common.common.fsm')
+    return rf_headless.module('lib.fsm')
 
 
 def timers_mod():
-    return rf_headless.module('addon_common.common.timerhandler')
+    return rf_headless.module('lib.timerhandler')
 
 
 def make_machine():
@@ -95,7 +95,7 @@ class TestTimerHandler(unittest.TestCase):
 class TestBoundAreaInOtherWorkspace(unittest.TestCase):
     def test_area_found_when_window_shows_another_workspace(self):
         """A session's 3D View is restored even after the window switched workspace (M10 guard)."""
-        BS = rf_headless.module('addon_common.common.blender').BlenderSettings
+        BS = rf_headless.module('lib.blender').BlenderSettings
         win = bpy.context.window_manager.windows[0]
         other = next((ws for ws in bpy.data.workspaces if ws != win.workspace and ws.screens), None)
         if other is None:

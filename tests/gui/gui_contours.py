@@ -99,8 +99,8 @@ class S:
         self.rf = rf
         self.tool = next(t for t in rf.rftools if t.name == 'Contours')
         rf.select_rftool(self.tool)
-        self.opts = sys.modules['retopoflow.config.options'].options
-        self.maths = sys.modules['retopoflow.addon_common.common.maths']
+        self.opts = sys.modules['retopoquick.config.options'].options
+        self.maths = sys.modules['retopoquick.lib.maths']
         self.k = rf.unit_scaling_factor
         self.rgn, self.r3d = rf.actions.region, rf.actions.r3d
 
@@ -134,7 +134,7 @@ class S:
         return max(errs) if errs else None
 
     def sel_loops(self):
-        U = sys.modules['retopoflow.retopoflow.rftool_contours.contours_utils']
+        U = sys.modules['retopoquick.tools.contour.utils']
         return U.find_loops(self.rf.get_selected_edges())
 
 
@@ -245,9 +245,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

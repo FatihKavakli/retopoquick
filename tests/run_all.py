@@ -62,7 +62,7 @@ def git_info():
 
 def main():
     # the add-on's persisted options as they are before any test runs (restored at the end)
-    options_file = REPO / 'retopoflow' / 'RetopoFlow_options.json'
+    options_file = REPO / 'retopoquick' / 'RetopoQuick_options.json'
     options_saved = options_file.read_bytes() if options_file.exists() else None
     argv = sys.argv[1:]
     opt = lambda k: argv[argv.index(k) + 1] if k in argv else None

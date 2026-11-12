@@ -16,8 +16,7 @@ import re
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-ADDON = REPO / 'retopoflow'
-
+ADDON = REPO / 'retopoquick'
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location('rq_identity', ADDON / 'config' / 'identity.py')
 identity = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(identity)
@@ -104,14 +103,14 @@ class TestTerminology(unittest.TestCase):
         self.assertIn('id = "retopoquick"', (ADDON / 'blender_manifest.toml').read_text(encoding='utf-8'))
 
     def test_tools_have_display_names(self):
-        for f in sorted((ADDON / 'retopoflow').glob('rftool_*/*.py')):
+        for f in sorted((ADDON / 'tools').glob('*/*.py')):
             src = f.read_text(encoding='utf-8')
             if re.search(r"^    name        = '", src, re.M):
                 self.assertIn('label       = identity.tool_label(name)', src, f.name)
 
     def test_html_text(self):
         problems = []
-        for f in sorted((ADDON / 'retopoflow').rglob('*.html')):
+        for f in sorted((ADDON).rglob('*.html')):
             if f.name in UPSTREAM_FILES: continue
             for t in html_texts(f):
                 for w in bad(t): problems.append(f'{f.relative_to(ADDON)}: {w!r} in {t[:80]!r}')
@@ -119,7 +118,7 @@ class TestTerminology(unittest.TestCase):
 
     def test_python_ui_text(self):
         problems = []
-        for f in sorted((ADDON / 'retopoflow').rglob('*.py')):
+        for f in sorted((ADDON).rglob('*.py')):
             if '__pycache__' in f.parts or f.name in ('updater.py', 'updatersystem.py', 'rf_updatersystem.py'): continue
             for line, t in python_ui_texts(f):
                 for w in bad(t): problems.append(f'{f.relative_to(ADDON)}:{line}: {w!r} in {t[:80]!r}')

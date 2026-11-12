@@ -28,8 +28,8 @@ SEVEN = ['retopoquick.draw', 'retopoquick.build', 'retopoquick.trace', 'retopoqu
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 
 
 def record(name, ok, detail=None):
@@ -89,7 +89,7 @@ def wait(cond, timeout=60):
 
 def no_session():
     """(phase 3c) The modal session is gone: its module and operator do not exist."""
-    return 'retopoflow.retopoflow.retopoflow' not in sys.modules and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow')
+    return not any(m.endswith('.retopoflow') for m in sys.modules if m.startswith('retopoquick')) and not hasattr(bpy.types, 'CGCOOKIE_OT_retopoflow')
 
 
 def hole_scene():
@@ -116,7 +116,7 @@ def phase_advanced():
     # Advanced: the former options window
     s = bpy.context.window_manager.retopoquick
     adv = N().ADVANCED_CONTROLS
-    opts = M('retopoflow.config.options').options
+    opts = M('retopoquick.config.options').options
     d0 = opts['snap dist']
     s.o_snap_dist = d0 + 3
     ok = opts['snap dist'] == d0 + 3
@@ -165,11 +165,11 @@ def driver():
         want = [N().prop_name(c[2]) for c in N().CONTROLS[name]]
         per_tool[name] = (log[0][1] if log else None, len(props), props == want)
     record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel), for all seven',
-           all(lbl == M('retopoflow.config.identity').tool_label(n) and same for n, (lbl, cnt, same) in per_tool.items()),
+           all(lbl == M('retopoquick.config.identity').tool_label(n) and same for n, (lbl, cnt, same) in per_tool.items()),
            {n: v[:2] for n, v in per_tool.items()})
     # a setting changed in the panel is the tool's setting
     s = bpy.context.window_manager.retopoquick
-    opts = M('retopoflow.config.options').options
+    opts = M('retopoquick.config.options').options
     rf.select_rftool(next(t for t in rf.rftools if t.name == 'Tweak'))
     N().set_active_tool('retopoquick.sculpt')
     yield 0.3
@@ -191,7 +191,7 @@ def driver():
     native_session.end(rf)
     N().set_active_tool('builtin.select_box')
     yield 0.5
-    record('another toolbar tool: the native tool context is freed (nothing left running)', NC().RQNative.instance is None, {})
+    record('another toolbar tool: the native tool context is freed (nothing left running)', NC().RQToolContext.instance is None, {})
 
     # --- Symmetry, Smart Fill, Repair / Topology Health, Advanced
     errors = []
@@ -214,7 +214,7 @@ def driver():
            and ('prop', 'use_axis', 'X') in after and ('prop', 'use_clip', 'Clipping') in after, {'errors': errors})
     rep = logs.get('VIEW3D_PT_retopoquick_repair', [])
     record('Repair and Topology Health: the existing Analyze / Repair operators are there',
-           ('op', 'cgcookie.retopoflow_helper_cleanup_analyze') in rep and any(x[0] == 'enum' for x in rep), {'entries': rep[:4]})
+           ('op', 'retopoquick.helper_cleanup_analyze') in rep and any(x[0] == 'enum' for x in rep), {'entries': rep[:4]})
     s.o_regional_fill = False
     sf = opts['regional fill']
     s.o_regional_fill = True
@@ -251,7 +251,7 @@ def driver():
     area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')
     region = next(r for r in area.regions if r.type == 'WINDOW')
     with bpy.context.temp_override(window=win, area=area, region=region):
-        rq = NC().RQNative.get(bpy.context, 'Tweak')
+        rq = NC().RQToolContext.get(bpy.context, 'Tweak')
     record('no surface to snap to: no native tool context (the tool does nothing there), the tool stays selected',
            rq is None and N().active_tool_idname() == 'retopoquick.sculpt', {})
     N().set_active_tool('builtin.select_box'); yield 0.5
@@ -264,7 +264,7 @@ def driver():
     src.select_set(True); bpy.context.view_layer.objects.active = src
     region = next(r for r in area.regions if r.type == 'WINDOW')
     with bpy.context.temp_override(window=win, area=area, region=region):
-        bpy.ops.cgcookie.retopoflow_add_mesh('INVOKE_DEFAULT')
+        bpy.ops.retopoquick.add_mesh('INVOKE_DEFAULT')
     yield 1.0
     record('Add > Mesh > RetopoQuick: Draw is the active tool (native)', N().active_tool_idname() == 'retopoquick.draw',
            {'toolbar': N().active_tool_idname()})
@@ -278,9 +278,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False; o['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5

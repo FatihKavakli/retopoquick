@@ -6,16 +6,14 @@ import unittest
 
 from tests.common import ADDON_DIR
 
-PS = ADDON_DIR / 'retopoflow' / 'rftool_polystrips'
+PS = ADDON_DIR / 'tools' / 'build'
 OPTIONS = ADDON_DIR / 'config' / 'options.py'
 KEYMAPS = ADDON_DIR / 'config' / 'keymaps.py'
-STRIP_OPS = ADDON_DIR / 'retopoflow' / 'rfmesh' / 'strip_ops.py'
-
-
+STRIP_OPS = ADDON_DIR / 'geometry' / 'build_ops.py'
 class TestPolyStripsWiring(unittest.TestCase):
     def test_options_and_panel(self):
         opts = OPTIONS.read_text(encoding='utf-8')
-        html = (PS / 'polystrips_options.html').read_text(encoding='utf-8')
+        html = (PS / 'options.html').read_text(encoding='utf-8')
         methods = ast.literal_eval(re.search(r"SIZE_METHODS = (\(.*?\))", STRIP_OPS.read_text(encoding='utf-8')).group(1))
         default = re.search(r"'polystrips size method':\s+'(\w+)'", opts).group(1)
         self.assertIn(default, methods)
@@ -31,12 +29,12 @@ class TestPolyStripsWiring(unittest.TestCase):
         km = KEYMAPS.read_text(encoding='utf-8')
         self.assertIn("'increase width'", km)
         self.assertIn("'decrease width'", km)
-        tool = (PS / 'polystrips.py').read_text(encoding='utf-8')
+        tool = (PS / 'tool.py').read_text(encoding='utf-8')
         self.assertIn("pressed('increase width')", tool)
         self.assertIn("pressed('decrease width')", tool)
 
     def test_stroke_count_and_width_use_strip_ops(self):
-        src = (PS / 'polystrips_ops.py').read_text(encoding='utf-8')
+        src = (PS / 'ops.py').read_text(encoding='utf-8')
         tree = ast.parse(src)
         fns = {n.name: ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
         self.assertIn('strip_ops.build', fns['new_brushstroke'])

@@ -1,4 +1,4 @@
-"""B: shared topology operations (rfmesh/mesh_ops.py) and their use by RFTarget (M05).
+"""B: shared topology operations (rfmesh/mesh_ops.py) and their use by RQTarget (M05).
 
 Every failing operation must leave the mesh exactly as it was (`state()` fingerprint),
 every successful one must leave a valid mesh (mesh_ops.validate + tests.meshcheck).
@@ -17,7 +17,7 @@ from tests.meshcheck import MeshData, check_mesh
 
 
 def ops():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 def grid_bmesh(n=3):
@@ -248,16 +248,16 @@ class TestBoundaryNormalsValidation(OpsTestCase):
 
 
 class TestRFTargetUsesOps(unittest.TestCase):
-    """The RFTarget API used by the tools, now backed by mesh_ops (no regressions)."""
+    """The RQTarget API used by the tools, now backed by mesh_ops (no regressions)."""
 
     def setUp(self):
-        self.rfmesh = rf_headless.module('retopoflow.rfmesh.rfmesh')
+        self.rfmesh = rf_headless.module('geometry.mesh')
         self.obj = build_fixture('quad_plane', obj_name='ops_target')
         for o in bpy.context.view_layer.objects:
             o.select_set(False)
         self.obj.select_set(True)
         bpy.context.view_layer.objects.active = self.obj
-        self.t = self.rfmesh.RFTarget.new(self.obj, 1.0)
+        self.t = self.rfmesh.RQTarget.new(self.obj, 1.0)
         self.t.bme.verts.ensure_lookup_table()
         self.v = self.t.bme.verts
 

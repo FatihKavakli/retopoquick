@@ -25,7 +25,7 @@ METRICS = {}
 
 
 def R():
-    return rf_headless.module('retopoflow.rfmesh.relax_solver')
+    return rf_headless.module('geometry.relax_solver')
 
 
 # ----------------------------------------------------------------------------- sources
@@ -184,7 +184,7 @@ def snapshot(bm, src, M=Matrix.Identity(4)):
 def run(bm, src, *, verts=None, frames=30, dt=1 / 30, M=Matrix.Identity(4), slides=None, **settings):
     """Relax `verts` (default: all) with weight 1 for `frames` frames; writes the BMesh."""
     RS = R()
-    K = rf_headless.module('retopoflow.rfmesh.tweak_brush')
+    K = rf_headless.module('geometry.sculpt_brush')
     Mi = M.inverted()
     to_world = lambda co: M @ Vector(co)
     st = RS.RelaxStroke(RS.Settings(**settings), to_world=to_world, surface=src.surface)

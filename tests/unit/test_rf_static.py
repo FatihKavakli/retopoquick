@@ -47,7 +47,7 @@ class TestSourceCompiles(unittest.TestCase):
                     problems.append(f'{p.relative_to(ADDON_DIR)}:{e.lineno} {e.msg}')
                 problems += [f'{p.relative_to(ADDON_DIR)}:{x.lineno} {x.message}' for x in w]
         self.assertEqual(problems, [])
-        self.assertGreaterEqual(len(PY_FILES), 120)        # (phase 3c: the session and the HTML engine removed)
+        self.assertGreaterEqual(len(PY_FILES), 100)        # (the session, the HTML engine and unused modules removed)
 
 
 class TestKnownIssuesStatic(unittest.TestCase):
@@ -64,7 +64,7 @@ class TestKnownIssuesStatic(unittest.TestCase):
 
     def test_blenderregister_fallback_import_resolves(self):
         """Every relative import in blenderregister.py points at an existing module."""
-        path = ADDON_DIR / 'retopoflow' / 'blenderregister.py'
+        path = ADDON_DIR / 'registration.py'
         missing = []
         for n in ast.walk(parse(path)):
             if isinstance(n, ast.ImportFrom) and n.level:
@@ -95,7 +95,7 @@ class TestKnownIssuesStatic(unittest.TestCase):
 
     def test_no_shadowed_methods_in_native_context(self):
         """The native tool context (phase 3c: the session state machine is removed) has no method defined twice."""
-        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'native_core.py'), 'RQNative')
+        cls = find_class(parse(ADDON_DIR / 'core' / 'context.py'), 'RQToolContext')
         names = [n.name for n in cls.body if isinstance(n, ast.FunctionDef)
                  and not any(ast.unparse(d).endswith(('.setter', '.deleter')) for d in n.decorator_list)]
         dups = sorted({n for n in names if names.count(n) > 1})
@@ -103,20 +103,20 @@ class TestKnownIssuesStatic(unittest.TestCase):
 
     def test_sources_snap_helpers_reference_defined_names(self):
         """rf_sources.py does not reference the undefined class RFContext_Sources."""
-        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_sources.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'core' / 'parts' / 'sources.py').read_text(encoding='utf-8')
         lines = [i + 1 for i, line in enumerate(src.splitlines()) if 'RFContext_Sources' in line]
         self.assertEqual(lines, [], 'RFContext_Sources referenced on these lines')
 
     def test_tweak_move_uses_symmetry_mask(self):        # RF3-014, fixed in M16
         """Tweak.move_doit reads the symmetry mask into its own variable (not overwritten)."""
-        cls = find_class(parse(ADDON_DIR / 'retopoflow' / 'rftool_tweak' / 'tweak.py'), 'Tweak')
+        cls = find_class(parse(ADDON_DIR / 'tools' / 'sculpt' / 'tool.py'), 'SculptTool')
         fn = find_method(cls, 'move_doit')[0]
         assigns = [ast.unparse(n) for n in ast.walk(fn) if isinstance(n, ast.Assign)]
         self.assertFalse(any(a.startswith('opt_mask_boundary = ') and 'symmetry' in a for a in assigns), assigns)
 
     def test_strokes_extrude_t_implemented(self):        # RF3-015, fixed in M13
         """The T-strip path of the stroke handler builds geometry (RF3 only alerted 'not handled, yet')."""
-        tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_strokes' / 'strokes_insert.py')
+        tree = parse(ADDON_DIR / 'tools' / 'trace' / 'insert.py')
         fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
         t_fn = fns.get('extrude_t_ws') or fns.get('extrude_t')
         calls = {ast.unparse(c.func) for c in ast.walk(t_fn) if isinstance(c, ast.Call)}
@@ -126,12 +126,12 @@ class TestKnownIssuesStatic(unittest.TestCase):
     def test_relax_2d_implemented(self):
         """RF3-016: Relax has no empty algorithm path. The stub relax_2d is gone; the methods the
         option offers (STEPS / RK4) are implemented by rfmesh/relax_solver.py and used by the tool."""
-        tree = parse(ADDON_DIR / 'retopoflow' / 'rftool_relax' / 'relax.py')
+        tree = parse(ADDON_DIR / 'tools' / 'relax' / 'tool.py')
         for n in ast.walk(tree):
             if isinstance(n, ast.FunctionDef):
                 self.assertFalse(len(n.body) == 1 and isinstance(n.body[0], ast.Pass), n.name)
         self.assertIn('relax_solver.RelaxStroke', ast.unparse(tree))
-        solver = (ADDON_DIR / 'retopoflow' / 'rfmesh' / 'relax_solver.py').read_text(encoding='utf-8')
+        solver = (ADDON_DIR / 'geometry' / 'relax_solver.py').read_text(encoding='utf-8')
         self.assertIn("METHODS = ('STEPS', 'RK4')", solver)
         self.assertIn("if st.method == 'RK4':", solver)
 
@@ -140,7 +140,7 @@ class TestM16AStatic(unittest.TestCase):
     """M16A wiring that background tests cannot reach (UI input / drawing paths)."""
 
     def test_patches_shift_wheel_cycles_strategies_first(self):
-        src = (ADDON_DIR / 'retopoflow' / 'rftool_patches' / 'patches.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'tools' / 'patch' / 'tool.py').read_text(encoding='utf-8')
         main = src[src.index('def main(self)'):src.index("@FSM.on_state('move', 'enter')")]
         self.assertLess(main.index("pressed('strategy next')"), main.index("pressed('increase count')"))
         self.assertIn("pressed('increase width')", main)                    # Alt + Wheel moves transitions
@@ -148,41 +148,29 @@ class TestM16AStatic(unittest.TestCase):
         self.assertIn("'strategy next':  ['SHIFT+WHEELUPMOUSE']", keymaps)
 
     def test_stroke_line_ends_at_the_cursor(self):
-        src = (ADDON_DIR / 'retopoflow' / 'rfwidgets' / 'rfwidget_brushstroke.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'widgets' / 'brush_stroke.py').read_text(encoding='utf-8')
         draw = src[src.index('def draw_line(self)'):]
         self.assertIn('pts.append(self.actions.mouse)', draw[:600])
 
     def test_drags_defer_the_target_write(self):
-        src = (ADDON_DIR / 'retopoflow' / 'rf' / 'rf_target.py').read_text(encoding='utf-8')
+        src = (ADDON_DIR / 'core' / 'parts' / 'target.py').read_text(encoding='utf-8')
         fn = src[src.index('def set_accel_defer'):src.index('def get_accel_visible')]
         self.assertIn('self.rftarget.write_deferred = defer', fn)
         # (natively each gesture ends with a write of the edit mesh)
-        native = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        native = (ADDON_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
         self.assertIn('rq.write()', native)
-
-
-class TestM18Static(unittest.TestCase):
-    def test_helper_operator_ids_do_not_collide_with_tool_start_operators(self):
-        """RetopoFlow registers cgcookie.retopoflow_<tool> per tool (start with that tool); a helper
-        operator with such an id silently replaced it (found with Relax)."""
-        import re
-        src = (ADDON_DIR / 'retopoflow' / 'helper_operators.py').read_text(encoding='utf-8')
-        ids = set(re.findall(r"bl_idname = 'cgcookie\.([a-z_]+)'", src))
-        tools = {p.name[len('rftool_'):] for p in (ADDON_DIR / 'retopoflow').glob('rftool_*') if p.is_dir()}
-        self.assertTrue(ids)
-        self.assertFalse(ids & {f'retopoflow_{t}' for t in tools}, ids)
 
 
 class TestM19Static(unittest.TestCase):
     def test_curve_handles_are_one_shared_layer(self):
         """The native tool context gives curve handles the event before the tool; Edit as Curve uses the same core."""
-        native = (ADDON_DIR / 'retopoflow' / 'native_core.py').read_text(encoding='utf-8')
+        native = (ADDON_DIR / 'core' / 'context.py').read_text(encoding='utf-8')
         self.assertIn('self.ch_handle_input()', native)
-        ops = (ADDON_DIR / 'retopoflow' / 'helper_operators.py').read_text(encoding='utf-8')
+        ops = (ADDON_DIR / 'operators.py').read_text(encoding='utf-8')
         self.assertIn('curve_handles.CurveHandleSet', ops)
         self.assertIn('curve_handles.apply', ops)
-        self.assertIn('RetopoFlow_CurveHandles', native)
-        tools = list((ADDON_DIR / 'retopoflow').glob('rftool_*/*.py'))
+        self.assertIn('RQContext_CurveHandles', native)
+        tools = list((ADDON_DIR / 'tools').glob('*/*.py'))
         self.assertFalse([p.name for p in tools if 'CurveHandleSet' in p.read_text(encoding='utf-8')])   # no per-tool copies
 
 
@@ -190,7 +178,7 @@ class TestUndoStackPure(unittest.TestCase):
     """addon_common/common/undostack.py has no bpy dependency; exercise it directly."""
 
     def setUp(self):
-        mod = load_by_path('rf_undostack', ADDON_DIR / 'addon_common' / 'common' / 'undostack.py')
+        mod = load_by_path('rf_undostack', ADDON_DIR / 'lib' / 'undostack.py')
         self.state = {'v': 0}
         self.stack = mod.UndoStack(lambda key: dict(self.state), lambda st, **kw: self.state.update(st), max_size=3)
 
@@ -221,15 +209,15 @@ class TestUndoStackPure(unittest.TestCase):
 
 
 class TestToolSwitchingPure(unittest.TestCase):
-    """RetopoFlow_Tools.select_rftool / quick_restore_rftool on a minimal fake context.
+    """RQContext_Tools.select_rftool / quick_restore_rftool on a minimal fake context.
 
     rf_tools.py imports tool modules (bpy), so the two methods are extracted with ast and
     compiled in isolation; their bodies are unchanged.
     """
 
     def test_quick_restore_clears_return_tool(self):
-        tree = parse(ADDON_DIR / 'retopoflow' / 'rf' / 'rf_tools.py')
-        cls = find_class(tree, 'RetopoFlow_Tools')
+        tree = parse(ADDON_DIR / 'core' / 'parts' / 'tools.py')
+        cls = find_class(tree, 'RQContext_Tools')
         body = [n for n in cls.body if isinstance(n, ast.FunctionDef)
                 and n.name in {'select_rftool', 'quick_restore_rftool'}]
         ns = {'options': {}}

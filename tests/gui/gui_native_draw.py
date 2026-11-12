@@ -28,14 +28,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -237,7 +237,7 @@ def driver_more():
     c2 = counts(None)
     yield from with_mod('LEFT_ALT', 'alt', -0.25, -0.75, [(-0.25, -1.0), (-0.25, -0.5)])
     c3 = counts(None)
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     record('Alt with Draw: Cut; Alt clicks cut across a face; releasing Alt is Draw again', c3[1] > c2[1] and rq is not None and rq.rftool.name == 'PolyPen',
            {'counts': [c2, c3], 'tool': rq.rftool.name if rq else None})
     errs = [l for l in open(LOGFILE, encoding='utf-8', errors='replace')] if LOGFILE else []
@@ -269,7 +269,7 @@ def driver_smartfill():
     p = P(0.1, 0.15)
     for k in range(3):
         ev('MOUSEMOVE', 'NOTHING', (p[0] + k, p[1])); yield 0.15
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     hover = getattr(rq, '_rg_hover', None) if rq else None
     status = getattr(rq, '_statusbar_raw', None) if rq else None
     record('Smart Fill with native Draw: hovering the empty region shows its ghost fill and the hint in the status bar',
@@ -298,9 +298,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5

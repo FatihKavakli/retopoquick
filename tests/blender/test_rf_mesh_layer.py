@@ -1,4 +1,4 @@
-"""B: RetopoFlow 3 mesh layer (RFSource / RFTarget) on fixtures, in background mode.
+"""B: RetopoFlow 3 mesh layer (RQSource / RQTarget) on fixtures, in background mode.
 
 These exercise real RF3 code paths that do not need a 3D View: source loading,
 BVH raycast / nearest, plane crawling (Contours core), target setup, commit and the
@@ -21,8 +21,8 @@ SOURCE_FIXTURES = [n for n in FIXTURES if n not in {'non_manifold'}]
 
 def rf():
     rf_headless.load()
-    rfmesh = rf_headless.module('retopoflow.rfmesh.rfmesh')
-    maths = rf_headless.module('addon_common.common.maths')
+    rfmesh = rf_headless.module('geometry.mesh')
+    maths = rf_headless.module('lib.maths')
     return rfmesh, maths
 
 
@@ -35,14 +35,14 @@ def make_active(obj):
 
 class TestRFSource(unittest.TestCase):
     def test_source_loading_does_not_modify_valid_sources(self):
-        """RFSource.new leaves geometry, transform, modifiers and properties of valid sources untouched."""
+        """RQSource.new leaves geometry, transform, modifiers and properties of valid sources untouched."""
         rfmesh, _ = rf()
         changed = {}
         for name in SOURCE_FIXTURES:
             obj = build_fixture(name)
             try:
                 before = bl_mesh.fingerprint(obj)
-                rfmesh.RFSource.new(obj)
+                rfmesh.RQSource.new(obj)
                 after = bl_mesh.fingerprint(obj)
                 if before != after:
                     changed[name] = [k for k in before if before[k] != after[k]]
@@ -51,7 +51,7 @@ class TestRFSource(unittest.TestCase):
         self.assertEqual(changed, {})
 
     def test_source_loading_does_not_validate_user_mesh(self):
-        """RFSource.new must not 'repair' the user's mesh data (it runs Mesh.validate())."""
+        """RQSource.new must not 'repair' the user's mesh data (it runs Mesh.validate())."""
         rfmesh, _ = rf()
         me = bpy.data.meshes.new('invalid_src')
         # two faces using the same vertices: Mesh.validate() removes the duplicate
@@ -60,7 +60,7 @@ class TestRFSource(unittest.TestCase):
         bpy.context.scene.collection.objects.link(obj)
         try:
             faces_before = len(me.polygons)
-            rfmesh.RFSource.new(obj)
+            rfmesh.RQSource.new(obj)
             self.assertEqual(len(obj.data.polygons), faces_before)
         finally:
             remove_object(obj)
@@ -72,7 +72,7 @@ class TestRFSource(unittest.TestCase):
         obj.matrix_world = Matrix.Translation((1.0, -2.0, 0.5)) @ Matrix.Rotation(0.4, 4, 'Z') @ Matrix.Diagonal((1.5, 1.5, 0.75, 1.0))
         bpy.context.view_layer.update()
         try:
-            src = rfmesh.RFSource.new(obj)
+            src = rfmesh.RQSource.new(obj)
             center = obj.matrix_world.translation
             hits = []
             for k in range(26):
@@ -92,7 +92,7 @@ class TestRFSource(unittest.TestCase):
         rfmesh, maths = rf()
         obj = build_fixture('curved_cylinder')
         try:
-            src = rfmesh.RFSource.new(obj)
+            src = rfmesh.RQSource.new(obj)
             bvh = bl_mesh.bvh_world(obj)
             pts = []
             for k in range(30):
@@ -109,7 +109,7 @@ class TestRFSource(unittest.TestCase):
         rfmesh, maths = rf()
         obj = build_fixture('cylinder')
         try:
-            src = rfmesh.RFSource.new(obj)
+            src = rfmesh.RQSource.new(obj)
             z = 0.3
             plane = maths.Plane(maths.Point((0, 0, z)), maths.Normal((0, 0, 1)))
             ray = maths.Ray(maths.Point((3, 0, z)), maths.Direction((-1, 0, 0)))
@@ -136,7 +136,7 @@ class TestRFTarget(unittest.TestCase):
         rfmesh, obj = self.new_target()
         try:
             before = [(m.name, m.type) for m in obj.modifiers]
-            rfmesh.RFTarget.new(obj, 1.0)
+            rfmesh.RQTarget.new(obj, 1.0)
             self.assertEqual([(m.name, m.type) for m in obj.modifiers], before)
         finally:
             remove_object(obj)
@@ -145,7 +145,7 @@ class TestRFTarget(unittest.TestCase):
         rfmesh, obj = self.new_target()
         try:
             before = bl_mesh.fingerprint(obj)['geometry']
-            rfmesh.RFTarget.new(obj, 1.0)
+            rfmesh.RQTarget.new(obj, 1.0)
             self.assertEqual(bl_mesh.fingerprint(obj)['geometry'], before)
         finally:
             remove_object(obj)
@@ -154,7 +154,7 @@ class TestRFTarget(unittest.TestCase):
         """Editing the target BMesh and committing (clean) updates the object's mesh; topology stays valid."""
         rfmesh, obj = self.new_target()
         try:
-            t = rfmesh.RFTarget.new(obj, 1.0)
+            t = rfmesh.RQTarget.new(obj, 1.0)
             t.bme.verts.ensure_lookup_table()
             t.bme.verts[60].co.z = 0.25
             t.dirty()
@@ -174,7 +174,7 @@ class TestRFTarget(unittest.TestCase):
         other_name, mesh_name = other.name, obj.data.name
         verts_before = len(other.data.vertices)
         try:
-            t = rfmesh.RFTarget.new(obj, 1.0)
+            t = rfmesh.RQTarget.new(obj, 1.0)
             t.bme.verts.ensure_lookup_table()
             t.bme.verts[0].co.z = 0.1
             t.dirty()
@@ -191,7 +191,7 @@ class TestRFTarget(unittest.TestCase):
         """The deep copy used for undo snapshots is unaffected by later edits."""
         rfmesh, obj = self.new_target()
         try:
-            t = rfmesh.RFTarget.new(obj, 1.0)
+            t = rfmesh.RQTarget.new(obj, 1.0)
             snap = copy.deepcopy(t)
             t.bme.verts.ensure_lookup_table()
             t.bme.verts[5].co.z = 1.0

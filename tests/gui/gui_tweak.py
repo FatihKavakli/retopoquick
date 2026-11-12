@@ -126,7 +126,7 @@ class TW:
         self.rf = rf
         self.tool = next(t for t in rf.rftools if t.name == 'Tweak')
         rf.select_rftool(self.tool)
-        self.opts = sys.modules['retopoflow.config.options'].options
+        self.opts = sys.modules['retopoquick.config.options'].options
         self.k = rf.unit_scaling_factor
         self.saved = {k: self.opts[k] for k in list(self.opts.keys()) if str(k).startswith('tweak')} if hasattr(self.opts, 'keys') else {}
 
@@ -148,13 +148,13 @@ class TW:
             for i in range(1, steps + 1): pts.append(Vector(a).lerp(Vector(b), i / steps))
         rf._draw_count += 1
         rf.get_accel_visible(force=True)
-        rf.actions.mouse = sys.modules['retopoflow.addon_common.common.maths'].Point2D(pts[0])
+        rf.actions.mouse = sys.modules['retopoquick.lib.maths'].Point2D(pts[0])
         rf.actions.pressure = pressure
         tool.sel_only, tool.loops_held = sel_only, alt
         inspect.unwrap(type(tool).move_enter)(tool)
         t = time.perf_counter()
         for p in pts[1:]:
-            rf.actions.mouse = sys.modules['retopoflow.addon_common.common.maths'].Point2D(p)
+            rf.actions.mouse = sys.modules['retopoquick.lib.maths'].Point2D(p)
             tool.tweak_step(Vector(p))
         ms = (time.perf_counter() - t) * 1000
         if cancel:
@@ -171,7 +171,7 @@ class TW:
 
 
 def mesh_valid(rf):
-    O = sys.modules['retopoflow.retopoflow.rfmesh.mesh_ops']
+    O = sys.modules['retopoquick.geometry.mesh_ops']
     bm = rf.rftarget.bme
     probs = O.validate(bm)
     bad = [f for f in bm.faces if f.calc_area() < 1e-9]
@@ -510,7 +510,7 @@ def phase_dense(rf, n_verts):
     for _ in range(5): redraw()
     results['profile'][f'{n_verts} verts idle redraw ms'] = round((time.perf_counter() - t) * 1000 / 5, 2)
     out = {}
-    M = sys.modules['retopoflow.addon_common.common.maths']
+    M = sys.modules['retopoquick.lib.maths']
     o = tw.opts
     for mode in ('GRAB', 'NUDGE', 'NUDGE_LOOPS', 'PINCH', 'MAGNIFY'):
         o['tweak brush mode'] = mode
@@ -665,9 +665,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)
@@ -676,7 +676,7 @@ def tick():
     except Exception:
         results['errors'].append(traceback.format_exc())
     try:
-        o = sys.modules['retopoflow.config.options'].options
+        o = sys.modules['retopoquick.config.options'].options
         for k, v in DEFAULT_MASKS.items(): o[k] = v
         o['tweak brush mode'] = 'NUDGE'
         o.clean(force=True)

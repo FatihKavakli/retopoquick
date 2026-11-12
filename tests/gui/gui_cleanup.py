@@ -23,7 +23,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_cleanup.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': []}
-OPS = ['retopoflow_helper_cleanup_analyze', 'retopoflow_helper_cleanup_select', 'retopoflow_helper_cleanup_repair']
+OPS = ['helper_cleanup_analyze', 'helper_cleanup_select', 'helper_cleanup_repair']
 GEN = None
 
 
@@ -39,8 +39,8 @@ def ctx():
     return bpy.context.temp_override(window=win, area=area, region=region)
 
 
-def H(): return sys.modules['retopoflow.retopoflow.helper_operators']
-def C(): return sys.modules['retopoflow.retopoflow.rfmesh.cleanup']
+def H(): return sys.modules['retopoquick.operators']
+def C(): return sys.modules['retopoquick.geometry.cleanup']
 
 
 def clear():
@@ -108,8 +108,8 @@ def valid(obj):
 
 def run(op, mode='EXEC_DEFAULT', **props):
     with ctx():
-        r = getattr(bpy.ops.cgcookie, op)(mode, **props)
-    if r == {'FINISHED'} and 'UNDO' in getattr(bpy.types, 'CGCOOKIE_OT_' + op).bl_options:
+        r = getattr(bpy.ops.retopoquick, op)(mode, **props)
+    if r == {'FINISHED'} and 'UNDO' in getattr(bpy.types, 'RETOPOQUICK_OT_' + op).bl_options:
         bpy.ops.ed.undo_push(message=op)
     return r
 
@@ -123,7 +123,7 @@ def undo_redo(obj, before, after):
 
 def repair_cycle(name, obj, check, **props):
     before = state(obj)
-    r = run('retopoflow_helper_cleanup_repair', **props)
+    r = run('helper_cleanup_repair', **props)
     after = state(obj)
     ok, detail = check(obj)
     u, rd = undo_redo(obj, before, after)
@@ -135,15 +135,15 @@ def repair_cycle(name, obj, check, **props):
 # ----------------------------------------------------------------------------- scenarios
 
 def test_registration():
-    have = [hasattr(bpy.types, 'CGCOOKIE_OT_' + o) for o in OPS] + [hasattr(bpy.types, 'VIEW3D_PT_retopoquick_repair')]
+    have = [hasattr(bpy.types, 'RETOPOQUICK_OT_' + o) for o in OPS] + [hasattr(bpy.types, 'VIEW3D_PT_retopoquick_repair')]
     record('cleanup operators and the Repair and Topology Health section (Properties > Tool > RetopoQuick) are registered', all(have), {'have': have})
     clear()
     bpy.ops.mesh.primitive_cube_add()
     with ctx():
-        p_obj = bpy.ops.cgcookie.retopoflow_helper_cleanup_analyze.poll()
+        p_obj = bpy.ops.retopoquick.helper_cleanup_analyze.poll()
     bpy.ops.object.mode_set(mode='EDIT')
     with ctx():
-        p_edit = bpy.ops.cgcookie.retopoflow_helper_cleanup_analyze.poll()
+        p_edit = bpy.ops.retopoquick.helper_cleanup_analyze.poll()
     record('poll: unavailable in Object Mode, available in Edit Mode', not p_obj and p_edit, {'object': p_obj, 'edit': p_edit})
 
 
@@ -151,20 +151,20 @@ def test_analyze_select():
     clear()
     obj = make('Scene', scene)
     before = state(obj)
-    r = run('retopoflow_helper_cleanup_analyze')
+    r = run('helper_cleanup_analyze')
     rows = H().HEALTH.get(obj.name, {}).get('rows', {})
     exp = {'DUPLICATE_VERTS': 4, 'LOOSE_VERTS': 1, 'LOOSE_EDGES': 1, 'HOLES': 1, 'FLIPPED_FACES': 1}
     got = {k: rows.get(k, (0,))[0] for k in exp}
     record('analyze: finds the issues, caches them for the panel, changes nothing (no undo step)',
            r == {'FINISHED'} and got == exp and state(obj) == before and
-           'UNDO' not in bpy.types.CGCOOKIE_OT_retopoflow_helper_cleanup_analyze.bl_options,
+           'UNDO' not in bpy.types.RETOPOQUICK_OT_helper_cleanup_analyze.bl_options,
            {'got': got, 'expected': exp})
-    r = run('retopoflow_helper_cleanup_select', category='DUPLICATE_VERTS')
+    r = run('helper_cleanup_select', category='DUPLICATE_VERTS')
     bm = bmesh.from_edit_mesh(obj.data)
     sel = sorted(round(v.co.x) for v in bm.verts if v.select)
     record('select category: exactly the duplicate vertices are selected (and framed)',
            r == {'FINISHED'} and len(sel) == 8 and set(sel) == {10, 11}, {'selected x': sel})
-    r = run('retopoflow_helper_cleanup_select', category='HOLES')
+    r = run('helper_cleanup_select', category='HOLES')
     bm = bmesh.from_edit_mesh(obj.data)
     sel = sorted((round(v.co.x), round(v.co.y)) for v in bm.verts if v.select)
     record('select category: the hole border is selected', sel == [(1, 1), (1, 2), (2, 1), (2, 2)], {'selected': sel})
@@ -173,7 +173,7 @@ def test_analyze_select():
 def test_panel():
     clear()
     obj = make('Scene', scene)
-    run('retopoflow_helper_cleanup_analyze')
+    run('helper_cleanup_analyze')
 
     class Btn:
         def __init__(self, log, kind, kw): self.__dict__['_log'] = log; log.append((kind, kw, self))
@@ -186,7 +186,7 @@ def test_panel():
     fake = type('P', (), {})()
     fake.layout = Btn(log, 'layout', {})
     with ctx():
-        H().VIEW3D_PT_retopoflow_health.draw(fake, bpy.context)
+        H().VIEW3D_PT_retopoquick_health.draw(fake, bpy.context)
     selects = {b.__dict__.get('category') for k, kw, b in log if k == 'operator' and kw['args'][0].endswith('cleanup_select')}
     fixes = {b.__dict__.get('operation') for k, kw, b in log if k == 'operator' and kw['args'][0].endswith('cleanup_repair')}
     record('panel: one select button per category found, fix buttons for the repairable ones',
@@ -197,7 +197,7 @@ def test_panel():
     log.clear()
     fake.layout = Btn(log, 'layout', {})
     with ctx():
-        H().VIEW3D_PT_retopoflow_health.draw(fake, bpy.context)
+        H().VIEW3D_PT_retopoquick_health.draw(fake, bpy.context)
     texts = [kw.get('text', '') for k, kw, b in log if k == 'label']
     record('panel: says the cached analysis is out of date after the mesh changes', any('Out of date' in t for t in texts), {'labels': texts})
 
@@ -238,7 +238,7 @@ def test_scope_scale_refusal():
     bm = bmesh.from_edit_mesh(obj.data)
     for v in bm.verts: v.select = v.co.x < 3
     bm.select_flush(True); bmesh.update_edit_mesh(obj.data); bpy.ops.ed.undo_push(message='select')
-    r = run('retopoflow_helper_cleanup_repair', operation='MERGE', scope='SELECTED')
+    r = run('helper_cleanup_repair', operation='MERGE', scope='SELECTED')
     c = counts(obj, 'DUPLICATE_VERTS')
     record('scope selected: only the selected duplicates are merged', r == {'FINISHED'} and c['DUPLICATE_VERTS'] == 4,
            {'left': c, 'verts': len(bmesh.from_edit_mesh(obj.data).verts)})
@@ -251,14 +251,14 @@ def test_scope_scale_refusal():
         bm.edges.new((c, bm.verts.new((4, 0, 0)))); bm.edges.new((d, bm.verts.new((4, 1, 0))))
     clear()
     obj = make('Scaled', scaled, scale=(1, 1, 10))
-    r = run('retopoflow_helper_cleanup_repair', operation='MERGE')
+    r = run('helper_cleanup_repair', operation='MERGE')
     n = len(bmesh.from_edit_mesh(obj.data).verts)
     record('non-uniform scale: merge distance measured in world space', r == {'FINISHED'} and n == 7, {'verts': n})
 
     clear()
     obj = make('Lonely', lambda bm: quad(bm, 0, 0, z=0.5))
     before = state(obj)
-    r = run('retopoflow_helper_cleanup_repair', operation='SNAP', max_deviation=0.01)
+    r = run('helper_cleanup_repair', operation='SNAP', max_deviation=0.01)
     record('refusal: snap without source objects is cancelled, mesh unchanged', r == {'CANCELLED'} and state(obj) == before,
            {'result': list(r)})
 
@@ -267,7 +267,7 @@ def test_invoke_preview():
     clear()
     obj = make('Scene', scene)
     before = state(obj)
-    r = run('retopoflow_helper_cleanup_repair', mode='INVOKE_DEFAULT', operation='MERGE')
+    r = run('helper_cleanup_repair', mode='INVOKE_DEFAULT', operation='MERGE')
     yield 0.5
     record('preview dialog (invoke): opens without changing the mesh', 'FINISHED' not in r and state(obj) == before,
            {'result': list(r)})
@@ -287,8 +287,8 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
+            import retopoquick
+            retopoquick.register()
             GEN = driver()
             return 0.5
         return next(GEN)

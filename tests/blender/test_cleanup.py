@@ -16,11 +16,11 @@ IDENT = lambda co: Vector(co)
 
 
 def CL():
-    return rf_headless.module('retopoflow.rfmesh.cleanup')
+    return rf_headless.module('geometry.cleanup')
 
 
 def O():
-    return rf_headless.module('retopoflow.rfmesh.mesh_ops')
+    return rf_headless.module('geometry.mesh_ops')
 
 
 def grid(bm, ox, oy, n, holes=(), z=0.0):

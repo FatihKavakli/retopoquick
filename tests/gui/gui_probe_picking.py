@@ -159,8 +159,8 @@ def point_in_poly(p, poly):
 
 
 def driver():
-    opts = sys.modules['retopoflow.config.options'].options
-    maths = sys.modules['retopoflow.addon_common.common.maths']
+    opts = sys.modules['retopoquick.config.options'].options
+    maths = sys.modules['retopoquick.lib.maths']
     for name, loc, rotz, axes, dist, n in SETUPS:
         tgt = setup(loc, rotz, axes, n)
         set_view(dist)
@@ -233,9 +233,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            sys.modules['retopoflow.config.options'].options['source filter mode'] = 'ALL'
+            import retopoquick
+            retopoquick.register()
+            sys.modules['retopoquick.config.options'].options['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5
         return next(GEN)

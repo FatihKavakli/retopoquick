@@ -42,8 +42,8 @@ def record(name, ok, detail=None):
 
 
 def M(name): return sys.modules[name]
-def opts(): return M('retopoflow.config.options').options
-def P2D(p): return M('retopoflow.addon_common.common.maths').Point2D(p)
+def opts(): return M('retopoquick.config.options').options
+def P2D(p): return M('retopoquick.lib.maths').Point2D(p)
 
 
 def scene(build, *, scale=(1, 1, 1), mirror=False, loc=(1.5, 0, 0), dist=8.0):
@@ -88,7 +88,7 @@ class S:
         self.rgn, self.r3d = rf.actions.region, rf.actions.r3d
 
     def scr(self, p):       # user units (object space at scale 1) -> screen
-        return location_3d_to_region_2d(self.rgn, self.r3d, self.rf.rftarget.xform.l2w_point(M('retopoflow.addon_common.common.maths').Point(p)))
+        return location_3d_to_region_2d(self.rgn, self.r3d, self.rf.rftarget.xform.l2w_point(M('retopoquick.lib.maths').Point(p)))
 
     def W(self, v):         # a vertex in user units (world / RF unit scaling)
         return Vector(self.rf.rftarget.xform.l2w_point(v.co)) / self.k
@@ -103,7 +103,7 @@ class S:
         return len(bm.verts), len(bm.edges), len(bm.faces)
 
     def valid(self, faces=None):
-        TC, rf = M('retopoflow.retopoflow.rfmesh.topology_check'), self.rf
+        TC, rf = M('retopoquick.geometry.topology_check'), self.rf
         axes, th = TC.mirror_spec(rf.rftarget)
         fs = faces if faces is not None else list(rf.rftarget.bme.faces)
         return TC.check(rf.rftarget.bme, fs, to_world=lambda co: Vector(rf.rftarget.xform.l2w_point(co)),
@@ -394,7 +394,7 @@ def phase_strokes(rf):
 def phase_tweak(rf):
     s = S(rf)
     tool = s.tool('Tweak')
-    km = M('retopoflow.config.keymaps').get_keymaps()
+    km = M('retopoquick.config.keymaps').get_keymaps()
     keys = ('CTRL+LEFTMOUSE' in km['brush pinch'], 'SHIFT+LEFTMOUSE' in km['brush magnify'], 'LEFTMOUSE' in km['brush'])
     o = opts()
     default = o.default_options['tweak brush mode']
@@ -491,8 +491,8 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
+            import retopoquick
+            retopoquick.register()
             opts()['source filter mode'] = 'ALL'
             GEN = driver()
             return 0.5

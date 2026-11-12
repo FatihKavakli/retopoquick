@@ -4,5 +4,5 @@ from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = TESTS_DIR.parent
-ADDON_DIR = REPO_DIR / 'retopoflow'
+ADDON_DIR = REPO_DIR / 'retopoquick'
 OUT_DIR = TESTS_DIR / '_out'

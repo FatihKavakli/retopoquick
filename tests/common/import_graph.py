@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.common import ADDON_DIR
 
-EXCLUDED_TOP = {'scripts', 'docs', 'docs_config'}
+EXCLUDED_TOP = set()
 
 
 def module_name(path: Path) -> str:
@@ -24,7 +24,7 @@ def addon_modules():
     mods = {}
     for p in sorted(ADDON_DIR.rglob('*.py')):
         rel = p.relative_to(ADDON_DIR)
-        if '__pycache__' in rel.parts or rel.parts[0] in EXCLUDED_TOP or rel.parts[:2] == ('addon_common', 'scripts'):
+        if '__pycache__' in rel.parts or rel.parts[0] in EXCLUDED_TOP:
             continue
         mods[module_name(p)] = p
     return mods
@@ -52,14 +52,16 @@ def _resolve(current: str, is_pkg: bool, node: ast.ImportFrom, mods):
         pkg_parts = pkg_parts[:-1]
     base = pkg_parts[:len(pkg_parts) - (node.level - 1)] if node.level > 1 else pkg_parts
     prefix = '.'.join(base + (node.module.split('.') if node.module else []))
-    targets = []
-    if prefix in mods:
-        targets.append(prefix)
+    subs = []
     for alias in node.names:                      # `from .pkg import submodule`
         cand = f'{prefix}.{alias.name}' if prefix else alias.name
         if cand in mods:
-            targets.append(cand)
-    return targets
+            subs.append(cand)
+    # `from . import a, b` with only submodules needs the package initialized, which it already is
+    # (a module's package is imported before it): not a dependency on the package's own code
+    if prefix in mods and len(subs) < len(node.names):
+        subs.append(prefix)
+    return subs
 
 
 def build_graph():

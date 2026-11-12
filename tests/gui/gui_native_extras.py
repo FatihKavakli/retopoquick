@@ -26,14 +26,14 @@ results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors
 
 
 def M(name): return sys.modules[name]
-def N(): return M('retopoflow.retopoflow.native_ui')
-def NC(): return M('retopoflow.retopoflow.native_core')
+def N(): return M('retopoquick.ui.interface')
+def NC(): return M('retopoquick.core.context')
 class _NoSession:
     """(phase 3c) The modal session is removed: no session can be running."""
     instance = None
 
 
-def RF(): return M('retopoflow.retopoflow.retopoflow').RetopoFlow if 'retopoflow.retopoflow.retopoflow' in sys.modules else _NoSession
+def RF(): return _NoSession          # (the modal session was removed in phase 3c: never running)
 
 
 def record(name, ok, detail=None):
@@ -148,13 +148,13 @@ def driver():
     ev('MOUSEMOVE', 'NOTHING', P(-3, -3)); yield 0.1
     ev('LEFTMOUSE', 'PRESS', P(-3, -3)); yield 0.1
     ev('LEFTMOUSE', 'RELEASE', P(-3, -3)); yield 0.3
-    opts = M('retopoflow.config.options').options
+    opts = M('retopoquick.config.options').options
     grid_target()
     yield 0.3
     N().set_active_tool('retopoquick.draw')
     yield 0.8
     ev('MOUSEMOVE', 'NOTHING', P(2.5, 2.5)); yield 0.2
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     msg = (rq._overlay or ('',))[0] if rq else ''
     record('the first native tool use in an unsaved file shows the save warning in the status bar (once)', 'not saved' in msg, {'message': msg})
     # pin: click a vertex (Draw selects it), P pins it; Sculpt leaves it where it is; Alt P unpins
@@ -188,13 +188,13 @@ def driver():
     opts['symmetry view'] = 'Edge'
     ev('MOUSEMOVE', 'NOTHING', P(1.0, 1.0)); yield 0.2
     ev('MOUSEMOVE', 'NOTHING', P(1.1, 1.0)); yield 0.3
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     mb = getattr(rq, '_mirror_batches', None) if rq else None
     record('Symmetry display with native tools: the mirror line on the source (Edge) is drawn', bool(mb and mb.get('batches')), {'batches': list((mb or {}).get('batches', {}).keys())})
     # status bar: the tool's hint (as in the session), once the save warning is gone
     if rq and rq._overlay: rq._clear_overlay()
     ev('MOUSEMOVE', 'NOTHING', P(1.2, 1.0)); yield 0.3
-    rq = NC().RQNative.instance
+    rq = NC().RQToolContext.instance
     raw = getattr(rq, '_statusbar_raw', None) if rq else None
     record("the status bar shows the native tool's hint", bool(raw) and 'Draw' in raw, {'status': raw})
     # keymap panel: Increase Count gets J too; the toolbar tools' keymaps take it at once
@@ -203,7 +203,7 @@ def driver():
     yield 0.3
     cls = next(c for c in N().TOOL_CLASSES if c.bl_idname == 'retopoquick.build')
     has_j = any(item[1].get('type') == 'J' for item in cls.bl_keymap)
-    from_rq = 'J' in M('retopoflow.config.keymaps').get_keymaps()['increase count']
+    from_rq = 'J' in M('retopoquick.config.keymaps').get_keymaps()['increase count']
     with bpy.context.temp_override(**ov()): bpy.ops.retopoquick.keymap_reset(action='increase count')
     yield 0.3
     cls = next(c for c in N().TOOL_CLASSES if c.bl_idname == 'retopoquick.build')
@@ -221,9 +221,9 @@ def tick():
     global GEN
     try:
         if GEN is None:
-            import retopoflow
-            retopoflow.register()
-            o = M('retopoflow.config.options').options
+            import retopoquick
+            retopoquick.register()
+            o = M('retopoquick.config.options').options
             o['welcome'] = False
             GEN = driver()
             return 0.5
