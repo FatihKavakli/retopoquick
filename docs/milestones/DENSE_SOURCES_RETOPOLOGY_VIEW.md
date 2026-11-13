@@ -77,3 +77,17 @@ Reported by the user: with sources of millions of triangles, Blender froze and c
 
 - The viewport draw time with dense sources. The automated window did not redraw between the simulated events.
 - Blender's own drawing of a million-triangle source is unchanged by this work.
+
+## Main color and Retopology View, revised
+
+- **The color theme** (Green / Blue / Orange, RetopoFlow's "Selection Theme") now defaults to **Orange**: RetopoQuick's main color.
+  - The curve handles' blue is its complement.
+  - The choice is at the top of Properties > Tool > RetopoQuick, under the Retopology View button, as well as in Advanced.
+  - A theme the user chose before is kept: the settings file stores only changed values.
+- **Retopology View also:**
+  - turns off the specular highlights, which made the sources reflect too much
+  - hides the floor grid and the X / Y / Z axes, as in Sculpt Mode
+  - gives the retopology mesh the theme's color (Orange: 1.0, 0.53, 0.21)
+
+  Turning it off puts each one back as it was.
+- **Tests:** `gui_retopology_view` 7 / 7, `gui_native_ui` 15 / 15, B `test_retopology_view` 3 / 3, U pass.

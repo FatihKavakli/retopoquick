@@ -444,6 +444,8 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
         col = self.layout.column(align=True)
         from . import retopology_view
         retopology_view.draw_button(col, context)
+        if prop_name('color theme') in RetopoQuickSettings.__annotations__:
+            col.row(align=True).prop(context.window_manager.retopoquick, prop_name('color theme'), expand=True)   # (the main color)
         if _active_tool_name(context) is None:
             col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
 

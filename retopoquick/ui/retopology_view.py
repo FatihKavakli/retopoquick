@@ -4,9 +4,11 @@
 '''
 Retopology View: one toggle for a view made for retopology.
 
-- the 3D Views: Solid shading with object colors, Blender's Retopology overlay on
+- the 3D Views: Solid shading with object colors, no specular highlights (the sources reflected
+  too much), no floor grid and no X / Y / Z axes (as in Sculpt Mode), Blender's Retopology overlay on
 - the sources (the other visible meshes): dark
-- the retopology mesh (the edit object): orange, always in front
+- the retopology mesh (the edit object): the color theme's color (Orange: RetopoQuick's main
+  color), always in front
 
 Turning it off puts back what it changed. What it changed is kept in the scene (so it can be
 put back after the file is saved and opened again); a value the user changed in the meantime is
@@ -54,7 +56,19 @@ def _sources(target):
 
 
 # what is changed: (attribute, value) per kind
-SPACE_SET = [('shading.type', 'SOLID'), ('shading.color_type', 'OBJECT'), ('overlay.show_retopology', True)]
+SPACE_SET = [('shading.type', 'SOLID'), ('shading.color_type', 'OBJECT'), ('shading.show_specular_highlight', False),
+             ('overlay.show_floor', False), ('overlay.show_axis_x', False), ('overlay.show_axis_y', False),
+             ('overlay.show_axis_z', False), ('overlay.show_retopology', True)]
+
+
+def target_color():
+    '''The color theme's selection color (Orange by default), opaque.'''
+    try:
+        from ..config.options import themes
+        c = tuple(themes['select'])
+        return (c[0], c[1], c[2], 1.0)
+    except Exception:
+        return ORANGE
 
 
 def _get(obj, path):
@@ -85,7 +99,7 @@ def turn_on(context):
                 pass            # (an older Blender without the Retopology overlay)
         saved['spaces'][key] = before
     objs = []
-    if target is not None and target.type == 'MESH': objs.append((target, {'color': ORANGE, 'show_in_front': True}))
+    if target is not None and target.type == 'MESH': objs.append((target, {'color': target_color(), 'show_in_front': True}))
     objs += [(o, {'color': DARK}) for o in _sources(target)]
     for o, values in objs:
         before = {}

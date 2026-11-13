@@ -51,7 +51,7 @@ class TestRetopologyView(unittest.TestCase):
         R = rv()
         R.turn_on(bpy.context)
         self.assertTrue(R.is_on(bpy.context.scene))
-        self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.tgt.color, R.ORANGE)))
+        self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.tgt.color, R.target_color())))
         self.assertTrue(self.tgt.show_in_front)
         self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.src.color, R.DARK)))
         R.turn_off(bpy.context)

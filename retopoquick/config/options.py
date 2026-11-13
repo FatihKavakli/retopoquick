@@ -310,7 +310,7 @@ class Options:
         'shading shadows':              False,
         'shading cavity':               False,
         'shading outline':              False,
-        'color theme':                  'Green',
+        'color theme':                  'Orange',      # RetopoQuick's main color (the curve handles' blue is its complement)
         'overlay color overrides':      {},     # overlay role -> color (see config/overlay_theme.py)
         'symmetry view':                'Edge',
         'symmetry effect':              0.5,
