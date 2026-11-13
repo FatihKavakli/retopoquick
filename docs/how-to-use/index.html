@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RetopoQuick Guide</title>
+<meta name="description" content="How to use RetopoQuick, a retopology add-on for Blender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a Blender-like workspace. Sticky tool index on the left (desktop), steps on the right;
+   each tool is a panel with its picture slot first, then short steps, then its keys. */
+:root {
+  --bg: #f4f3f1;
+  --panel: #ffffff;
+  --ink: #1f2023;
+  --muted: #5d6068;
+  --line: #dcdad6;
+  --accent: #d9650b;          /* RetopoQuick orange */
+  --accent-ink: #ffffff;
+  --accent-soft: #fbe7d6;
+  --slot: #ecebe8;
+  --key: #f1f0ee;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1d1e21; --panel: #26272b; --ink: #e8e7e4; --muted: #a3a5ab; --line: #393b40;
+    --accent: #f08a2b; --accent-ink: #1d1e21; --accent-soft: #3a2a1c; --slot: #2e3034; --key: #34363b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1d1e21; --panel: #26272b; --ink: #e8e7e4; --muted: #a3a5ab; --line: #393b40;
+  --accent: #f08a2b; --accent-ink: #1d1e21; --accent-soft: #3a2a1c; --slot: #2e3034; --key: #34363b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+}
+html[data-lang="en"] .tr, html[data-lang="tr"] .en { display: none !important; }
+
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* header */
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
+.brand svg { width: 28px; height: 28px; flex: none; }
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lang button {
+  font: 600 0.8rem var(--font-body); letter-spacing: 0.06em; padding: 7px 14px;
+  background: transparent; color: var(--muted); border: 0; cursor: pointer;
+}
+.lang button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.lang button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* intro */
+.intro { padding-block: 48px 32px; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; }
+.intro h1 { font-family: var(--font-display); font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 14px; text-wrap: balance; }
+.intro h1 em { font-style: normal; color: var(--accent); }
+.intro p { color: var(--muted); max-width: 52ch; margin: 0 0 10px; font-size: 1.05rem; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding: 0; list-style: none; }
+.facts li { font-size: 0.8rem; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); }
+
+/* body grid */
+.layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; padding-block: 8px 64px; }
+nav.index { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); align-self: start; }
+nav.index h2 { font: 600 0.72rem var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 8px; }
+nav.index ol { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 2px; }
+nav.index a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 0.92rem; }
+nav.index a:hover { background: var(--slot); }
+
+main { min-width: 0; display: grid; gap: 56px; }
+section > h2 { font-family: var(--font-display); font-size: 1.6rem; letter-spacing: -0.015em; margin: 0 0 6px; text-wrap: balance; }
+section > p.lead { color: var(--muted); margin: 0 0 22px; max-width: 65ch; }
+
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; }
+.steps > li::before {
+  content: counter(step); width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); font: 600 0.85rem var(--font-display);
+  display: grid; place-items: center;
+}
+.steps > li > div { padding-top: 3px; }
+
+/* tool panels */
+.tools { display: grid; gap: 28px; }
+.tool { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tool-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 18px 22px 0; }
+.tool-head h3 { font-family: var(--font-display); font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
+.tool-head .what { color: var(--muted); margin: 0; }
+.tool-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; padding: 18px 22px 22px; }
+.tool-body h4 { font: 600 0.72rem var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 10px; }
+.tool-body ul.do { margin: 0 0 18px; padding-left: 1.1em; display: grid; gap: 6px; }
+.tool-body ul.do li::marker { color: var(--accent); }
+
+/* keys */
+table.keys { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.keys td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+table.keys td:first-child { white-space: nowrap; padding-right: 14px; width: 1%; }
+kbd {
+  font: 500 0.78rem var(--font-mono); padding: 2px 7px; border-radius: 5px;
+  background: var(--key); border: 1px solid var(--line); border-bottom-width: 2px; color: var(--ink); white-space: nowrap;
+}
+.plus { color: var(--muted); font-size: 0.75rem; margin: 0 2px; }
+
+/* media slots */
+figure.media { margin: 0; min-width: 0; }
+figure.media img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+.slot {
+  aspect-ratio: 16 / 10; max-width: 100%; border-radius: 8px; border: 2px dashed var(--line); background: var(--slot);
+  display: grid; place-content: center; gap: 6px; text-align: center; padding: 16px; color: var(--muted);
+}
+.slot code { font: 500 0.85rem var(--font-mono); color: var(--accent); word-break: break-all; }
+.slot span { font-size: 0.82rem; max-width: 36ch; }
+figure.media figcaption { font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
+.media-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 18px; }
+
+/* extras */
+.extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.extra { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; align-content: start; }
+.extra h3 { font-family: var(--font-display); font-size: 1.12rem; margin: 0; }
+.extra p { margin: 0; color: var(--muted); }
+
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin-top: 18px; max-width: 70ch; }
+.faq { display: grid; gap: 10px; max-width: 75ch; }
+.faq details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq details p { margin: 8px 0 0; color: var(--muted); }
+
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
+footer .wrap { padding-block: 22px; }
+
+@media (max-width: 900px) {
+  .intro { grid-template-columns: 1fr; padding-block: 32px 20px; }
+  .layout { grid-template-columns: 1fr; gap: 24px; }
+  nav.index { position: static; }
+  nav.index ol { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav.index a { background: var(--panel); border: 1px solid var(--line); }
+  .tool-body { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="var(--accent)"/><path d="M9 9h14v14H9z M9 16h14 M16 9v14" fill="none" stroke="var(--accent-ink)" stroke-width="2"/></svg>
+      RetopoQuick
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" id="lang-tr" data-set-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap intro">
+  <div>
+    <h1 class="en">Clean topology on any mesh, <em>right in Edit Mode</em>.</h1>
+    <h1 class="tr">Her modelde temiz topoloji, <em>doğrudan Edit Mode'da</em>.</h1>
+    <p class="en">RetopoQuick adds retopology tools to Blender's toolbar. You draw on your high-poly model, and new low-poly faces stick to its surface.</p>
+    <p class="tr">RetopoQuick, Blender'ın araç çubuğuna retopoloji araçları ekler. Yüksek poligonlu modelinin üzerine çizersin, yeni düşük poligonlu yüzler onun yüzeyine yapışır.</p>
+    <p class="en">This guide shows each tool with a picture and a few short steps.</p>
+    <p class="tr">Bu rehber her aracı bir görsel ve birkaç kısa adımla anlatır.</p>
+    <ul class="facts">
+      <li>Blender 4.2+</li>
+      <li class="en">7 tools</li><li class="tr">7 araç</li>
+      <li class="en">Works on million-polygon models</li><li class="tr">Milyon poligonlu modellerde çalışır</li>
+      <li class="en">Blender's own undo</li><li class="tr">Blender'ın kendi geri alması</li>
+    </ul>
+  </div>
+  <figure class="media" data-file="media/00-overview.png">
+    <span class="en" data-desc>A finished retopology: orange low-poly mesh over a dark high-poly model.</span>
+    <span class="tr" data-desc>Bitmiş bir retopoloji: koyu yüksek poligonlu modelin üstünde turuncu düşük poligonlu ağ.</span>
+  </figure>
+</div>
+
+<div class="wrap layout">
+  <nav class="index" aria-label="Contents">
+    <h2><span class="en">Start</span><span class="tr">Başlangıç</span></h2>
+    <ol>
+      <li><a href="#install"><span class="en">Install</span><span class="tr">Kurulum</span></a></li>
+      <li><a href="#start"><span class="en">First steps</span><span class="tr">İlk adımlar</span></a></li>
+    </ol>
+    <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
+    <ol>
+      <li><a href="#draw">Draw</a></li>
+      <li><a href="#build">Build</a></li>
+      <li><a href="#trace">Trace</a></li>
+      <li><a href="#contour">Contour</a></li>
+      <li><a href="#patch">Patch</a></li>
+      <li><a href="#sculpt">Sculpt</a></li>
+      <li><a href="#relax">Relax</a></li>
+    </ol>
+    <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
+    <ol>
+      <li><a href="#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
+      <li><a href="#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <!-- ============================================================ install -->
+    <section id="install">
+      <h2><span class="en">Install</span><span class="tr">Kurulum</span></h2>
+      <p class="lead en">You install RetopoQuick once, from its zip file.</p>
+      <p class="lead tr">RetopoQuick'i bir kez, zip dosyasından kurarsın.</p>
+      <div class="tool-body" style="padding:0">
+        <ol class="steps">
+          <li><div class="en">In Blender, open <b>Edit › Preferences</b>.</div><div class="tr">Blender'da <b>Edit › Preferences</b> menüsünü aç.</div></li>
+          <li><div class="en">Go to <b>Get Extensions</b>. Open the small arrow menu at the top right.</div><div class="tr"><b>Get Extensions</b> sekmesine geç. Sağ üstteki küçük ok menüsünü aç.</div></li>
+          <li><div class="en">Choose <b>Install from Disk…</b> and pick <code>RetopoQuick_1.0.0.zip</code>.</div><div class="tr"><b>Install from Disk…</b> seç ve <code>RetopoQuick_1.0.0.zip</code> dosyasını göster.</div></li>
+          <li><div class="en">Make sure the RetopoQuick box is ticked. That's it.</div><div class="tr">RetopoQuick kutusunun işaretli olduğunu kontrol et. Hepsi bu.</div></li>
+        </ol>
+        <figure class="media" data-file="media/01-install.png">
+          <span class="en" data-desc>Preferences › Get Extensions › Install from Disk.</span>
+          <span class="tr" data-desc>Preferences › Get Extensions › Install from Disk.</span>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============================================================ start -->
+    <section id="start">
+      <h2><span class="en">First steps</span><span class="tr">İlk adımlar</span></h2>
+      <p class="lead en">RetopoQuick makes a new, empty mesh on top of your model and switches you to Edit Mode.</p>
+      <p class="lead tr">RetopoQuick modelinin üstünde yeni, boş bir ağ oluşturur ve seni Edit Mode'a geçirir.</p>
+      <div class="tool-body" style="padding:0">
+        <ol class="steps">
+          <li><div class="en">Click your high-poly model to select it.</div><div class="tr">Yüksek poligonlu modeline tıklayıp seç.</div></li>
+          <li><div class="en">Open <b>Add › Mesh</b> and choose <b>RetopoQuick</b> at the bottom.</div><div class="tr"><b>Add › Mesh</b> menüsünü aç ve en alttaki <b>RetopoQuick</b>'i seç.</div></li>
+          <li><div class="en">You are now in Edit Mode on the new mesh. The <b>Draw</b> tool is already on.</div><div class="tr">Artık yeni ağın Edit Mode'undasın. <b>Draw</b> aracı zaten seçili.</div></li>
+          <li><div class="en">Pick any tool from the toolbar on the left. They are at the bottom of the list.</div><div class="tr">Soldaki araç çubuğundan istediğin aracı seç. Araçlar listenin en altında.</div></li>
+        </ol>
+        <figure class="media" data-file="media/02-start.gif">
+          <span class="en" data-desc>Select the model, Add › Mesh › RetopoQuick, Edit Mode starts.</span>
+          <span class="tr" data-desc>Modeli seç, Add › Mesh › RetopoQuick, Edit Mode açılır.</span>
+        </figure>
+      </div>
+      <div class="media-row">
+        <figure class="media" data-file="media/03-toolbar.png">
+          <span class="en" data-desc>The seven RetopoQuick tools in the toolbar.</span>
+          <span class="tr" data-desc>Araç çubuğundaki yedi RetopoQuick aracı.</span>
+        </figure>
+        <figure class="media" data-file="media/04-sidebar.png">
+          <span class="en" data-desc>Settings: press N, open the Tool tab, find the RetopoQuick panel.</span>
+          <span class="tr" data-desc>Ayarlar: N'ye bas, Tool sekmesini aç, RetopoQuick panelini bul.</span>
+        </figure>
+      </div>
+      <p class="note en">The settings of the active tool are in the sidebar: press <kbd>N</kbd>, then open the <b>Tool</b> tab. The status bar at the bottom of Blender always shows the keys you can use right now.</p>
+      <p class="note tr">Seçili aracın ayarları yan paneldedir: <kbd>N</kbd>'ye bas, sonra <b>Tool</b> sekmesini aç. Blender'ın altındaki durum çubuğu, o an kullanabileceğin tuşları her zaman gösterir.</p>
+    </section>
+
+    <!-- ============================================================ tools -->
+    <section id="tools-list">
+      <h2><span class="en">The tools</span><span class="tr">Araçlar</span></h2>
+      <p class="lead en">Every tool works on the surface of your model. Most tools create with <kbd>Ctrl</kbd> + click or drag.</p>
+      <p class="lead tr">Her araç modelinin yüzeyinde çalışır. Çoğu araç <kbd>Ctrl</kbd> + tık ya da sürükleme ile oluşturur.</p>
+
+      <div class="tools">
+        <!-- Draw -->
+        <article class="tool" id="draw">
+          <div class="tool-head"><h3>Draw</h3>
+            <p class="what en">Place vertices one by one. Best for faces, details and small fixes.</p>
+            <p class="what tr">Vertexleri tek tek yerleştir. Yüzler, detaylar ve küçük düzeltmeler için en iyisi.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/10-draw.gif">
+              <span class="en" data-desc>Ctrl + click four times: a vertex, an edge, a triangle, then a quad.</span>
+              <span class="tr" data-desc>Ctrl + dört tık: bir vertex, bir kenar, bir üçgen, sonra bir dörtgen.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd>. You see a preview of the next face.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tut. Bir sonraki yüzün önizlemesini görürsün.</li>
+                <li class="en">Click to add a vertex. It joins the selected vertex or edge.</li><li class="tr">Tıklayınca bir vertex eklenir. Seçili vertex ya da kenara bağlanır.</li>
+                <li class="en">Keep clicking: the triangle becomes a quad.</li><li class="tr">Tıklamaya devam et: üçgen dörtgene dönüşür.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add a vertex</span><span class="tr">Vertex ekle</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Over quads: add an edge loop, drag to slide it</span><span class="tr">Dörtgenlerin üstünde: kenar halkası ekle, sürükleyip kaydır</span></td></tr>
+                <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Cut across faces</span><span class="tr">Yüzlerin içinden kes</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move what is under the mouse</span><span class="tr">Farenin altındakini taşı</span></td></tr>
+                <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+          <div class="tool-body" style="padding-top:0">
+            <figure class="media" data-file="media/11-draw-loop-cut.gif">
+              <span class="en" data-desc>Shift over quads: an edge loop is added. Alt: a cut.</span>
+              <span class="tr" data-desc>Dörtgenlerin üstünde Shift: kenar halkası eklenir. Alt: kesme.</span>
+            </figure>
+            <div></div>
+          </div>
+        </article>
+
+        <!-- Build -->
+        <article class="tool" id="build">
+          <div class="tool-head"><h3>Build</h3>
+            <p class="what en">Draw a line and get a strip of quads. Fast for big shapes.</p>
+            <p class="what tr">Bir çizgi çiz, dörtgen şeridi elde et. Büyük şekiller için hızlı.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/12-build.gif">
+              <span class="en" data-desc>Ctrl + drag across the model: a strip of quads follows the stroke.</span>
+              <span class="tr" data-desc>Model üzerinde Ctrl + sürükle: çizgiyi takip eden bir dörtgen şeridi oluşur.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd> and drag over the model.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup model üzerinde sürükle.</li>
+                <li class="en">Let go: the strip is made.</li><li class="tr">Bırak: şerit oluşur.</li>
+                <li class="en">Start or end on another strip to connect them.</li><li class="tr">Başka bir şeritte başlarsan ya da bitirirsen ikisi birleşir.</li>
+                <li class="en">Draw a closed circle to get a ring.</li><li class="tr">Kapalı bir daire çizersen halka elde edersin.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Draw a strip</span><span class="tr">Şerit çiz</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az bölüm</span></td></tr>
+                <tr><td><kbd>F</kbd></td><td><span class="en">Brush size (strip width)</span><span class="tr">Fırça boyutu (şerit genişliği)</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Paint-select quads under the mouse</span><span class="tr">Farenin geçtiği dörtgenleri boyayarak seç</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+          <div class="tool-body" style="padding-top:0">
+            <figure class="media" data-file="media/13-build-segments.gif">
+              <span class="en" data-desc>Shift + wheel over a strip: the number of segments changes live.</span>
+              <span class="tr" data-desc>Şerit üstünde Shift + tekerlek: bölüm sayısı canlı değişir.</span>
+            </figure>
+            <div></div>
+          </div>
+        </article>
+
+        <!-- Trace -->
+        <article class="tool" id="trace">
+          <div class="tool-head"><h3>Trace</h3>
+            <p class="what en">Trace a path to make a row of edges. Bridge two rows into faces.</p>
+            <p class="what tr">Bir yol çizerek kenar dizisi oluştur. İki diziyi yüzlerle köprüle.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/14-trace.gif">
+              <span class="en" data-desc>Ctrl + drag: an edge strip. A second stroke next to it bridges the two.</span>
+              <span class="tr" data-desc>Ctrl + sürükle: kenar dizisi. Yanına ikinci bir çizgi ikisini köprüler.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd> and drag along the form.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup formun boyunca sürükle.</li>
+                <li class="en">Select an edge row and trace a second one: faces fill the space between.</li><li class="tr">Bir kenar dizisini seç ve ikincisini çiz: aradaki boşluk yüzlerle dolar.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Trace an edge strip</span><span class="tr">Kenar dizisi çiz</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az bölüm</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+
+        <!-- Contour -->
+        <article class="tool" id="contour">
+          <div class="tool-head"><h3>Contour</h3>
+            <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
+            <p class="what tr">Boru gibi bir şeklin üzerinden çizgi çekerek etrafında halka oluştur. Kol, bacak, parmak ve boyun için ideal.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/15-contour.gif">
+              <span class="en" data-desc>Ctrl + drag a line across an arm: a loop goes all the way around.</span>
+              <span class="tr" data-desc>Kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd> and drag a line across the tube.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup borunun üzerinden bir çizgi çek.</li>
+                <li class="en">A loop wraps around it, also on the back side.</li><li class="tr">Arka taraf dahil, etrafını bir halka sarar.</li>
+                <li class="en">Cut again further along to add more loops.</li><li class="tr">Daha fazla halka için biraz ileride tekrar kes.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Cut a loop</span><span class="tr">Halka kes</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer points on the loop</span><span class="tr">Halkada daha çok ya da az nokta</span></td></tr>
+                <tr><td><kbd>F</kbd></td><td><span class="en">Bridge the selected loops</span><span class="tr">Seçili halkaları köprüle</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+
+        <!-- Patch -->
+        <article class="tool" id="patch">
+          <div class="tool-head"><h3>Patch</h3>
+            <p class="what en">Fill a closed hole with clean quads. You choose the layout before it is made.</p>
+            <p class="what tr">Kapalı bir deliği temiz dörtgenlerle doldur. Oluşmadan önce düzenini sen seçersin.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/16-patch.gif">
+              <span class="en" data-desc>Alt + click the hole's edge, see the preview, change it with the wheel, press F.</span>
+              <span class="tr" data-desc>Deliğin kenarına Alt + tık, önizlemeyi gör, tekerlekle değiştir, F'ye bas.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en"><kbd>Alt</kbd> + click an edge of the hole. Its border is selected.</li><li class="tr">Deliğin bir kenarına <kbd>Alt</kbd> + tıkla. Sınırı seçilir.</li>
+                <li class="en">A preview of the fill appears. Nothing is made yet.</li><li class="tr">Dolgunun önizlemesi görünür. Henüz hiçbir şey oluşmaz.</li>
+                <li class="en">Try other layouts, then press <kbd>F</kbd> to make it.</li><li class="tr">Başka düzenleri dene, sonra oluşturmak için <kbd>F</kbd>'ye bas.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>F</kbd> / <kbd>Enter</kbd></td><td><span class="en">Make the patch</span><span class="tr">Yamayı oluştur</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Next layout</span><span class="tr">Sonraki düzen</span></td></tr>
+                <tr><td><kbd>=</kbd> / <kbd>-</kbd></td><td><span class="en">More or fewer rings (density)</span><span class="tr">Daha çok ya da az halka (yoğunluk)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Smoothing</span><span class="tr">Yumuşatma</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Flow direction</span><span class="tr">Akış yönü</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move a corner along the border</span><span class="tr">Köşeyi sınır boyunca taşı</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Make a point a corner, or not</span><span class="tr">Bir noktayı köşe yap ya da kaldır</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+
+        <!-- Sculpt -->
+        <article class="tool" id="sculpt">
+          <div class="tool-head"><h3>Sculpt</h3>
+            <p class="what en">Push your new mesh around with a brush. It stays on the surface.</p>
+            <p class="what tr">Yeni ağını bir fırçayla it ve şekillendir. Yüzeyde kalmaya devam eder.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/17-sculpt.gif">
+              <span class="en" data-desc>Drag over the mesh: vertices inside the circle follow the mouse.</span>
+              <span class="tr" data-desc>Ağın üzerinde sürükle: daire içindeki vertexler fareyi takip eder.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Drag over your mesh. The circle shows what moves.</li><li class="tr">Ağının üzerinde sürükle. Daire neyin hareket edeceğini gösterir.</li>
+                <li class="en">Change the brush with <kbd>F</kbd>, <kbd>Shift</kbd> <kbd>F</kbd>, <kbd>Ctrl</kbd> <kbd>F</kbd>.</li><li class="tr">Fırçayı <kbd>F</kbd>, <kbd>Shift</kbd> <kbd>F</kbd>, <kbd>Ctrl</kbd> <kbd>F</kbd> ile ayarla.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Grab and move</span><span class="tr">Tut ve taşı</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Pinch together</span><span class="tr">Bir araya topla</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Spread apart</span><span class="tr">Dışa doğru aç</span></td></tr>
+                <tr><td><kbd>F</kbd></td><td><span class="en">Brush size</span><span class="tr">Fırça boyutu</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Brush strength</span><span class="tr">Fırça gücü</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Brush softness</span><span class="tr">Fırça yumuşaklığı</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+
+        <!-- Relax -->
+        <article class="tool" id="relax">
+          <div class="tool-head"><h3>Relax</h3>
+            <p class="what en">Brush over messy spots to even out the spacing. The shape stays on the model.</p>
+            <p class="what tr">Dağınık yerlerin üzerinden fırçayla geçerek aralıkları eşitle. Şekil modelin üzerinde kalır.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/18-relax.gif">
+              <span class="en" data-desc>Drag over uneven quads: they even out while you brush.</span>
+              <span class="tr" data-desc>Düzensiz dörtgenlerin üzerinde sürükle: fırçaladıkça eşitlenirler.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Drag over the area you want to clean up.</li><li class="tr">Düzeltmek istediğin bölgenin üzerinde sürükle.</li>
+                <li class="en">Hold <kbd>Shift</kbd> to relax only what is selected.</li><li class="tr">Sadece seçili kısmı gevşetmek için <kbd>Shift</kbd>'i basılı tut.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Relax</span><span class="tr">Gevşet</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Relax the selection only</span><span class="tr">Sadece seçimi gevşet</span></td></tr>
+                <tr><td><kbd>F</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>F</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Size, strength, softness</span><span class="tr">Boyut, güç, yumuşaklık</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================ helpers -->
+    <section id="helpers">
+      <h2><span class="en">Helpers</span><span class="tr">Yardımcılar</span></h2>
+      <p class="lead en">These work with every tool. You find them in the sidebar (<kbd>N</kbd> › Tool › RetopoQuick).</p>
+      <p class="lead tr">Bunlar her araçla çalışır. Yan panelde bulursun (<kbd>N</kbd> › Tool › RetopoQuick).</p>
+      <div class="extras">
+        <div class="extra">
+          <h3>Retopology View</h3>
+          <figure class="media" data-file="media/20-retopology-view.png">
+            <span class="en" data-desc>Before and after: dark model, orange mesh always in front.</span>
+            <span class="tr" data-desc>Önce ve sonra: koyu model, her zaman önde duran turuncu ağ.</span>
+          </figure>
+          <p class="en">One click makes your model dark and your new mesh orange and always visible. It also hides the floor, axes, 3D cursor and object origins. Click again to get your view back.</p>
+          <p class="tr">Tek tıkla model koyulaşır, yeni ağın turuncu olur ve hep görünür kalır. Zemini, eksenleri, 3D imleci ve obje merkezlerini de gizler. Görünümünü geri almak için tekrar tıkla.</p>
+        </div>
+        <div class="extra">
+          <h3>Symmetry</h3>
+          <figure class="media" data-file="media/21-symmetry.png">
+            <span class="en" data-desc>Work on one side, the other side follows. The line shows the middle.</span>
+            <span class="tr" data-desc>Bir tarafta çalış, diğer taraf takip eder. Çizgi ortayı gösterir.</span>
+          </figure>
+          <p class="en">Press <b>Add Symmetry</b>. Everything you make on one side is mirrored to the other. Choose the X, Y or Z axis in the same panel.</p>
+          <p class="tr"><b>Add Symmetry</b>'ye bas. Bir tarafta yaptığın her şey diğer tarafa yansır. X, Y ya da Z eksenini aynı panelden seç.</p>
+        </div>
+        <div class="extra">
+          <h3>Topology Diagnostics</h3>
+          <figure class="media" data-file="media/22-diagnostics.png">
+            <span class="en" data-desc>N-gons in red, triangles in yellow.</span>
+            <span class="tr" data-desc>N-gonlar kırmızı, üçgenler sarı.</span>
+          </figure>
+          <p class="en">Faces with more than four sides turn red. Triangles turn yellow. The colors update while you work, so you can fix problems right away.</p>
+          <p class="tr">Dörtten fazla kenarı olan yüzler kırmızı olur. Üçgenler sarı olur. Renkler sen çalışırken güncellenir, böylece sorunları hemen düzeltebilirsin.</p>
+        </div>
+        <div class="extra">
+          <h3>Smart Fill</h3>
+          <figure class="media" data-file="media/23-smart-fill.gif">
+            <span class="en" data-desc>Hover an empty closed area: a ghost fill appears. Double-click to keep it.</span>
+            <span class="tr" data-desc>Boş, kapalı bir alanın üzerine gel: hayalet bir dolgu görünür. Tutmak için çift tıkla.</span>
+          </figure>
+          <p class="en">Move the mouse into an empty area that has a closed border. A ghost fill shows. Double-click to make it, or press <kbd>Esc</kbd> to hide it.</p>
+          <p class="tr">Fareyi sınırı kapalı boş bir alanın içine götür. Hayalet bir dolgu görünür. Oluşturmak için çift tıkla, gizlemek için <kbd>Esc</kbd>'ye bas.</p>
+        </div>
+        <div class="extra">
+          <h3>Curve</h3>
+          <figure class="media" data-file="media/24-curve.gif">
+            <span class="en" data-desc>Alt + C shows handles; drag them to bend a strip.</span>
+            <span class="tr" data-desc>Alt + C tutamaçları gösterir; şeridi bükmek için onları sürükle.</span>
+          </figure>
+          <p class="en">Press <kbd>Alt</kbd> + <kbd>C</kbd> to show curve handles on the selection. Drag a handle to bend the whole strip smoothly.</p>
+          <p class="tr">Seçimde eğri tutamaçlarını göstermek için <kbd>Alt</kbd> + <kbd>C</kbd>'ye bas. Tüm şeridi yumuşakça bükmek için bir tutamacı sürükle.</p>
+        </div>
+        <div class="extra">
+          <h3>Repair</h3>
+          <figure class="media" data-file="media/25-repair.png">
+            <span class="en" data-desc>The Repair and Topology Health panel.</span>
+            <span class="tr" data-desc>Repair and Topology Health paneli.</span>
+          </figure>
+          <p class="en">Open <b>Repair and Topology Health</b> to find and fix common problems in your new mesh.</p>
+          <p class="tr">Yeni ağındaki yaygın sorunları bulup düzeltmek için <b>Repair and Topology Health</b> panelini aç.</p>
+        </div>
+      </div>
+      <p class="note en">You can pick the main color in the RetopoQuick panel: <b>Green</b>, <b>Blue</b> or <b>Orange</b>.</p>
+      <p class="note tr">Ana rengi RetopoQuick panelinden seçebilirsin: <b>Green</b>, <b>Blue</b> ya da <b>Orange</b>.</p>
+    </section>
+
+    <!-- ============================================================ faq -->
+    <section id="faq">
+      <h2><span class="en">Questions</span><span class="tr">Sorular</span></h2>
+      <div class="faq">
+        <details>
+          <summary><span class="en">How do I undo?</span><span class="tr">Nasıl geri alırım?</span></summary>
+          <p class="en">Use Blender's normal undo: <kbd>Ctrl</kbd> + <kbd>Z</kbd>. Redo is <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>.</p>
+          <p class="tr">Blender'ın normal geri alması: <kbd>Ctrl</kbd> + <kbd>Z</kbd>. İleri almak için <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>.</p>
+        </details>
+        <details>
+          <summary><span class="en">My model is very heavy. Will it work?</span><span class="tr">Modelim çok ağır. Çalışır mı?</span></summary>
+          <p class="en">Yes. RetopoQuick is built for models with millions of polygons. Turn on Retopology View to keep the viewport fast and clear.</p>
+          <p class="tr">Evet. RetopoQuick milyonlarca poligonlu modeller için yapıldı. Görünümü hızlı ve net tutmak için Retopology View'u aç.</p>
+        </details>
+        <details>
+          <summary><span class="en">Can I use Blender's own tools at the same time?</span><span class="tr">Blender'ın kendi araçlarını aynı anda kullanabilir miyim?</span></summary>
+          <p class="en">Yes. You are in normal Edit Mode. Switch to any Blender tool and back whenever you like.</p>
+          <p class="tr">Evet. Normal Edit Mode'dasın. İstediğin zaman herhangi bir Blender aracına geçip geri dönebilirsin.</p>
+        </details>
+        <details>
+          <summary><span class="en">Where do I change the keys?</span><span class="tr">Tuşları nereden değiştiririm?</span></summary>
+          <p class="en">In the sidebar: <kbd>N</kbd> › Tool › RetopoQuick › <b>Keymap</b>.</p>
+          <p class="tr">Yan panelde: <kbd>N</kbd> › Tool › RetopoQuick › <b>Keymap</b>.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span class="en">RetopoQuick is based on RetopoFlow by CG Cookie / Orange Turbine and is free software under the GNU GPL.</span>
+    <span class="tr">RetopoQuick, CG Cookie / Orange Turbine'in RetopoFlow'u temel alınarak yapılmıştır ve GNU GPL lisanslı özgür yazılımdır.</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // language: saved choice, else the browser's language
+  var root = document.documentElement;
+  var saved = null;
+  try { saved = localStorage.getItem('rq-guide-lang'); } catch (e) {}
+  var nav = (navigator.language || 'en').toLowerCase();
+  setLang(saved || (nav.indexOf('tr') === 0 ? 'tr' : 'en'));
+  function setLang(l) {
+    root.setAttribute('data-lang', l);
+    root.setAttribute('lang', l);
+    document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-set-lang') === l));
+    });
+    try { localStorage.setItem('rq-guide-lang', l); } catch (e) {}
+  }
+  document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+    b.addEventListener('click', function () { setLang(b.getAttribute('data-set-lang')); });
+  });
+
+  // media: the picture if its file is there, otherwise a slot that names the file to add
+  document.querySelectorAll('figure.media').forEach(function (fig) {
+    var file = fig.getAttribute('data-file');
+    var descs = Array.prototype.slice.call(fig.querySelectorAll('[data-desc]'));
+    var img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = descs.length ? descs[0].textContent : file;
+    var cap = document.createElement('figcaption');
+    descs.forEach(function (d) { d.removeAttribute('data-desc'); cap.appendChild(d); });
+    function slot() {
+      if (fig.querySelector('.slot')) return;
+      img.remove();
+      var s = document.createElement('div');
+      s.className = 'slot';
+      var c = document.createElement('code'); c.textContent = file;
+      s.appendChild(c);
+      var kind = document.createElement('span');
+      kind.textContent = /\.gif$/i.test(file) ? 'GIF' : 'PNG';
+      s.appendChild(kind);
+      fig.insertBefore(s, cap);
+    }
+    img.addEventListener('error', slot);
+    img.src = file;
+    fig.appendChild(img);
+    fig.appendChild(cap);
+  });
+})();
+</script>
+</body>
+</html>
