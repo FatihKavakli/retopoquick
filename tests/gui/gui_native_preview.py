@@ -355,6 +355,40 @@ def curve_phase():
     yield 0.4
 
 
+def paint_phase():
+    '''Build: Shift drag over quads selects the strip it crosses (the session's selection painting).'''
+    yield from use('retopoquick.build')
+    win, area, region = view3d()
+    obj = bpy.data.objects['pv_target']
+    bm = bmesh.from_edit_mesh(obj.data)
+    for f in bm.faces: f.select = False
+    for e in bm.edges: e.select = False
+    for v in bm.verts: v.select = False
+    bmesh.update_edit_mesh(obj.data)
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='nothing selected')
+    # face centers of one row, from left to right
+    yc = min((f.calc_center_median().y for f in bm.faces), key=lambda y: abs(y - 0.17))
+    row = sorted((f for f in bm.faces if abs(f.calc_center_median().y - yc) < 0.1), key=lambda f: f.calc_center_median().x)
+    cs = [f.calc_center_median() for f in row]
+    a, b = P(cs[0].x, cs[0].y), P(cs[3].x, cs[3].y)
+    ev('MOUSEMOVE', 'NOTHING', a); yield 0.1
+    ev('LEFT_SHIFT', 'PRESS', a, shift=True); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', a, shift=True); yield 0.1
+    for i in range(1, 11):
+        ev('MOUSEMOVE', 'NOTHING', (a[0] + (b[0] - a[0]) * i / 10, a[1] + (b[1] - a[1]) * i / 10), shift=True); yield 0.05
+    ev('LEFTMOUSE', 'RELEASE', b, shift=True); yield 0.1
+    ev('LEFT_SHIFT', 'RELEASE', b); yield 0.3
+    bm = bmesh.from_edit_mesh(bpy.data.objects['pv_target'].data)
+    sel = [f for f in bm.faces if f.select]
+    centers = sorted(round(f.calc_center_median().x, 2) for f in sel)
+    record('Build: Shift drag over quads selects the strip it crossed (selection painting)',
+           len(sel) == 4 and all(abs(f.calc_center_median().y - yc) < 0.1 for f in sel), {'selected faces': len(sel), 'x': centers})
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo()
+    yield 0.3
+
+
 def driver():
     scene()
     yield 0.5
@@ -385,6 +419,7 @@ def driver():
     yield from cancel_phase()
     yield from switch_phase()
     yield from hover_phase('retopoquick.patch', 'Patch')
+    yield from paint_phase()
     yield from curve_phase()
     yield from brush_phase('retopoquick.sculpt', 'Sculpt')
     yield from brush_phase('retopoquick.relax', 'Relax')

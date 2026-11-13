@@ -128,3 +128,20 @@ The user reported, after trying the fix above:
     - `gui_input_events` 33 / 33 (hover 0.46 ms)
     - `gui_native_preview` 29 / 29
     - `gui_curve_handles` 19 / 19
+
+## Selection painting (Build: Shift drag over quads)
+
+- **Reported:** in RetopoFlow, Shift + LMB drag in Build selected the quads the mouse crossed (a quick strip selection).
+- **Cause:**
+  - The session's `setup_smart_selection_painting` was a stub natively, so drags were left to Blender's box select.
+  - It is used by Build, Draw, Contour, Patch, Trace and Knife.
+- **Restored in `core/context.py` from the session's code** (`rf_fsm.py` at `c34d98c`):
+  - A drag that starts on an element selects the connected path from it to the element under the mouse.
+  - Shift adds to the selection; a plain drag starts from an empty selection.
+  - Escape cancels.
+  - It runs in the context, as the curve handles do: the gesture stays open until the release.
+  - A drag that starts on nothing stays Blender's own box select. The session switched to its Select tool there, which the native tools do not have.
+- **Tests:**
+  - `gui_native_preview`: Shift drag over 4 quads of a row selects those 4.
+  - Rerun: `gui_native_preview` 30 / 30, `native_build` 10 / 10, `native_draw` 16 / 16, `native_trace` 9 / 9, `native_contour` 8 / 8, `native_patch` 7 / 7, `input_events` 33 / 33.
+  - No full run.

@@ -354,10 +354,97 @@ class RQToolContext(
         NativePie.callback = callback
         bpy.ops.wm.call_menu_pie(name=RETOPOQUICK_MT_pie.bl_idname)
 
-    def setup_smart_selection_painting(self, *args, **kwargs):
-        # selection painting is the session's own state; natively a drag on empty space is
-        # Blender's own box select (the tool keymap passes it on)
-        return None
+    def setup_smart_selection_painting(self, bmelem_types, *, use_select_tool=False, selecting=True, deselect_all=False,
+                                       fn_filter_bmelem=None, kwargs_select=None, kwargs_deselect=None, kwargs_filter=None, **kwargs):
+        '''Selection painting (the session's): a drag that starts on an element selects the connected
+        path from it to the element under the mouse (Build: Shift drag over quads selects a strip).
+        Natively it runs in the context, as the curve handles do: feed() drives it until the
+        release. A drag that starts on nothing is Blender's own (box select): the session switched
+        to its Select tool there.'''
+        from collections import deque
+        from functools import partial
+        from ..geometry.mesh_wrapper import RQVert, RQEdge, RQFace
+        vis_accel = self.get_accel_visible()
+        kwargs_filter, kwargs_select, kwargs_deselect = kwargs_filter or {}, kwargs_select or {}, kwargs_deselect or {}
+
+        def fn_filter(bmelem):
+            if not bmelem: return False
+            return True if not fn_filter_bmelem else fn_filter_bmelem(bmelem, **kwargs_filter)
+
+        def get_bmelem(*a, **kw):
+            for kind, nearest in (('vert', self.accel_nearest2D_vert), ('edge', self.accel_nearest2D_edge), ('face', self.accel_nearest2D_face)):
+                if kind in bmelem_types:
+                    bmelem, _ = nearest(*a, vis_accel=vis_accel, **kw)
+                    if fn_filter(bmelem): return bmelem
+            return None
+
+        bmelem_first = get_bmelem(max_dist=options['select dist'])
+        if not bmelem_first: return None
+        bmelem_type, vis_elems = {
+            RQVert: ('vert', self.accel_vis_verts),
+            RQEdge: ('edge', self.accel_vis_edges),
+            RQFace: ('face', self.accel_vis_faces),
+        }[type(bmelem_first)]
+        bmelem_types = {bmelem_type}
+        selecting |= not bmelem_first.select
+        kwargs.update(kwargs_select if selecting else kwargs_deselect)
+        if selecting: kwargs['only'] = False
+        # walk from the first element to all connected visible geometry
+        path_to_first, working = {}, deque()
+        def add(frm, to):
+            if to not in vis_elems or to in path_to_first or not fn_filter(to): return
+            working.append((frm, to))
+        add(None, bmelem_first)
+        while working:
+            frm, el = working.popleft()
+            if el in path_to_first: continue
+            path_to_first[el] = frm
+            if bmelem_type == 'vert':
+                for e in el.link_edges:
+                    for v in e.verts: add(el, v)
+            elif bmelem_type == 'edge':
+                for v in el.verts:
+                    for e in v.link_edges: add(el, e)
+            else:
+                for e in el.edges:
+                    for f in e.link_faces: add(el, f)
+        fn_select = partial((self.select if selecting else self.deselect), **kwargs)
+        self._paint = Dict(fn_get_bmelem=get_bmelem, path_to_first=path_to_first, fn_select=fn_select,
+                           previous_selection=[], last_bmelem=bmelem_first)
+        self.undo_push('smart select' if selecting else 'smart deselect')
+        if deselect_all: self.deselect_all()
+        fn_select(bmelem_first)
+        self.set_accel_defer(True)
+        return None             # (the tool stays where it is; the context paints until the release)
+
+    def _paint_update(self):
+        opts = self._paint
+        bmelem = opts.fn_get_bmelem()
+        if not bmelem or bmelem not in opts.path_to_first or bmelem == opts.last_bmelem: return
+        opts.last_bmelem = bmelem
+        for (bme, sel) in opts.previous_selection: bme.select = sel
+        current = []
+        while bmelem:
+            current.append(bmelem)
+            bmelem = opts.path_to_first[bmelem]
+        opts.previous_selection = [(b, b.select) for b in current]
+        opts.fn_select(current)
+
+    def _paint_step(self):
+        '''One event of selection painting; False when it ended.'''
+        if self.actions.pressed('cancel'):
+            self.undo_cancel()
+            self.actions.unuse('select paint', ignoremods=True, ignoremulti=True)
+            self.actions.unuse('select paint add', ignoremods=True, ignoremulti=True)
+            return False
+        if not self.actions.using({'select paint', 'select paint add'}, ignoremods=True):
+            return False
+        if self.actions.mousemove: self._paint_update()
+        return True
+
+    def _paint_end(self):
+        self._paint = None
+        self.set_accel_defer(False)
 
     # ------------------------------------------------------------------ events
 
@@ -395,6 +482,9 @@ class RQToolContext(
             if tool.rfwidget: tool.rfwidget._callback_widget('target change')
         # the shared curve handles (Build: on), then Smart Fill (hover an empty closed region: ghost fill,
         # double-click creates it) see the event before the tool, as in the session
+        if getattr(self, '_paint', None) is not None:
+            if not self._paint_step(): self._paint_end()
+            return self._handled()
         if self._ch_state:
             if _state_fn(RQContext_CurveHandles.ch_drag_main)(self) == 'main':
                 _state_fn(RQContext_CurveHandles.ch_drag_exit)(self)
@@ -543,7 +633,7 @@ class RQToolContext(
     def tool_idle(self):
         tool = self.rftool
         if tool is None: return True
-        if self._ch_state: return False
+        if self._ch_state or getattr(self, '_paint', None) is not None: return False
         w = tool.rfwidget
         return tool._fsm.state in HOVER_STATES.get(tool.name, {'main'}) and (w is None or w._fsm.state == 'main')
 
