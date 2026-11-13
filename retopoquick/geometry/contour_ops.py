@@ -86,6 +86,7 @@ class Surface:
         self.bvh = BVHTree.FromPolygons(self.V.tolist(), self.T.tolist(), all_triangles=True)
         ext = self.V.max(axis=0) - self.V.min(axis=0) if len(self.V) else np.ones(3)
         self.size = float(np.linalg.norm(ext)) or 1.0
+        if len(self.T): self.tri_bounds()        # (once, with the surface: every section uses them)
 
     @classmethod
     def from_parts(cls, parts):
@@ -124,6 +125,55 @@ class Surface:
         loc, nrm, idx, dist = self.bvh.find_nearest(Vector(p))
         return None if loc is None else (loc, nrm, idx, dist)
 
+    def tri_bounds(self):
+        '''Bounding sphere (centre, radius) of every triangle, computed once (a plane can only
+        cross or come within r of a triangle whose sphere it comes within r of).'''
+        b = getattr(self, '_tri_bounds', None)
+        if b is None:
+            A, B, Cc = self.V[self.T[:, 0]], self.V[self.T[:, 1]], self.V[self.T[:, 2]]
+            C = (A + B + Cc) / 3.0
+            R = np.sqrt(np.maximum(np.maximum(((A - C) ** 2).sum(axis=1), ((B - C) ** 2).sum(axis=1)), ((Cc - C) ** 2).sum(axis=1)))
+            b = self._tri_bounds = (C, R)
+        return b
+
+    def near_plane(self, origin, normal, dist):
+        '''Indices of the triangles that may come within `dist` of the plane (a superset).'''
+        C, R = self.tri_bounds()
+        n = np.asarray(normal, dtype=np.float64)
+        d = (C - np.asarray(origin, dtype=np.float64)) @ n
+        return np.nonzero(np.abs(d) <= R + dist)[0]
+
+    def slab(self, origin, normal, dist):
+        '''The surface as seen from the plane (origin, normal), answering from the triangles within
+        `dist` of it only, with the same results as the whole surface for points of the plane:
+        - nearest(p): the nearest triangle of a point of the plane at distance <= dist is within
+          dist of the plane, so it is in the slab; a farther answer is asked of the whole surface
+        - raycast(p, d) with p and d in the plane: every triangle such a ray can hit crosses the
+          plane, so it is in the slab'''
+        ids = self.near_plane(origin, normal, dist)
+        return _Slab(self, ids, dist) if len(ids) else self
+
+
+class _Slab:
+    def __init__(self, surface, ids, dist):
+        T = surface.T[ids]
+        used, inv = np.unique(T, return_inverse=True)
+        self.V, self.T = surface.V[used], inv.reshape(-1, 3)
+        self.bvh = BVHTree.FromPolygons(self.V.tolist(), self.T.tolist(), all_triangles=True)
+        self.size, self.reach, self.whole = surface.size, dist, surface
+
+    def find_nearest(self, p):
+        r = self.bvh.find_nearest(p)
+        return r if (r[0] is not None and r[3] <= self.reach) else self.whole.bvh.find_nearest(p)
+
+    def nearest(self, p):
+        loc, nrm, idx, dist = self.find_nearest(Vector(p))
+        return None if loc is None else (loc, nrm, idx, dist)
+
+    def raycast(self, o, d, max_dist=1.0e30):
+        loc, nrm, idx, dist = self.bvh.ray_cast(Vector(o), Vector(d).normalized(), max_dist)
+        return None if loc is None else (loc, nrm, idx, dist)
+
 
 def plane_basis(n):
     n = Vector(n).normalized()
@@ -147,28 +197,41 @@ def slice_walk(surface, origin, normal, start):
     t0 = time.perf_counter()
     o, n = Vector(origin), Vector(normal).normalized()
     V, T = surface.V, surface.T
-    s = (V - np.asarray(o)) @ np.asarray(n)
-    s[np.abs(s) < 1e-9 * surface.size] = 0.0                  # on the plane: counts as + side
+    # only triangles whose bounding sphere reaches the plane can cross it (a triangle with a vertex
+    # within the on-plane tolerance counts as crossing: the margin covers it); the plane distances
+    # are needed at their vertices only
+    cand = surface.near_plane(o, n, 2e-9 * surface.size)
+    vs = np.unique(T[cand])
+    s = np.zeros(len(V))
+    s[vs] = (V[vs] - np.asarray(o)) @ np.asarray(n)
+    s[vs[np.abs(s[vs]) < 1e-9 * surface.size]] = 0.0          # on the plane: counts as + side
     neg = s < 0
-    tn = neg[T]
+    tn = neg[T[cand]]
     cross = tn.any(axis=1) & ~tn.all(axis=1)
-    ids = np.nonzero(cross)[0]
+    ids = cand[cross]
     if len(ids) == 0: raise ContourError('the plane does not cross the surface')
-    # crossing points of every crossing triangle, keyed exactly (edge or vertex on the plane)
+    # crossing points of every crossing triangle, keyed exactly (edge or vertex on the plane); the
+    # per-edge values are computed for all triangles at once, in the same order and arithmetic
+    A = T[ids]
+    edges = []
+    for p_, q_ in ((0, 1), (1, 2), (2, 0)):
+        i, j = A[:, p_], A[:, q_]
+        hit = neg[i] != neg[j]
+        lo, hi = np.minimum(i, j), np.maximum(i, j)
+        slo, shi = s[lo], s[hi]
+        kind = np.where(slo == 0.0, 1, np.where(shi == 0.0, 2, 0))       # 1: vertex lo, 2: vertex hi, 0: edge
+        with np.errstate(divide='ignore', invalid='ignore'):
+            f = slo / (slo - shi)
+        P = np.where((kind == 1)[:, None], V[lo], np.where((kind == 2)[:, None], V[hi], V[lo] + (V[hi] - V[lo]) * f[:, None]))
+        edges.append((hit.tolist(), lo.tolist(), hi.tolist(), kind.tolist(), P.tolist()))
     segs = []                                                # (keyA, keyB, pA, pB, tri)
-    for t in ids.tolist():
-        a, b, c = T[t]
+    for r, t in enumerate(ids.tolist()):
         pts = []
-        for i, j in ((a, b), (b, c), (c, a)):
-            if neg[i] == neg[j]: continue
-            lo, hi = (i, j) if i < j else (j, i)
-            slo, shi = s[lo], s[hi]
-            if slo == 0.0: key, p = ('v', lo), V[lo]
-            elif shi == 0.0: key, p = ('v', hi), V[hi]
-            else:
-                f = slo / (slo - shi)
-                key, p = ('e', lo, hi), V[lo] + (V[hi] - V[lo]) * f
-            pts.append((key, p))
+        for hit, lo, hi, kind, P in edges:
+            if not hit[r]: continue
+            k = kind[r]
+            key = ('v', lo[r]) if k == 1 else (('v', hi[r]) if k == 2 else ('e', lo[r], hi[r]))
+            pts.append((key, P[r]))
         if len(pts) == 2 and pts[0][0] != pts[1][0]:
             segs.append((pts[0][0], pts[1][0], pts[0][1], pts[1][1], t))
     if not segs: raise ContourError('the plane only touches the surface')
@@ -216,7 +279,7 @@ def slice_walk(surface, origin, normal, start):
 
 # ----------------------------------------------------------------------------- SDF
 
-def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outward=None, max_nodes=400000):
+def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outward=None, max_nodes=400000, slab=None):
     '''
     Section through a distance field in the cut plane. The unsigned distance to the surface is
     sampled (BVH) on a grid of cell grid_size / 2**subdivisions, only in the narrow band of
@@ -233,6 +296,8 @@ def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outw
     h = float(grid_size) / (2 ** max(0, int(subdivisions)))
     iso, band = float(grid_size) * 0.5, float(grid_size)
     base = _in_plane(start, o, n)
+    if slab is None: slab = surface.slab(o, n, sdf_reach(grid_size))
+    surface = slab                  # (the same answers for points of the plane, see Surface.slab)
     near = surface.nearest(base)
     if near is None: raise ContourError('SDF: no surface')
     if near[3] > iso:
@@ -246,24 +311,32 @@ def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outw
     if out.length < 1e-12: out = u.copy()
     out.normalize()
     node_cache = {}
+    # the distance samples on the triangles near the plane only: a node of a cell the band keeps is
+    # within band + h*sqrt(2) of the surface, so its nearest triangle is in the slab (same value); a
+    # node the slab puts farther than its thickness is asked of the whole surface (exact again)
+    near_fn = surface.find_nearest if isinstance(surface, _Slab) else surface.bvh.find_nearest
     def node(i, j):
         key = (i, j)
         val = node_cache.get(key)
         if val is None:
-            r = surface.nearest(base + u * (i * h) + v * (j * h))
-            val = (r[3] if r is not None else 1.0e30) - iso
+            q = base + u * (i * h) + v * (j * h)
+            r = near_fn(q)
+            val = (r[3] if r[0] is not None else 1.0e30) - iso
             node_cache[key] = val
         return val
     # flood fill of the band, from the start cell
     start_cell = (0, 0)
     cells, queue, seen = [], [start_cell], {start_cell}
+    get = node_cache.get
     while queue:
         i, j = queue.pop()
-        c = (node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1))
+        i1, j1 = i + 1, j + 1
+        c = (get((i, j)) if (i, j) in node_cache else node(i, j), get((i1, j)) if (i1, j) in node_cache else node(i1, j),
+             get((i1, j1)) if (i1, j1) in node_cache else node(i1, j1), get((i, j1)) if (i, j1) in node_cache else node(i, j1))
         if min(c) + iso > band and (i, j) != start_cell: continue
         cells.append((i, j, c))
         if len(node_cache) > max_nodes: raise ContourError('SDF: too many grid samples (grid size too small for this cut)')
-        for nb in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+        for nb in ((i1, j), (i - 1, j), (i, j1), (i, j - 1)):
             if nb not in seen:
                 seen.add(nb); queue.append(nb)
     # marching squares on the band; crossing points keyed by grid edge (shared exactly)
@@ -273,6 +346,8 @@ def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outw
     def P(i, j): return base + u * (i * h) + v * (j * h)
     segs = []
     for i, j, (f00, f10, f11, f01) in cells:
+        s00 = f00 < 0
+        if s00 == (f10 < 0) == (f11 < 0) == (f01 < 0): continue      # (no iso-line in this cell)
         corners = [((i, j), f00), ((i + 1, j), f10), ((i + 1, j + 1), f11), ((i, j + 1), f01)]
         edges = [(('h', i, j), 0, 1), (('v', i + 1, j), 1, 2), (('h', i, j + 1), 3, 2), (('v', i, j), 0, 3)]
         xs = []
@@ -318,6 +393,12 @@ def slice_sdf(surface, origin, normal, start, *, grid_size, subdivisions=2, outw
             'ms': (time.perf_counter() - t0) * 1000}
     if not closed: info['stop'] = 'open iso-line'
     return pts, closed, info
+
+
+def sdf_reach(grid_size):
+    '''How far from the plane SDF looks: its samples (band + a cell) and its snaps (up to 3 x their
+    distance 3 x grid size) stay within it.'''
+    return 9.0 * float(grid_size)
 
 
 def _snap_sdf(surface, p, o, n, d0):
@@ -440,9 +521,10 @@ def section(surface, method, origin, normal, start, *, grid_size=None, subdivisi
         return slice_walk(surface, origin, normal, start)
     if method == 'SDF':
         if not grid_size: grid_size = surface.size * 0.01
+        slab = surface.slab(Vector(origin), Vector(normal).normalized(), sdf_reach(grid_size))
         pts, closed, info = slice_sdf(surface, origin, normal, start, grid_size=grid_size,
-                                      subdivisions=subdivisions, outward=outward)
-        snap = snap_for('SDF', surface, origin, normal, grid_size=grid_size)
+                                      subdivisions=subdivisions, outward=outward, slab=slab)
+        snap = snap_for('SDF', slab, origin, normal, grid_size=grid_size)
     else:
         c = volume_center(surface, view_rays, origin, normal) if view_rays else None
         if c is None: c = _in_plane(start, Vector(origin), Vector(normal).normalized())
