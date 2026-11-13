@@ -91,3 +91,5 @@ Reported by the user: with sources of millions of triangles, Blender froze and c
 
   Turning it off puts each one back as it was.
 - **Tests:** `gui_retopology_view` 7 / 7, `gui_native_ui` 15 / 15, B `test_retopology_view` 3 / 3, U pass.
+
+- **Retopology View also hides** the overlay Extras, the 3D cursor and the object origins. They are put back when it is turned off. Tests: `gui_retopology_view` 7 / 7, B 3 / 3.

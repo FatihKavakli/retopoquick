@@ -51,7 +51,8 @@ def driver():
     win, area, region = view3d()
     sp = area.spaces.active
     before = (sp.shading.type, sp.shading.color_type, sp.overlay.show_retopology, tuple(src.color), tuple(tgt.color), tgt.show_in_front)
-    extras = lambda: (sp.shading.show_specular_highlight, sp.overlay.show_floor, sp.overlay.show_axis_x, sp.overlay.show_axis_y, sp.overlay.show_axis_z)
+    extras = lambda: (sp.shading.show_specular_highlight, sp.overlay.show_floor, sp.overlay.show_axis_x, sp.overlay.show_axis_y, sp.overlay.show_axis_z,
+                      sp.overlay.show_extras, sp.overlay.show_cursor, sp.overlay.show_object_origins)
     extras0 = extras()
     R = sys.modules['retopoquick.ui.retopology_view']
     with bpy.context.temp_override(window=win, area=area, region=region):
@@ -63,8 +64,8 @@ def driver():
            {'shading': (sp.shading.type, sp.shading.color_type), 'retopology overlay': sp.overlay.show_retopology})
     # the header button shows it on (the operator's depress state reads the scene)
     record('the header / panel button shows the state', R.is_on(bpy.context.scene), {})
-    record('Retopology View on: no specular highlights on the sources, no floor grid, no X / Y / Z axes (as in Sculpt Mode)',
-           extras() == (False, False, False, False, False), {'specular, floor, x, y, z': extras()})
+    record('Retopology View on: no specular highlights, floor grid, X / Y / Z axes, extras, 3D cursor or object origins',
+           extras() == (False,) * 8, {'specular, floor, x, y, z, extras, cursor, origins': extras()})
     opts = sys.modules['retopoquick.config.options'].options
     record("the retopology mesh has the color theme's color: Orange by default (the main color)",
            opts['color theme'] == 'Orange' and tgt.color[0] > 0.9 and tgt.color[2] < 0.4, {'theme': opts['color theme'], 'color': [round(c, 3) for c in tgt.color]})
@@ -72,7 +73,7 @@ def driver():
         bpy.ops.retopoquick.retopology_view()
     yield 0.3
     after = (sp.shading.type, sp.shading.color_type, sp.overlay.show_retopology, tuple(src.color), tuple(tgt.color), tgt.show_in_front)
-    record('Retopology View off: specular, floor and axes back as they were', extras() == extras0, {'before': extras0, 'after': extras()})
+    record('Retopology View off: specular, floor, axes, extras, cursor and origins back as they were', extras() == extras0, {'before': extras0, 'after': extras()})
     record('Retopology View off: the view and the objects exactly as before',
            after[:3] == before[:3] and close(after[3], before[3]) and close(after[4], before[4]) and after[5] == before[5] and not R.is_on(bpy.context.scene),
            {'before': [str(x) for x in before], 'after': [str(x) for x in after]})

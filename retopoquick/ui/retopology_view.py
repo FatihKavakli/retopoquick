@@ -5,7 +5,8 @@
 Retopology View: one toggle for a view made for retopology.
 
 - the 3D Views: Solid shading with object colors, no specular highlights (the sources reflected
-  too much), no floor grid and no X / Y / Z axes (as in Sculpt Mode), Blender's Retopology overlay on
+  too much), no floor grid, no X / Y / Z axes (as in Sculpt Mode), no extras, 3D cursor or object
+  origins, Blender's Retopology overlay on
 - the sources (the other visible meshes): dark
 - the retopology mesh (the edit object): the color theme's color (Orange: RetopoQuick's main
   color), always in front
@@ -58,7 +59,8 @@ def _sources(target):
 # what is changed: (attribute, value) per kind
 SPACE_SET = [('shading.type', 'SOLID'), ('shading.color_type', 'OBJECT'), ('shading.show_specular_highlight', False),
              ('overlay.show_floor', False), ('overlay.show_axis_x', False), ('overlay.show_axis_y', False),
-             ('overlay.show_axis_z', False), ('overlay.show_retopology', True)]
+             ('overlay.show_axis_z', False), ('overlay.show_extras', False), ('overlay.show_cursor', False),
+             ('overlay.show_object_origins', False), ('overlay.show_retopology', True)]
 
 
 def target_color():
