@@ -1660,7 +1660,11 @@ class RQTarget(RQMesh):
 
     def clean(self):
         super().clean()
-        if self.write_deferred: return
+        # (the deferral is for an object-backed target, whose write is a full to_mesh. The native
+        # tools edit Blender's edit mesh, which Blender draws: deferring it hid every drag (Sculpt,
+        # Relax, moves, curve handles, Contour slide) until the release. Its update is cheap: a
+        # retopology mesh is small.)
+        if self.write_deferred and not getattr(self, 'edit_backed', False): return
 
         version = self.get_version()
         if self.editmesh_version == version: return

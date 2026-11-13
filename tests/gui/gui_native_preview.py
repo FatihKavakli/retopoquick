@@ -116,6 +116,18 @@ def target_coords():
     return [tuple(v.co) for v in bm.verts]
 
 
+def displayed_coords():
+    '''The mesh Blender shows (the evaluated edit mesh), not the BMesh the tool edits.'''
+    obj = bpy.data.objects['pv_target']
+    dg = bpy.context.evaluated_depsgraph_get()
+    eobj = obj.evaluated_get(dg)
+    me = eobj.to_mesh()
+    try:
+        return [tuple(v.co) for v in me.vertices]
+    finally:
+        eobj.to_mesh_clear()
+
+
 def moved(a, b):
     return max((abs(x - y) for p, q in zip(a, b) for x, y in zip(p, q)), default=0.0)
 
@@ -261,12 +273,15 @@ def brush_phase(idname, label):
     ev('MOUSEMOVE', 'NOTHING', pts[0]); yield 0.1
     ev('LEFTMOUSE', 'PRESS', pts[0]); yield 0.1
     reset_draws()
-    changes = []
+    changes, shown = [], []
     for p in pts[1:]:
-        before = target_coords()
+        before, before_shown = target_coords(), displayed_coords()
         ev('MOUSEMOVE', 'NOTHING', p); yield 0.05
         changes.append(moved(before, target_coords()) > 1e-7)
+        shown.append(moved(before_shown, displayed_coords()) > 1e-7)
     draws = DRAWS['post2d']
+    record(f'{label}: what Blender shows changes during the drag, not only at the release', sum(shown) >= max(1, sum(changes) * 0.8),
+           {'moves that changed the shown mesh': sum(shown), 'moves that changed the BMesh': sum(changes)})
     # held still: a continuous brush keeps working on its timer
     still0 = target_coords(); yield 0.6
     still1 = target_coords()
@@ -282,6 +297,62 @@ def brush_phase(idname, label):
     with bpy.context.temp_override(window=win, area=area, region=region):
         bpy.ops.ed.undo()
     yield 0.3
+
+
+def curve_phase():
+    '''Build's curve handles: Blender's own G moves the strip and the blue curve follows; dragging a
+    curve point updates the mesh Blender shows while dragging.'''
+    yield from use('retopoquick.build')
+    win, area, region = view3d()
+    obj = bpy.data.objects['pv_target']
+    bm = bmesh.from_edit_mesh(obj.data)
+    for f in bm.faces: f.select = False
+    for e in bm.edges: e.select = False
+    for v in bm.verts: v.select = False
+    # one row of quads (the grid's rows are 1/3 apart; the vertices are jittered by up to 0.04)
+    yc = min((f.calc_center_median().y for f in bm.faces), key=lambda y: abs(y - 0.17))
+    row = sorted((f for f in bm.faces if abs(f.calc_center_median().y - yc) < 0.1), key=lambda f: f.calc_center_median().x)
+    for f in row: f.select = True
+    bm.select_flush(True); bmesh.update_edit_mesh(obj.data)
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='select a strip')
+    ev('MOUSEMOVE', 'NOTHING', P(2.5, -2.5)); yield 0.2
+    rq = NC().RQToolContext.instance
+    sets = rq.ch_sets() if rq else []
+    c0 = [tuple(c.pos) for hs in sets for c in hs.ctrl]
+    # Blender's own G (not the tool): the curve must follow the strip
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.transform.translate(value=(0.0, 0.5, 0.0))
+    yield 0.2
+    area.tag_redraw(); yield 0.1
+    sets = rq.ch_sets() if rq else []
+    c1 = [tuple(c.pos) for hs in sets for c in hs.ctrl]
+    # (the set is built again from the moved strip: its points may come in another order; their
+    #  middle moves with the strip)
+    mid = lambda cs: sum(c[1] for c in cs) / len(cs) if cs else None
+    dy = round(mid(c1) - mid(c0), 4) if c0 and c1 else None
+    record("Build curve handles: after Blender's G the blue curve is where the strip is (it follows the mesh)",
+           len(row) >= 3 and dy is not None and abs(dy - 0.5) < 0.02, {'faces': len(row), 'curve moved by (y)': dy, 'mesh moved by (y)': 0.5,
+            'c0': [[round(x, 3) for x in c] for c in c0], 'c1': [[round(x, 3) for x in c] for c in c1],
+            'row y after': [round(f.calc_center_median().y, 3) for f in row if f.is_valid], 'same context': NC().RQToolContext.instance is rq})
+    # drag a middle control point: the shown mesh changes while dragging
+    if sets:
+        hs = sets[0]
+        k = len(hs.ctrl) // 2
+        q = rq.Point_to_Point2D(hs.ctrl[k].pos)
+        ev('MOUSEMOVE', 'NOTHING', (q[0], q[1])); yield 0.15
+        ev('LEFTMOUSE', 'PRESS', (q[0], q[1])); yield 0.1
+        shown = []
+        for i in range(1, 6):
+            b = displayed_coords()
+            ev('MOUSEMOVE', 'NOTHING', (q[0] + 4 * i, q[1] + 6 * i)); yield 0.06
+            shown.append(moved(b, displayed_coords()) > 1e-7)
+        ev('LEFTMOUSE', 'RELEASE', (q[0] + 20, q[1] + 30)); yield 0.3
+        record('Build curve handles: dragging a curve point moves the mesh Blender shows at the moves (live)', sum(shown) >= 3,
+               {'moves that changed the shown mesh': sum(shown), 'moves': 5})
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo(); bpy.ops.ed.undo(); bpy.ops.ed.undo()
+    yield 0.4
 
 
 def driver():
@@ -314,6 +385,7 @@ def driver():
     yield from cancel_phase()
     yield from switch_phase()
     yield from hover_phase('retopoquick.patch', 'Patch')
+    yield from curve_phase()
     yield from brush_phase('retopoquick.sculpt', 'Sculpt')
     yield from brush_phase('retopoquick.relax', 'Relax')
 

@@ -58,3 +58,73 @@ The Draw tool's preview in RetopoFlow is shown while **Ctrl** is held (`previs i
 | U | 115 pass / 1 xfail |
 | B | 418 pass / 1 xfail |
 | G | 485 pass / 0 fail (26 suites; new: `gui_native_preview` 25 / 25, `gui_retopology_view` 4 / 4) |
+
+## Second report: drags not live, the curve not following the mesh
+
+The user reported, after trying the fix above:
+
+- **Moves:** while moving a selected edge / vertex / face, the blue curve did not follow the mesh.
+- **Curve edits:** curve handle drags did not show on the mesh in real time.
+- **Contour:** Walk / SDF were slow, and the grab / slide was not live.
+- **Sculpt / Relax:** not live.
+
+### Causes
+
+- **Drags were hidden until the release** (`geometry/mesh.py` `RQTarget.clean`).
+  - Every drag sets `write_deferred` (`set_accel_defer(True)`): Sculpt, Relax, Build, Trace, Contour grab / rotate, Draw's move, Patch, curve handles.
+  - The session deferred the write to the Blender object because it drew the target itself, and a full `to_mesh` per frame was costly.
+  - Natively, Blender draws the edit mesh. The deferred write meant Blender showed nothing of the drag until the release.
+  - The first G test missed it because it read the BMesh, not what Blender shows.
+  - Measured on the shown (evaluated) mesh, over 10 moves:
+
+    | | Before | After |
+    |---|---|---|
+    | Sculpt | 0 / 10 | 10 / 10 |
+    | Relax | 0 / 10 | 10 / 10 |
+
+  - **Fix:** the deferral only applies to an object-backed target. The edit mesh is updated as the tool changes it; the target is small, and the update happens only when its version changed.
+- **The curve did not follow Blender's own moves or selection** (`core/parts/curve_handles.py`).
+  - The handle sets were rebuilt when the target's version changed.
+  - Blender's G / R / S and selection change the edit mesh without changing that version. The session's moves were its own, so they did.
+  - Measured:
+
+    | | Before | After |
+    |---|---|---|
+    | Curve after G of the strip by 0.5 | moved 0.0 | moved 0.5 |
+
+  - **Fix:** the cache also checks where the set's vertices are, and the selection. The tool's own edits update that signature, so edited layouts (inserted points, handle types) are kept.
+- **Contour cost** (background, 180k source faces):
+
+  | Step | Time |
+  |---|---|
+  | WALK section | 42 ms |
+  | SDF section | 431 ms |
+  | FAST section | 1 ms |
+  | Surface build | 250 ms, once, cached |
+
+  - The grab recomputes the section when the mouse stops (`mousemove_stop`), once per loop, as in RetopoFlow.
+  - The "not live" part was the deferred write above.
+  - SDF stays the expensive method: a distance field sampled on the plane. On a million-triangle source each recompute takes a visible fraction of a second. This is not changed here.
+
+### Test windows
+
+- The windowed test Blenders are moved onto the main display (`tests/common/test_window.py`, used by `run_all.py`; `RQ_TEST_WINDOW="x y w h"` sets another place).
+- Blender opens where it last was and clamps `--window-geometry` to that monitor, so the window is moved with the Windows API (`SetWindowPos`, not activated) as soon as it appears.
+
+### Tests (Blender 5.3.0, baseline `live_writes`)
+
+**Full run:**
+
+| Suite | Result |
+|---|---|
+| U | 115 pass / 1 xfail |
+| B | 418 pass / 1 xfail |
+| G | 488 pass / 1 fail |
+
+- **The one failure:** `input_events`, "dense target: hover per move stays cheap".
+  - Cause: the first version of the curve selection signature hashed every edge on each call. That took 3.39 ms per hover on a 10k-vertex target, over the 3 ms budget.
+  - Fix: it now reads Blender's selection counts (`total_*_sel`, O(1)).
+  - Run again after the fix:
+    - `gui_input_events` 33 / 33 (hover 0.46 ms)
+    - `gui_native_preview` 29 / 29
+    - `gui_curve_handles` 19 / 19

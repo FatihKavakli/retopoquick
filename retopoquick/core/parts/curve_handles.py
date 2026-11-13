@@ -119,13 +119,30 @@ class RQContext_CurveHandles:
             if r[0] is not None and r[1] is not None:
                 hs.offsets[v] = (p - Vector(r[0])).dot(Vector(r[1]).normalized())
 
+    @staticmethod
+    def ch_geom_sig(sets):
+        '''Where the sets' vertices are: Blender's own tools (G, R, S, ...) move the edit mesh without
+        a change of the target's version, and the curve must follow them (it did in the session,
+        whose moves were its own).'''
+        return tuple(round(c, 6) for hs in sets for v, _, _ in hs.path.followers if v.is_valid for c in v.co)
+
+    def ch_selection_sig(self):
+        '''The selection as Blender keeps it (its own selecting does not change the target's version):
+        its counts, read in O(1) (hashing every edge cost 3 ms per hover on a 10k-vertex target).
+        A selection that changes with the same counts comes from a Blender operator, which the
+        context already notices.'''
+        me = self.rftarget.obj.data
+        return (len(self.rftarget.bme.verts), me.total_vert_sel, me.total_edge_sel, me.total_face_sel)
+
     def ch_sets(self):
         '''The handle sets of the current selection (cached; rebuilt when it changed or went stale).'''
         if not self.ch_visible(): return []
         if getattr(self, '_ch_dragging', False): return self._ch_sets
         key = self.ch_key()
         sets = getattr(self, '_ch_sets', None)
-        if getattr(self, '_ch_key', None) == key and sets is not None and not any(hs.path.stale() for hs in sets):
+        sel = self.ch_selection_sig()
+        if (getattr(self, '_ch_key', None) == key and sets is not None and not any(hs.path.stale() for hs in sets)
+                and getattr(self, '_ch_geom', None) == self.ch_geom_sig(sets) and getattr(self, '_ch_sel', None) == sel):
             return sets
         to_world, _ = self.ch_space()
         self._ch_sets = []
@@ -147,6 +164,8 @@ class RQContext_CurveHandles:
         if not self._ch_sets and any(f.select for f in self.rftarget.bme.faces):
             self._ch_note = 'Curve needs 3+ quads in a row'
         self._ch_key = key
+        self._ch_geom = self.ch_geom_sig(self._ch_sets)
+        self._ch_sel = sel
         return self._ch_sets
 
     # ------------------------------------------------------------------ undo / redo of the curve state
@@ -377,6 +396,7 @@ class RQContext_CurveHandles:
         for v in new: v.normal_update() if v.is_valid else None
         self.dirty()
         self._ch_key = self.ch_key()            # our own edit: keep the set (types, inserted points)
+        self._ch_geom = self.ch_geom_sig(getattr(self, '_ch_sets', None) or [hs])
         return faces
 
     # ------------------------------------------------------------------ drag state

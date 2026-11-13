@@ -115,9 +115,11 @@ def main():
     # ---- G: GUI acceptance (windowed Blender; opt-in because a window opens) --------------
     # RetopoFlow persists its options in the add-on folder: every G script starts from the defaults
     # (tests changed options and the next script inherited them), the user's file is put back after.
-    def gui_run(*args, **kwargs):
+    def gui_run(cmd, **kwargs):
         if options_file.exists(): options_file.unlink()
-        return subprocess.run(*args, **kwargs)
+        # (the window is moved onto the test monitor: tests/common/test_window.py, RQ_TEST_WINDOW)
+        from tests.common import test_window
+        return test_window.run(cmd, **kwargs)
     if '--gui' in argv and blender:
         # (phase 3c: the session cycles went with the modal session; the native tool suites below cover the tools)
         out['gui'] = {'status': 'ran'}
