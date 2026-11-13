@@ -1,4 +1,9 @@
-# RetopoQuick
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/brand/logo-light-text.png">
+  <img alt="RetopoQuick" src="../docs/brand/logo-dark-text.png" width="420">
+</picture>
+</h1>
 
 RetopoQuick is a suite of sketch-based retopology tools for Blender that generate geometry which snaps to your high poly objects as you draw on the surface.
 

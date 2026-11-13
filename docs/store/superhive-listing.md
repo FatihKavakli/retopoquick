@@ -16,12 +16,20 @@ Picture names refer to `docs/how-to-use/media/` (the same files can be used on t
   write "4.2 – 5.3" in the details.
 - **Fix the manifest license first** (GPL-3.0-or-later), so the store and the add-on say the same.
 
+## Logo
+- `docs/brand/logo-dark-text.png`: dark text, for light backgrounds (the Superhive page is light).
+- `docs/brand/logo-light-text.png`: light text, for dark backgrounds (dark covers, thumbnails, videos).
+- Both are 1206 x 279 px with a transparent background. For a square thumbnail, place the logo on a
+  solid color, or use the quad mark on its own.
+
 ---
 
 # ENGLISH
 
 ## Title
 RetopoQuick
+
+Logo above the text: `docs/brand/logo-dark-text.png`
 
 ## Short description (one line, under the title)
 Draw clean topology right on your sculpt, without ever leaving Edit Mode.
@@ -183,6 +191,8 @@ With Blender's normal Ctrl + Z.
 
 ## Başlık
 RetopoQuick
+
+Metnin üstündeki logo: `docs/brand/logo-dark-text.png`
 
 ## Kısa açıklama
 Temiz topolojiyi doğrudan sculpt'ının üstüne çiz, Edit Mode'dan hiç çıkmadan.

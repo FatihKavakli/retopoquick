@@ -60,7 +60,14 @@ html[data-lang="en"] .tr, html[data-lang="tr"] .en { display: none !important; }
 header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
 header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
-.brand svg { width: 28px; height: 28px; flex: none; }
+.brand img { height: 34px; width: auto; display: block; }
+.brand .logo-on-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand .logo-on-light { display: none; }
+  :root:not([data-theme="light"]) .brand .logo-on-dark { display: block; }
+}
+:root[data-theme="dark"] .brand .logo-on-light { display: none; }
+:root[data-theme="dark"] .brand .logo-on-dark { display: block; }
 .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .lang button {
   font: 600 0.8rem var(--font-body); letter-spacing: 0.06em; padding: 7px 14px;
@@ -162,8 +169,8 @@ footer .wrap { padding-block: 22px; }
 <header class="top">
   <div class="wrap">
     <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="var(--accent)"/><path d="M9 9h14v14H9z M9 16h14 M16 9v14" fill="none" stroke="var(--accent-ink)" stroke-width="2"/></svg>
-      RetopoQuick
+      <img class="logo-on-light" src="../brand/logo-dark-text.png" alt="RetopoQuick" width="147" height="34">
+      <img class="logo-on-dark" src="../brand/logo-light-text.png" alt="RetopoQuick" width="147" height="34">
     </div>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
