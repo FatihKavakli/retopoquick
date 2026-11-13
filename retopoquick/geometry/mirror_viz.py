@@ -72,11 +72,15 @@ def plane_segments(V, T, N, origin, normal, offset=0.0):
     s = (V - np.asarray(origin, dtype=np.float64)) @ normal
     # float32 noise around the plane (symmetric meshes: a vertex row at +-1e-7) counts as on it
     s[np.abs(s) < 1e-6 * max(float(np.ptp(V, axis=0).max()), 1e-9)] = 0.0
-    st = s[T]                                               # (m, 3)
     # a vertex exactly on the plane counts as the + side, so a source edge lying in the plane
-    # (common: symmetric meshes have a vertex row at x = 0) is drawn once, by its - side triangle
-    crossing = (st.min(axis=1) < 0) & (st.max(axis=1) >= 0)
-    T, st, N = T[crossing], st[crossing], N[crossing]
+    # (common: symmetric meshes have a vertex row at x = 0) is drawn once, by its - side triangle.
+    # Crossing: some vertex below and some not below (= min < 0 and max >= 0), counted on the vertices'
+    # signs (one int8 gather instead of float min / max over every triangle)
+    below = (s < 0).view(np.int8) if (s < 0).dtype == np.bool_ else (s < 0).astype(np.int8)
+    nb = below[T].sum(axis=1, dtype=np.int8)
+    crossing = (nb > 0) & (nb < 3)
+    T, N = T[crossing], N[crossing]
+    st = s[T]
     if len(T) == 0: return np.zeros((0, 2, 3))
     pts = []
     for i, j in ((0, 1), (1, 2), (2, 0)):

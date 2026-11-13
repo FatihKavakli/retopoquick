@@ -55,11 +55,19 @@ def _matrix_key(M):
     return tuple(round(v, 7) for row in M for v in row)
 
 
+def _content_version(obj, depsgraph=None):
+    """The source's geometry version, after checking a reported change (source_query: an undo
+    reports every object as updated; only a real change gives a new version)."""
+    dg = depsgraph or bpy.context.evaluated_depsgraph_get()
+    source_query.CACHE.get(obj, dg)
+    return source_query.CACHE.content_version(obj.name)
+
+
 def source_arrays(obj, depsgraph=None):
     '''(V world (n, 3), T (m, 3), N (m, 3)) of the evaluated source, cached while it is unchanged.'''
     from ...geometry import mirror_viz
     key = (obj.session_uid, obj.data.as_pointer() if obj.data else 0, _matrix_key(obj.matrix_world),
-           source_query.CACHE.generation(obj.name))
+           _content_version(obj, depsgraph))
     hit = _ARRAYS.get(obj.name)
     if hit is not None and hit[0] == key: return hit[1]
     dg = depsgraph or bpy.context.evaluated_depsgraph_get()
@@ -75,7 +83,7 @@ def source_arrays(obj, depsgraph=None):
 
 def source_arrays_key(obj):
     return (obj.name, obj.session_uid, obj.data.as_pointer() if obj.data else 0, _matrix_key(obj.matrix_world),
-            source_query.CACHE.generation(obj.name))
+            _content_version(obj))
 
 
 def clear_source_arrays(keep_names=None):
@@ -126,33 +134,34 @@ class LazySymmetryAccel:
     '''One of the three symmetry plane accelerations (source edges on the plane, in target space),
     computed the first time symmetry snapping needs them (never without a Mirror modifier).'''
 
-    _cache = {}         # key -> (xy, xz, yz)
+    _cache = {}         # index -> (key, accel): each plane computed when its axis is first used
 
     def __init__(self, ctx, index):
         self.ctx, self.index, self._accel = ctx, index, None
 
     def get_edges(self, *args, **kwargs):
         if self._accel is None:
-            self._accel = LazySymmetryAccel.build(self.ctx)[self.index]
+            self._accel = LazySymmetryAccel.build(self.ctx, self.index)
         return self._accel.get_edges(*args, **kwargs)
 
     @staticmethod
-    def build(ctx):
+    def build(ctx, index):
+        '''The acceleration of one plane (0: xy, 1: xz, 2: yz); kept while the sources' geometry and
+        the target's transform hold (also across tool contexts: Blender's undo / redo rebuild them).'''
         rft = ctx.rftarget
         key = (tuple(source_arrays_key(rfs.obj) for rfs in ctx.rfsources), _matrix_key(rft.obj.matrix_world))
-        hit = LazySymmetryAccel._cache.get('last')
+        hit = LazySymmetryAccel._cache.get(index)
         if hit is not None and hit[0] == key: return hit[1]
         w2l_point = rft.w2l_point
-        def accel(plane, proj):
-            edges = [(w2l_point(v0), w2l_point(v1)) for rfs in ctx.rfsources for (v0, v1) in rfs.plane_intersection(plane)]
-            return Accel2D.simple_edges('RQSource edges', edges, proj)
-        accels = (
-            accel(rft.get_xy_plane(), lambda p, _: [Point2D((p.x, p.y))]),
-            accel(rft.get_xz_plane(), lambda p, _: [Point2D((p.x, p.z))]),
-            accel(rft.get_yz_plane(), lambda p, _: [Point2D((p.y, p.z))]),
-        )
-        LazySymmetryAccel._cache['last'] = (key, accels)
-        return accels
+        plane, proj = (
+            (rft.get_xy_plane(), lambda p, _: [Point2D((p.x, p.y))]),
+            (rft.get_xz_plane(), lambda p, _: [Point2D((p.x, p.z))]),
+            (rft.get_yz_plane(), lambda p, _: [Point2D((p.y, p.z))]),
+        )[index]
+        edges = [(w2l_point(v0), w2l_point(v1)) for rfs in ctx.rfsources for (v0, v1) in rfs.plane_intersection(plane)]
+        accel = Accel2D.simple_edges('RQSource edges', edges, proj)
+        LazySymmetryAccel._cache[index] = (key, accel)
+        return accel
 
 
 class RQContext_Sources:

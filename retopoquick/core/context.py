@@ -192,8 +192,6 @@ class RQToolContext(
         from ..geometry import mirror_viz
         from .overlay import DrawMemo, TransientOverlays
         self.overlays = TransientOverlays()
-        self._mirror_viz = mirror_viz.MirrorVizCache()
-        self._mirror_batches = None
         self._draw_memo = DrawMemo(max_entries=64)
         self.update_overlay_theme()
         self._known = self._mesh_sig()
@@ -958,14 +956,41 @@ def _draw(phase):
 
 @bpy.app.handlers.persistent
 def _on_undo_redo(*args):
-    # Blender's undo / redo replaced the edit BMesh: the context is rebuilt on the next event
+    # Blender's undo / redo replaced the edit BMesh: the context is built again, right away (not on
+    # the next mouse move: the symmetry display would be gone until then)
     RQToolContext.free_instance()
+    if not bpy.app.background and not bpy.app.timers.is_registered(_rebuild_after_undo):
+        bpy.app.timers.register(_rebuild_after_undo, first_interval=0.0)
+
+
+def _rebuild_after_undo():
+    try:
+        for win in bpy.context.window_manager.windows:
+            for area in win.screen.areas:
+                if area.type != 'VIEW_3D': continue
+                region = next((r for r in area.regions if r.type == 'WINDOW'), None)
+                if region is None: continue
+                with bpy.context.temp_override(window=win, area=area, region=region):
+                    ctx = bpy.context
+                    if RQToolContext.instance is not None or HELD or ctx.mode != 'EDIT_MESH': return None
+                    name = _native_tool_name(ctx)
+                    if name is None: return None
+                    rq = RQToolContext.get(ctx, name)
+                    if rq is not None:
+                        rq.mirror_viz_update()
+                        area.tag_redraw()
+                    return None
+    except Exception as e:
+        print(f'RetopoQuick: rebuild after undo: {e}')
+    return None
 
 
 @bpy.app.handlers.persistent
 def _on_load(*args):
     RQToolContext.free_instance()
     clear_source_arrays()
+    from .parts.overlays import clear_mirror_display
+    clear_mirror_display()
 
 
 CLASSES = [RETOPOQUICK_MT_pie, RETOPOQUICK_OT_pie_choose, RETOPOQUICK_OT_hover, RETOPOQUICK_OT_gesture,

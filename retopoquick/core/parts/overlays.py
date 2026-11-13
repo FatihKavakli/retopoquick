@@ -18,6 +18,16 @@ from ..overlay import OverlayTheme
 from ...geometry import mirror_viz
 
 
+# the mirror display (geometry, source triangles, per-axis parts, GPU batches) is kept across tool
+# contexts: the context is built again after each Blender undo / redo, and computing it again took
+# most of a second on a dense source (the line also went away until then)
+_MV = {'cache': mirror_viz.MirrorVizCache(), 'batches': None, 'src': (None,), 'parts': {}}
+
+
+def clear_mirror_display():
+    _MV['cache'].clear(); _MV['batches'] = None; _MV['src'] = (None,); _MV['parts'] = {}
+
+
 class RQContext_Overlays:
     def get_view_version(self):
         return Hasher(self.actions.r3d.view_matrix, self.actions.space.lens, self.actions.r3d.view_distance, self.actions.area.width, self.actions.area.height)
@@ -28,23 +38,24 @@ class RQContext_Overlays:
         axes = tuple(a for a in mirror_viz.AXES if mm and getattr(mm, a))
         if mode not in {'Edge', 'Face'} or not axes: return None
         mx = lambda M: tuple(round(v, 6) for row in M for v in row)
+        from .sources import source_arrays_key          # (the sources' geometry too, not only where they are)
         return (mode, axes, mx(self.rftarget.xform.mx_p),
-                tuple((rfs.obj.name, mx(rfs.obj.matrix_world)) for rfs in self.rfsources),
+                tuple(source_arrays_key(rfs.obj) for rfs in self.rfsources),
                 round(visualization.get_source_settings().get('normal offset', 0.0), 9))
 
     def mirror_viz_update(self):
         '''Rebuild the cached mirror geometry when mode, axes, sources or transforms changed (not in a draw callback).'''
-        if not hasattr(self, '_mirror_viz') or not getattr(self, 'loading_done', False): return
+        if not getattr(self, 'loading_done', False) or not hasattr(self, 'rfsources'): return
         key = self._mirror_viz_key()
         if key is None:
-            self._mirror_viz.clear(); self._mirror_batches = None
+            _MV['cache'].clear(); _MV['batches'] = None
             return
         mode, axes = key[0], key[1]
         def compute():
             import numpy as np
             # source triangles are cached per source set / transforms (key[3]); switching display mode
             # or axes reuses them, and each (mode, axis) result is kept, so toggling back is free
-            if getattr(self, '_mirror_src', (None,))[0] != key[3]:
+            if _MV['src'][0] != key[3]:
                 from .sources import source_arrays          # (shared, cached per source geometry)
                 Vs, Ts, Ns, off = [], [], [], 0
                 for rfs in self.rfsources:
@@ -53,24 +64,25 @@ class RQContext_Overlays:
                 V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
                 T = np.concatenate(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)
                 N = np.concatenate(Ns) if Ns else np.zeros((0, 3))
-                self._mirror_src = (key[3], V, T, N)
-                self._mirror_parts = {}
-            _, V, T, N = self._mirror_src
+                _MV['src'] = (key[3], V, T, N)
+                _MV['parts'] = {}
+            _, V, T, N = _MV['src']
+            parts = _MV['parts']
             origin = tuple(self.rftarget.xform.l2w_point(Point((0, 0, 0))))
             offset = key[4] * 2
             out = {}
             for a in axes:
                 nrm = tuple(self.rftarget.xform.l2w_normal(Vector({'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}[a])))
                 pk = (mode, a, key[2], offset)
-                if pk not in self._mirror_parts:
+                if pk not in parts:
                     if mode == 'Edge':
-                        self._mirror_parts[pk] = mirror_viz.plane_segments(V, T, N, origin, nrm, offset=offset)
+                        parts[pk] = mirror_viz.plane_segments(V, T, N, origin, nrm, offset=offset)
                     else:
-                        self._mirror_parts[pk] = mirror_viz.side_triangles(V, T, N, origin, nrm, mirror_viz.MIRRORED_SIDE[a], offset=offset)
-                out[a] = self._mirror_parts[pk]
+                        parts[pk] = mirror_viz.side_triangles(V, T, N, origin, nrm, mirror_viz.MIRRORED_SIDE[a], offset=offset)
+                out[a] = parts[pk]
             return {'mode': mode, 'axes': out}
-        if self._mirror_viz.rebuild_if_needed(key, compute) or self._mirror_batches is None:
-            self._mirror_batches = self._make_mirror_batches(self._mirror_viz.geometry)
+        if _MV['cache'].rebuild_if_needed(key, compute) or _MV['batches'] is None:
+            _MV['batches'] = self._make_mirror_batches(_MV['cache'].geometry)
 
     def _make_mirror_batches(self, geometry):
         if geometry is None or bpy.app.background: return None
@@ -89,13 +101,10 @@ class RQContext_Overlays:
         return {'mode': geometry['mode'], 'batches': batches}
 
     def free_mirror_viz(self):
-        if hasattr(self, '_mirror_viz'): self._mirror_viz.clear()
-        self._mirror_batches = None
-        self._mirror_src = (None,)
-        self._mirror_parts = {}
+        clear_mirror_display()
 
     def draw_mirror_viz(self):
-        mb = getattr(self, '_mirror_batches', None)
+        mb = _MV['batches']
         if not mb: return
         effect = options['symmetry effect']
         gpustate.blend('ALPHA')

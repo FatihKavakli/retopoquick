@@ -159,6 +159,22 @@ class Hit:
     object: object = None       # source bpy.types.Object
 
 
+def geometry_checksum(obj, depsgraph):
+    """What the evaluated geometry is (vertex and face counts, a hash of the vertex positions): about
+    10 ms for a million vertices. Blender reports every object's geometry as updated after an undo /
+    redo; this tells whether a source really changed."""
+    try:
+        import numpy as np
+        me = obj.evaluated_get(depsgraph).data
+        if not isinstance(me, bpy.types.Mesh): return None
+        n = len(me.vertices)
+        co = np.empty(n * 3, dtype=np.float32)
+        me.vertices.foreach_get('co', co)
+        return (n, len(me.polygons), hash(co.tobytes()))
+    except Exception:
+        return None
+
+
 class SourceGeometry:
     '''Evaluated geometry of one source object, in object space, with an object-space BVH.'''
 
@@ -168,6 +184,7 @@ class SourceGeometry:
         self.data_name = obj.data.name if obj.data else None
         self.data_ptr = obj.data.as_pointer() if obj.data else 0
         self.bvh = BVHTree.FromObject(obj, depsgraph)      # evaluated, object space, polygon indices
+        self.checksum = geometry_checksum(obj, depsgraph)
         self._face_data = None                               # read lazily from the evaluated mesh
         self._world_bvh = None                               # (matrix key, BVH) for non-similarity transforms
 
@@ -208,6 +225,7 @@ class SourceCache:
         self._entries = {}
         self._dirty = set()
         self._generation = {}            # object name -> count of its geometry changes (depsgraph)
+        self._content = {}               # object name -> count of real changes of its geometry (rebuilds)
         self.stats = {'builds': 0, 'hits': 0, 'invalidations': 0, 'clears': 0}
 
     # --- handlers ---------------------------------------------------------------------
@@ -277,6 +295,14 @@ class SourceCache:
                  or entry.session_uid != obj.session_uid
                  or entry.data_name != (obj.data.name if obj.data else None)
                  or entry.data_ptr != (obj.data.as_pointer() if obj.data else 0))
+        if (stale and entry is not None and name in self._dirty and entry.session_uid == obj.session_uid
+                and entry.data_name == (obj.data.name if obj.data else None)
+                and entry.data_ptr == (obj.data.as_pointer() if obj.data else 0)
+                and entry.checksum is not None and geometry_checksum(obj, depsgraph) == entry.checksum):
+            # reported as updated (e.g. after an undo), but the same geometry: kept
+            self._dirty.discard(name)
+            self.stats['kept'] = self.stats.get('kept', 0) + 1
+            stale = False
         if stale:
             if entry is not None:
                 self.stats['invalidations'] += 1
@@ -284,9 +310,14 @@ class SourceCache:
             self._entries[name] = entry
             self._dirty.discard(name)
             self.stats['builds'] += 1
+            self._content[name] = self._content.get(name, 0) + 1
         else:
             self.stats['hits'] += 1
         return entry
+
+    def content_version(self, name):
+        """Changes when the cached geometry of the object was really rebuilt: a key for derived data."""
+        return self._content.get(name, 0)
 
     def prune(self, keep_names):
         '''Drop entries of objects that are no longer sources (deleted, hidden, filtered out).'''

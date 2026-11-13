@@ -485,11 +485,12 @@ def phase_mirror(rf):
     saved = opts['symmetry view']
     opts['symmetry view'] = 'Face'
     rf.mirror_viz_update()
-    b0 = rf._mirror_viz.builds
+    MV = sys.modules['retopoquick.core.parts.overlays']._MV['cache']      # (shared across contexts)
+    b0 = MV.builds
     prof, _ = tw.stroke([tuple(c), tuple(c + Vector((unit, unit)))], mode='NUDGE', steps=20, **base)
     rf.mirror_viz_update()
-    record('mirror display cache is not rebuilt by brush strokes', rf._mirror_viz.builds == b0,
-           {'builds during stroke': rf._mirror_viz.builds - b0, 'step ms': round(prof['ms_total'] / prof['steps'], 2)})
+    record('mirror display cache is not rebuilt by brush strokes', MV.builds == b0,
+           {'builds during stroke': MV.builds - b0, 'step ms': round(prof['ms_total'] / prof['steps'], 2)})
     results['profile']['mirror face display'] = {'step ms': round(prof['ms_total'] / prof['steps'], 2)}
     opts['symmetry view'] = saved
     rf.undo_pop()

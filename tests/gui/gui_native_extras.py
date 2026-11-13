@@ -189,7 +189,7 @@ def driver():
     ev('MOUSEMOVE', 'NOTHING', P(1.0, 1.0)); yield 0.2
     ev('MOUSEMOVE', 'NOTHING', P(1.1, 1.0)); yield 0.3
     rq = NC().RQToolContext.instance
-    mb = getattr(rq, '_mirror_batches', None) if rq else None
+    mb = sys.modules['retopoquick.core.parts.overlays']._MV['batches'] if rq else None   # (shared across contexts)
     record('Symmetry display with native tools: the mirror line on the source (Edge) is drawn', bool(mb and mb.get('batches')), {'batches': list((mb or {}).get('batches', {}).keys())})
     # status bar: the tool's hint (as in the session), once the save warning is gone
     if rq and rq._overlay: rq._clear_overlay()
