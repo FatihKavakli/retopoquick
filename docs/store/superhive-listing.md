@@ -24,101 +24,134 @@ Picture names refer to `docs/how-to-use/media/` (the same files can be used on t
 RetopoQuick
 
 ## Short description (one line, under the title)
-Fast, sketch-based retopology tools that live in Blender's Edit Mode.
+Draw clean topology right on your sculpt, without ever leaving Edit Mode.
 
 ## Tags
 retopology, retopo, topology, low poly, quad, sculpt, scan, photogrammetry, game asset, character, edit mode, contours, patch, relax
 
 ## Hero
-**Your sculpt is done. Now make it usable.**
+# Your sculpt is finished. Your topology isn't.
 
-RetopoQuick lets you draw clean, low-poly topology right on top of your high-poly model.
-No special mode, no separate window. Pick a tool in the Edit Mode toolbar and start drawing.
+**RetopoQuick turns retopology into drawing.** Pick a tool, draw on your high-poly model, and watch
+clean quads appear exactly where you want them.
+
+No extra workspace. No setup. No jumping between programs.
+**It all happens in Blender's own Edit Mode.**
 
 Picture: `00-overview.png`
 
-## The problem
-- Your sculpt has millions of polygons and Blender slows down.
-- Your scan or download is a mess of triangles. It is hard to UV and hard to rig.
-- Your game engine wants a light mesh with clean loops.
+---
 
-The answer is retopology: a new, clean mesh built on the surface of the old one.
-RetopoQuick makes that job quick, and a lot less boring.
+## Sound familiar?
 
-## Why RetopoQuick
-**It is just Edit Mode.**
-The tools sit in Blender's own toolbar. Switch to any Blender tool and back at any time.
-Your shortcuts, your other add-ons and Blender's undo all keep working.
+- Your sculpt has **millions of polygons**, and Blender starts to crawl.
+- Your scan is **a soup of triangles**. Good luck UV-unwrapping or rigging that.
+- Your game engine wants **a light mesh with clean loops**, and it wants it yesterday.
 
-**Built for heavy models.**
-RetopoQuick is tuned for sources with millions of polygons. The surface is prepared once, so
-drawing, symmetry and undo stay responsive on dense sculpts and scans.
+Retopology fixes all of it. It just shouldn't take all week.
+**RetopoQuick makes it fast. And honestly? It makes it fun.**
 
-**See what you are doing.**
-One click on **Retopology View** makes your model dark and your new mesh bright orange, always in
-front. Floor, axes, cursor and origins get out of the way. Click again to get your view back.
+---
 
-**Catch problems while you work.**
-**Topology Diagnostics** colors n-gons red and triangles yellow, live, as you edit.
+## Why artists will love it
+
+### It's just Edit Mode. Really.
+The tools live in Blender's own toolbar. Jump to any Blender tool and back whenever you like.
+Your shortcuts, your other add-ons and Ctrl + Z all keep working the way you expect.
+**Retopology becomes part of your workflow, not a detour from it.**
+
+### Made for heavy models.
+Millions of polygons? Bring them. RetopoQuick prepares the surface once, so drawing, symmetry and
+undo stay smooth on dense sculpts and scans.
+**Spend your time building topology, not waiting for Blender.**
+
+### See only what matters.
+One click on **Retopology View**: your model goes dark, your new mesh glows bright on top,
+and the clutter (floor, axes, cursor, origins) disappears. One more click and your view is back.
+
+### Spot problems before they ship.
+**Topology Diagnostics** paints n-gons red and triangles yellow, live, while you work.
+No more surprises when the model hits the rig or the engine.
 
 Picture: `20-retopology-view.png`
 
-## The tools
+---
 
-**Draw: vertex by vertex**
-Hold Ctrl and click to place vertices. Each click joins the selection: an edge, a triangle, then a quad.
-Hold Shift over quads to insert an edge loop. Hold Alt to cut.
+## Seven tools. One flow.
+
+### Draw — vertex by vertex
+Ctrl + click and your mesh grows: an edge, a triangle, a quad. Hold Shift over quads to drop in an
+edge loop, hold Alt to cut. Total control, one click at a time.
 Picture: `10-draw.gif`
 
-**Build: strips of quads**
-Hold Ctrl and drag to lay down a strip of quads along your stroke. Start or end on another strip to
-connect them. Draw a closed circle to get a ring. Shift + wheel changes the segment count.
+### Build — whole strips in one drag
+Ctrl + drag and a strip of quads follows your stroke. Start or end on another strip to connect them,
+draw a circle to close a ring, and Shift + wheel changes the segment count on the fly.
 Picture: `12-build.gif`
 
-**Trace: rows of edges**
-Hold Ctrl and drag to trace a row of edges. Trace a second row next to a selected one, and faces
-fill the space between.
+### Trace — follow the form
+Draw a row of edges along the shape. Draw a second row next to it, and the faces fill in between.
+Perfect for laying out flow lines.
 Picture: `14-trace.gif`
 
-**Contour: loops around arms and legs**
-Hold Ctrl and drag a line across a tube-like form. A loop wraps all the way around it, also on the
-back. Shift + wheel sets the number of points. Ideal for arms, legs, fingers and necks.
+### Contour — loops in a single stroke
+Ctrl + drag across an arm, a leg, a finger or a neck. A full loop wraps around it, **back side
+included**. Shift + wheel sets the number of points.
 Picture: `15-contour.gif`
 
-**Patch: fill holes with clean quads**
-Select the border of a hole. Patch shows a preview before anything is made. Scroll through
-layouts, set the density, move the corners, then press F.
+### Patch — holes become clean quads
+Select a border and see a live preview before anything is created. Scroll through layouts, set the
+density, move the corners, and press F when it looks right.
 Picture: `16-patch.gif`
 
-**Sculpt: move big areas**
-Brush your mesh into place. Grab, pinch and spread, while everything stays on the surface.
-Supports pen pressure.
+### Sculpt — shape big areas fast
+Grab, pinch and spread your retopology like clay, while it stays glued to the surface.
+Pen pressure supported.
 Picture: `17-sculpt.gif`
 
-**Relax: even spacing**
-Brush over messy spots and the quads even out. The shape stays stuck to the model.
-Supports pen pressure.
+### Relax — instant cleanup
+Brush over messy spots and watch the quads even out, still sitting right on the model.
+Pen pressure supported.
 Picture: `18-relax.gif`
 
-## Helpers in Edit Mode
-These work on any mesh in Edit Mode, also outside retopology. You find them in Edit Mode's menus under **RetopoQuick**.
+---
 
-- **Relax**: smooth the selection while keeping its shape
-- **Even**: space loops, edges and faces evenly
-- **Twist**: twist loops around their own axis
-- **Diamond**: add a diamond junction along an edge chain
-- **Flow Rotate**: turn the flow of the faces inside a region
-- **Curve Edit**: bend a loop, strip or patch with curve handles (Alt + C)
-- **Auto Fill**: fill the selected border with quads
-- **Analyze and Repair**: find duplicate vertices, loose parts, flipped faces, holes, n-gons and
-  vertices off the surface, and fix them in one step
+## Bonus: a toolbox for any mesh
 
-## And more
-- **Symmetry**: one button adds mirroring on X, Y or Z, with a line that shows the middle.
-- **Smart Fill**: move the mouse into an empty, closed area and a ghost fill appears. Double-click to keep it.
-- **Color themes**: Orange, Green or Blue.
-- **Your own keys**: change every shortcut in the panel.
-- **Step-by-step guide**: included, in English and Turkish.
+RetopoQuick also adds handy helpers to Blender's Edit Mode menus, under **RetopoQuick**.
+They work on any mesh, retopology or not.
+
+- **Relax** — smooth a selection and keep its shape
+- **Even** — space loops, edges and faces evenly
+- **Twist** — twist loops around their own axis
+- **Diamond** — add a diamond junction along an edge chain
+- **Flow Rotate** — turn the face flow inside a region
+- **Curve Edit** — bend loops, strips and patches with curve handles (Alt + C)
+- **Auto Fill** — fill a selected border with quads
+- **Analyze & Repair** — find duplicate vertices, loose parts, flipped faces, holes, n-gons and
+  vertices that drifted off the surface, and fix them in one step
+
+---
+
+## The little things that make a big difference
+
+- **Symmetry** — build one side, get the other for free. Mirror on X, Y or Z, with a guide line
+  that shows exactly where the middle is.
+- **Smart Fill** — hover over a closed empty area and a ghost fill appears. **Double-click to keep it.**
+- **Your keys, your way** — change every shortcut right in the panel.
+- **Color themes** — Orange, Green or Blue.
+- **Step-by-step guide** — included, in English and Turkish.
+
+---
+
+## From sculpt to game-ready
+
+Retopology is one of the most repetitive jobs in 3D. It doesn't have to be the most frustrating.
+Characters, props, environments, scans: **RetopoQuick gets your topology done, right inside Edit Mode.**
+
+**Select. Draw. Build. Done.**
+
+---
 
 ## Credits
 RetopoQuick is a modernized and extended version of RetopoFlow 3 by CG Cookie / Orange Turbine,
@@ -129,11 +162,11 @@ released under the GNU GPL. It is an independent project and is not made or supp
 Blender 4.2 or newer.
 
 **Will it handle my million-polygon sculpt?**
-Yes. That is what it was built for.
+Yes. That is exactly what it was built for.
 
 **Does it replace auto-remeshers?**
-It works well next to them. Use a remesher for a quick base, and RetopoQuick where the topology
-must be right: faces, hands, anything that bends.
+It works great next to them. Use a remesher for a quick base, and RetopoQuick where the topology
+really matters: faces, hands, anything that bends.
 
 **How do I undo?**
 With Blender's normal Ctrl + Z.
@@ -152,97 +185,130 @@ With Blender's normal Ctrl + Z.
 RetopoQuick
 
 ## Kısa açıklama
-Blender'ın Edit Mode'unda çalışan, çizerek kullanılan hızlı retopoloji araçları.
+Temiz topolojiyi doğrudan sculpt'ının üstüne çiz, Edit Mode'dan hiç çıkmadan.
 
 ## Giriş
-**Sculpt bitti. Şimdi kullanılabilir hale getir.**
+# Sculpt bitti. Topoloji bitmedi.
 
-RetopoQuick ile yüksek poligonlu modelinin tam üstüne temiz, düşük poligonlu topoloji çizersin.
-Ayrı bir mod yok, ayrı bir pencere yok. Edit Mode araç çubuğundan bir araç seç ve çizmeye başla.
+**RetopoQuick retopolojiyi çizime dönüştürür.** Bir araç seç, yüksek poligonlu modelinin üstüne çiz,
+temiz dörtgenler tam istediğin yerde belirsin.
+
+Ekstra çalışma alanı yok. Kurulum yok. Programlar arasında gidip gelmek yok.
+**Hepsi Blender'ın kendi Edit Mode'unda.**
 
 Görsel: `00-overview.png`
 
-## Sorun
-- Sculpt'ın milyonlarca poligon ve Blender yavaşlıyor.
-- Taradığın ya da indirdiğin model üçgen yığını. UV açmak da rig'lemek de zor.
-- Oyun motorun hafif ve temiz halkalı bir model istiyor.
+---
 
-Çözüm retopoloji: eski modelin yüzeyine yeni, temiz bir ağ kurmak.
-RetopoQuick bu işi hızlandırır ve çok daha az sıkıcı yapar.
+## Tanıdık geldi mi?
 
-## Neden RetopoQuick
-**Sadece Edit Mode.**
-Araçlar Blender'ın kendi araç çubuğunda. İstediğin an herhangi bir Blender aracına geçip geri dön.
-Kısayolların, diğer eklentilerin ve Blender'ın geri alması çalışmaya devam eder.
+- Sculpt'ın **milyonlarca poligon** ve Blender sürünmeye başlıyor.
+- Taradığın model **bir üçgen çorbası**. UV açmak ya da rig'lemek? Kolay gelsin.
+- Oyun motorun **hafif ve temiz halkalı bir model** istiyor, hem de dün.
 
-**Ağır modeller için yapıldı.**
-RetopoQuick milyonlarca poligonlu kaynaklar için ayarlandı. Yüzey bir kez hazırlanır; böylece yoğun
-sculpt ve taramalarda çizim, simetri ve geri alma akıcı kalır.
+Retopoloji hepsini çözer. Ama bir haftanı almamalı.
+**RetopoQuick işi hızlandırır. Hatta açık konuşalım: eğlenceli yapar.**
 
-**Ne yaptığını gör.**
-**Retopology View**'a tek tıkla model koyulaşır, yeni ağın parlak turuncu olur ve hep önde durur.
-Zemin, eksenler, imleç ve obje merkezleri aradan çekilir. Tekrar tıkla, görünümün geri gelsin.
+---
 
-**Sorunları çalışırken yakala.**
-**Topology Diagnostics** sen düzenlerken n-gonları kırmızıya, üçgenleri sarıya boyar.
+## Neden seveceksin
+
+### Sadece Edit Mode. Gerçekten.
+Araçlar Blender'ın kendi araç çubuğunda. İstediğin an herhangi bir Blender aracına geç, geri dön.
+Kısayolların, diğer eklentilerin ve Ctrl + Z beklediğin gibi çalışmaya devam eder.
+**Retopoloji iş akışından bir sapma değil, onun bir parçası olur.**
+
+### Ağır modeller için yapıldı.
+Milyonlarca poligon mu? Getir. RetopoQuick yüzeyi bir kez hazırlar; yoğun sculpt ve taramalarda
+çizim, simetri ve geri alma akıcı kalır.
+**Vaktini Blender'ı beklemeye değil, topoloji kurmaya harca.**
+
+### Sadece önemli olanı gör.
+**Retopology View**'a tek tık: model koyulaşır, yeni ağın üstte parlar, kalabalık (zemin, eksenler,
+imleç, obje merkezleri) kaybolur. Bir tık daha, görünümün geri gelir.
+
+### Sorunları teslimden önce yakala.
+**Topology Diagnostics** sen çalışırken n-gonları kırmızıya, üçgenleri sarıya boyar.
+Model rig'e ya da oyun motoruna girdiğinde sürpriz yok.
 
 Görsel: `20-retopology-view.png`
 
-## Araçlar
+---
 
-**Draw: vertex vertex**
-Ctrl'yi basılı tutup tıklayarak vertex yerleştir. Her tık seçime bağlanır: bir kenar, bir üçgen, sonra
-bir dörtgen. Dörtgenlerin üzerinde Shift ile kenar halkası ekle. Alt ile kes.
+## Yedi araç. Tek akış.
+
+### Draw — vertex vertex
+Ctrl + tık, ağın büyüsün: bir kenar, bir üçgen, bir dörtgen. Dörtgenlerin üstünde Shift ile kenar
+halkası ekle, Alt ile kes. Her tıkta tam kontrol.
 Görsel: `10-draw.gif`
 
-**Build: dörtgen şeritleri**
-Ctrl'yi basılı tutup sürükle, çizgin boyunca dörtgen şeridi oluşsun. Başka bir şeritte başlar ya da
-bitirirsen ikisi birleşir. Kapalı daire çizersen halka olur. Shift + tekerlek bölüm sayısını değiştirir.
+### Build — tek sürüklemede koca şeritler
+Ctrl + sürükle, dörtgen şeridi çizgini takip etsin. Başka bir şeritte başla ya da bitir, ikisi
+birleşsin; daire çiz, halka kapansın. Shift + tekerlek bölüm sayısını anında değiştirir.
 Görsel: `12-build.gif`
 
-**Trace: kenar dizileri**
-Ctrl'yi basılı tutup sürükleyerek bir kenar dizisi çiz. Seçili bir dizinin yanına ikincisini çiz,
-aradaki boşluk yüzlerle dolsun.
+### Trace — formu takip et
+Şekil boyunca bir kenar dizisi çiz. Yanına ikincisini çiz, aradaki yüzler kendiliğinden dolsun.
+Akış çizgilerini kurmak için birebir.
 Görsel: `14-trace.gif`
 
-**Contour: kol ve bacak etrafında halkalar**
-Boru gibi bir formun üzerinden Ctrl ile çizgi çek. Bir halka, arka taraf dahil, etrafını tamamen sarar.
-Shift + tekerlek nokta sayısını ayarlar. Kol, bacak, parmak ve boyun için ideal.
+### Contour — tek çizgide halka
+Bir kolun, bacağın, parmağın ya da boynun üstünden Ctrl + sürükle. Tam bir halka etrafını sarar,
+**arka taraf dahil**. Shift + tekerlek nokta sayısını ayarlar.
 Görsel: `15-contour.gif`
 
-**Patch: delikleri temiz dörtgenlerle doldur**
-Bir deliğin sınırını seç. Patch hiçbir şey oluşturmadan önce önizleme gösterir. Düzenler arasında
-gez, yoğunluğu ayarla, köşeleri taşı, sonra F'ye bas.
+### Patch — delikler temiz dörtgenlere dönüşür
+Bir sınırı seç, hiçbir şey oluşmadan canlı önizlemeyi gör. Düzenler arasında gez, yoğunluğu ayarla,
+köşeleri taşı, içine sinince F'ye bas.
 Görsel: `16-patch.gif`
 
-**Sculpt: büyük bölgeleri taşı**
-Ağını fırçayla yerine it. Tut, topla, aç; her şey yüzeyde kalır. Kalem basıncını destekler.
+### Sculpt — büyük bölgeleri hızla şekillendir
+Retopolojini kil gibi tut, topla, aç; o hep yüzeye yapışık kalsın. Kalem basıncı destekli.
 Görsel: `17-sculpt.gif`
 
-**Relax: eşit aralıklar**
-Dağınık yerlerin üzerinden fırçayla geç, dörtgenler eşitlensin. Şekil modele yapışık kalır.
-Kalem basıncını destekler.
+### Relax — anında temizlik
+Dağınık yerlerin üstünden fırçayla geç, dörtgenler eşitlensin, hâlâ modelin tam üstünde.
+Kalem basıncı destekli.
 Görsel: `18-relax.gif`
 
-## Edit Mode yardımcıları
-Bunlar Edit Mode'da her modelde çalışır, retopoloji dışında da. Edit Mode menülerinde **RetopoQuick** altında bulursun.
+---
 
-- **Relax**: seçimi şeklini koruyarak yumuşat
-- **Even**: halkaları, kenarları ve yüzleri eşit aralıkla diz
-- **Twist**: halkaları kendi eksenleri etrafında döndür
-- **Diamond**: bir kenar zinciri boyunca elmas kavşak ekle
-- **Flow Rotate**: bir bölgedeki yüzlerin akış yönünü çevir
-- **Curve Edit**: bir halkayı, şeridi ya da yamayı eğri tutamaçlarıyla bük (Alt + C)
-- **Auto Fill**: seçili sınırı dörtgenlerle doldur
-- **Analyze ve Repair**: çift vertexleri, kopuk parçaları, ters yüzleri, delikleri, n-gonları ve
-  yüzeyden kopan vertexleri bul, tek adımda düzelt
+## Bonus: her model için bir alet çantası
 
-## Dahası
-- **Symmetry**: tek tuşla X, Y ya da Z ekseninde yansıtma; ortayı gösteren bir çizgiyle.
-- **Smart Fill**: fareyi boş ve kapalı bir alana götür, hayalet bir dolgu görünür. Tutmak için çift tıkla.
-- **Renk temaları**: Turuncu, Yeşil ya da Mavi.
-- **Kendi tuşların**: her kısayolu panelden değiştir.
-- **Adım adım rehber**: İngilizce ve Türkçe olarak dahil.
+RetopoQuick, Blender'ın Edit Mode menülerine **RetopoQuick** altında kullanışlı yardımcılar da ekler.
+Retopoloji olsun olmasın, her modelde çalışırlar.
+
+- **Relax** — seçimi şeklini koruyarak yumuşat
+- **Even** — halkaları, kenarları ve yüzleri eşit aralıkla diz
+- **Twist** — halkaları kendi eksenleri etrafında döndür
+- **Diamond** — bir kenar zinciri boyunca elmas kavşak ekle
+- **Flow Rotate** — bir bölgedeki yüzlerin akışını çevir
+- **Curve Edit** — halkaları, şeritleri ve yamaları eğri tutamaçlarıyla bük (Alt + C)
+- **Auto Fill** — seçili sınırı dörtgenlerle doldur
+- **Analyze & Repair** — çift vertexleri, kopuk parçaları, ters yüzleri, delikleri, n-gonları ve
+  yüzeyden kayan vertexleri bul, tek adımda düzelt
+
+---
+
+## Büyük fark yaratan küçük şeyler
+
+- **Symmetry** — bir tarafı kur, diğeri bedava. X, Y ya da Z'de yansıt; ortayı tam gösteren bir
+  çizgiyle.
+- **Smart Fill** — kapalı boş bir alanın üstüne gel, hayalet bir dolgu belirsin. **Tutmak için çift tıkla.**
+- **Senin tuşların** — her kısayolu doğrudan panelden değiştir.
+- **Renk temaları** — Turuncu, Yeşil ya da Mavi.
+- **Adım adım rehber** — İngilizce ve Türkçe olarak dahil.
+
+---
+
+## Sculpt'tan oyuna hazır modele
+
+Retopoloji 3D'nin en tekrarlı işlerinden biri. En sinir bozucusu olmak zorunda değil.
+Karakter, obje, çevre, tarama: **RetopoQuick topolojini bitirir, hem de Edit Mode'un içinde.**
+
+**Seç. Çiz. Kur. Bitti.**
+
+---
 
 ## Emeği geçenler
 RetopoQuick, CG Cookie / Orange Turbine'in GNU GPL ile yayımlanan RetopoFlow 3'ünün yenilenmiş ve
@@ -257,8 +323,8 @@ Blender 4.2 veya daha yeni.
 Evet. Tam olarak bunun için yapıldı.
 
 **Otomatik remesher'ların yerini alır mı?**
-Onlarla birlikte iyi çalışır. Hızlı bir temel için remesher kullan; topolojinin doğru olması gereken
-yerlerde RetopoQuick kullan: yüz, eller, bükülen her şey.
+Onlarla harika çalışır. Hızlı bir temel için remesher kullan; topolojinin gerçekten önemli olduğu
+yerlerde RetopoQuick: yüz, eller, bükülen her şey.
 
 **Nasıl geri alırım?**
 Blender'ın normal Ctrl + Z'si ile.
