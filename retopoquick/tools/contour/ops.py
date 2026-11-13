@@ -32,6 +32,7 @@ from ...lib.boundvar import BoundBool
 from ...lib.profiler import profiler
 from ...lib.utils import max_index, iter_pairs
 from ...lib.maths import Point,Point2D,Vec2D,Vec,Plane
+from ...geometry import mesh_ops
 from ...lib.debug import dprint
 from ...config.options import options
 from ...geometry import contour_ops
@@ -46,6 +47,7 @@ from .utils import (
 
 class Contour_Ops:
     _ct_surface_shared = None
+    _ct_crawl_cache = []            # [(key, crawl)], the last few sections (count changes recompute the same one)
 
     # ------------------------------------------------------------------ section methods (M14)
 
@@ -88,6 +90,20 @@ class Contour_Ops:
         method = options['contours method']
         surface = self._ct_surface()
         if surface is None: return []
+        sk = Contour_Ops._ct_surface_shared[0] if Contour_Ops._ct_surface_shared else None   # (the sources' geometry and transforms)
+        key = (sk, method, options['contours sdf grid size'], options['contours sdf subdivisions'],
+               options['contours fast rays'], options['contours fast ray depth'], options['contours refinement'],
+               tuple(ray.o), tuple(ray.d), tuple(plane.o), tuple(plane.n),
+               tuple(tuple(p) for p in stroke2D) if stroke2D else None)
+        for k, crawl in Contour_Ops._ct_crawl_cache:
+            if k == key: return list(crawl)
+        crawl = self._ct_crawl_compute(ray, plane, method, surface, stroke2D)
+        if crawl:
+            Contour_Ops._ct_crawl_cache = ([(key, crawl)] + Contour_Ops._ct_crawl_cache)[:6]
+        return list(crawl)
+
+    def _ct_crawl_compute(self, ray, plane, method, surface, stroke2D):
+        rf = self.rfcontext
         hit = rf.raycast_sources_Ray(ray)
         start = hit[0] if hit and hit[0] is not None else plane.o
         try:
@@ -518,12 +534,10 @@ class Contour_Ops:
         count_new = max(3, count_new)
         if count_cur == count_new: return
         if any(len(v.link_edges) != 2 for v in loop): return
-        cl = Contour_Loop(loop, True)
-        avg = Point.average(v.co for v in loop)
-        plane = cl.plane
-        ray = self.rfcontext.Point2D_to_Ray(self.rfcontext.Point_to_Point2D(avg))
+        ray, plane = self._ct_count_place(loop, True)
         self.rfcontext.delete_edges(e for v in loop for e in v.link_edges)
         self.new_cut(ray, plane, walk_to_plane=True, count=count_new)
+        self._ct_count_remember(ray, plane)
 
     def _change_string_count(self, string, *, count=None, delta=None):
         count_cur = len(string)
@@ -537,12 +551,25 @@ class Contour_Ops:
         if any(len(v.link_edges) != 1 for v in string[:1] + string[-1:]):
             print('Contours._change_string_count: string is connected to other geometry')
             return
-        cl = Contour_Loop(string, False)
-        avg = Point.average(v.co for v in string)
-        plane = cl.plane
-        ray = self.rfcontext.Point2D_to_Ray(self.rfcontext.Point_to_Point2D(avg))
+        ray, plane = self._ct_count_place(string, False)
         self.rfcontext.delete_edges(e for v in string for e in v.link_edges)
         self.new_cut(ray, plane, walk_to_plane=True, count=count_new, perform_nonmanifold_check=False)
+        self._ct_count_remember(ray, plane)
+
+    def _ct_count_place(self, verts, connected):
+        '''The plane and ray to cut the loop / string again with: the ones of the previous count change
+        when it made this loop (so the section is the same one: cached, and the loop does not drift as
+        its plane is fitted again to the new vertices at every step), else fitted to it.'''
+        memo = getattr(self, '_ct_count_memo', None)
+        vs = frozenset(mesh_ops.unwrap(v) for v in verts)
+        if memo is not None and memo[0] == vs: return memo[1], memo[2]
+        cl = Contour_Loop(verts, connected)
+        avg = Point.average(v.co for v in verts)
+        return self.rfcontext.Point2D_to_Ray(self.rfcontext.Point_to_Point2D(avg)), cl.plane
+
+    def _ct_count_remember(self, ray, plane):
+        verts = {v for e in self.rfcontext.get_selected_edges() for v in e.verts}
+        self._ct_count_memo = (frozenset(mesh_ops.unwrap(v) for v in verts), ray, plane) if verts else None
 
 
 

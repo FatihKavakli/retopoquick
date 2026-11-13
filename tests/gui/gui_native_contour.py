@@ -147,6 +147,28 @@ def driver():
     c1 = counts()
     record('Ctrl drag across the cylinder with Contour makes a closed loop around it (edit mesh), no session',
            c1[0] >= 6 and c1[1] == c1[0] and c1[2] == 0 and RF().instance is None, {'counts': [c0, c1]})
+    # Shift + wheel with SDF: the count changes at every step; the section is computed once (the
+    # steps reuse the first step's plane, cached)
+    opts = M('retopoquick.config.options').options
+    method0 = opts['contours method']; opts['contours method'] = 'SDF'
+    Ops = M('retopoquick.tools.contour.ops').Contour_Ops
+    orig, computed = Ops._ct_crawl_compute, []
+    Ops._ct_crawl_compute = lambda self, *a, **k: (computed.append(1), orig(self, *a, **k))[1]
+    q = P(2.5, 1.8)
+    ev('MOUSEMOVE', 'NOTHING', q); yield 0.2
+    ev('LEFT_SHIFT', 'PRESS', q, shift=True); yield 0.1
+    steps = []
+    for _ in range(3):
+        ev('WHEELUPMOUSE', 'PRESS', q, shift=True); yield 0.3
+        steps.append(counts()[0])
+    ev('LEFT_SHIFT', 'RELEASE', q); yield 0.2
+    Ops._ct_crawl_compute = orig
+    opts['contours method'] = method0
+    record('Shift + wheel (SDF): one more vertex per step; the section is computed once for the three steps',
+           steps == [c1[0] + 1, c1[0] + 2, c1[0] + 3] and len(computed) == 1, {'verts': [c1[0]] + steps, 'sections computed': len(computed)})
+    with bpy.context.temp_override(**ov()):
+        for _ in range(3): bpy.ops.ed.undo()
+    yield 0.4
     # = : one more vertex around the selected (free) loop; Blender undo takes it back
     ev('MOUSEMOVE', 'NOTHING', P(2.5, 1.8)); yield 0.2
     yield from key('EQUAL', P(2.5, 1.8))

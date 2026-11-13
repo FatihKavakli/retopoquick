@@ -38,6 +38,7 @@ def _build(obj):
     dims = obj.dimensions
     lift = max(max(dims) if dims else 0.0, 1e-3) * 0.0008
     coords, colors = [], []
+    flip = M.determinant() < 0
     n_ngon = n_tri = 0
     for f in bm.faces:
         k = len(f.verts)
@@ -47,6 +48,7 @@ def _build(obj):
         else: n_ngon += 1
         n = (N3 @ f.normal).normalized() * lift
         vs = [M @ v.co + n for v in f.verts]
+        if flip: vs.reverse()           # (a mirrored object: keep the front faces counter-clockwise)
         # a fan from the first vertex (n-gons are mostly convex in retopology; a concave one still
         # gets its area tinted, maybe a little past an inner corner)
         for i in range(1, k - 1):
@@ -83,14 +85,15 @@ def _draw():
     batch, _ = current(ctx)
     if batch is None: return
     shader = gpu.shader.from_builtin('SMOOTH_COLOR')
+    # on top of the source (the retopology mesh sits on it, Blender draws it in front): no depth test,
+    # the faces turned away from the view are not tinted (the far side of the mesh does not show)
     gpu.state.blend_set('ALPHA')
-    gpu.state.depth_test_set('LESS_EQUAL')
+    gpu.state.depth_test_set('NONE')
     gpu.state.depth_mask_set(False)
-    gpu.state.face_culling_set('NONE')
+    gpu.state.face_culling_set('BACK')
     shader.bind()
     batch.draw(shader)
-    gpu.state.depth_mask_set(True)
-    gpu.state.depth_test_set('NONE')
+    gpu.state.face_culling_set('NONE')
     gpu.state.blend_set('NONE')
 
 

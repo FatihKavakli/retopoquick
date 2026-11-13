@@ -43,3 +43,13 @@ Asked by the user: optimize Contour; Walk / SDF were slow on dense sources.
 - G `gui_native_contour` 8 / 8
 - U pass
 - No full run
+
+## Shift + wheel (segment count)
+
+- **Reported:** Shift + wheel in Contour was slow.
+- **Cause:** each step deleted the loop and cut it again (`new_cut`), with a full section, about 350 ms with SDF. Its plane was also fitted again to the new vertices, so nothing could be reused.
+- **Fix:**
+  - The plane and ray of the first step are kept for the loop / string that step made (`_ct_count_place` / `_ct_count_remember`).
+  - Sections are cached by surface, method, options, plane and ray (`_ct_crawl`, the last 6).
+  - The later steps only resample the cached section. As a side effect, the loop no longer drifts as its plane is fitted again at every step.
+- **Test:** `gui_native_contour` 9 / 9. Shift + wheel ×3 with SDF goes 16 → 17 → 18 → 19 vertices, and the section is computed once.

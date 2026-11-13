@@ -21,3 +21,9 @@ Asked by the user: in the topology, n-gons red and triangles yellow, shown live,
   - The toggle turns it off.
   - A screenshot confirmed the colors.
 - **Also run:** `gui_native_ui` 15 / 15, B `test_rf_load` 5 / 1 xfail, U pass.
+
+## Revised: drawn on top
+
+- **Reported:** the tint showed only in patches. It was depth-tested, and the source, just under the retopology mesh (which Blender draws in front), hid most of it.
+- **Fix:** the tint is drawn without a depth test, with back-face culling, so the faces turned away from the view are not tinted. A mirrored object (negative scale) has its triangles reversed to keep their front.
+- **Test:** `gui_topology_diagnostics` 4 / 4, with a source 0.002 under the mesh. The screenshot shows the full tint.

@@ -53,6 +53,11 @@ def driver():
     b = next(q for q in quads if q is not a and len(set(q.verts) & set(a.verts)) == 2)
     bmesh.utils.face_join([a, b])
     me = bpy.data.meshes.new('td_mesh'); bm.to_mesh(me); bm.free()
+    # a source just under it (as a retopology mesh sits on its source): the tint must show over it
+    bs = bmesh.new(); bmesh.ops.create_grid(bs, x_segments=2, y_segments=2, size=3.0)
+    for v in bs.verts: v.co.z = -0.002
+    ms = bpy.data.meshes.new('td_source'); bs.to_mesh(ms); bs.free()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new('td_source', ms))
     obj = bpy.data.objects.new('td_mesh', me); bpy.context.scene.collection.objects.link(obj)
     bpy.context.view_layer.update()
     for o in bpy.context.view_layer.objects: o.select_set(False)
