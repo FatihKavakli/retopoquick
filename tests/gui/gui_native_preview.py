@@ -389,6 +389,68 @@ def paint_phase():
     yield 0.3
 
 
+def wheel_phase():
+    '''Build: Shift + wheel after a strip changes its segment count (increase / decrease count).'''
+    yield from use('retopoquick.build')
+    pts = path(-2.6, -1.0, -1.2, -2.2)
+    ev('MOUSEMOVE', 'NOTHING', pts[0]); yield 0.1
+    ev('LEFT_CTRL', 'PRESS', pts[0], ctrl=True); yield 0.1
+    ev('MOUSEMOVE', 'NOTHING', (pts[0][0] + 1, pts[0][1]), ctrl=True); yield 0.1
+    ev('LEFTMOUSE', 'PRESS', pts[0], ctrl=True); yield 0.1
+    for p in pts[1:]:
+        ev('MOUSEMOVE', 'NOTHING', p, ctrl=True); yield 0.05
+    ev('LEFTMOUSE', 'RELEASE', pts[-1], ctrl=True); yield 0.2
+    ev('LEFT_CTRL', 'RELEASE', pts[-1]); yield 0.3
+    n0 = len(target_coords())
+    t0 = NC().trace_count()
+    ev('LEFT_SHIFT', 'PRESS', pts[-1], shift=True); yield 0.1
+    ev('WHEELUPMOUSE', 'PRESS', pts[-1], shift=True); yield 0.3
+    n1 = len(target_coords())
+    ev('WHEELDOWNMOUSE', 'PRESS', pts[-1], shift=True); yield 0.3
+    n2 = len(target_coords())
+    ev('LEFT_SHIFT', 'RELEASE', pts[-1]); yield 0.2
+    record('Build: Shift + wheel up / down changes the segment count of the strip just made',
+           n1 > n0 and n2 < n1, {'verts': [n0, n1, n2], 'trace': [t for t in NC().trace_since(t0)][-12:]})
+    win, area, region = view3d()
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo(); bpy.ops.ed.undo(); bpy.ops.ed.undo()
+    yield 0.3
+    # a closed ring of 8 quads (what a closed Build stroke makes), selected: Shift + wheel too
+    import math
+    obj = bpy.data.objects['pv_target']
+    bm = bmesh.from_edit_mesh(obj.data)
+    for f in bm.faces: f.select = False
+    for e in bm.edges: e.select = False
+    for v in bm.verts: v.select = False
+    cx, cy, n = 1.9, -1.9, 8          # (away from the tool shelf at the left edge)
+    inner = [bm.verts.new((cx + 0.6 * math.cos(2 * math.pi * i / n), cy + 0.6 * math.sin(2 * math.pi * i / n), 0.01)) for i in range(n)]
+    outer = [bm.verts.new((cx + 0.9 * math.cos(2 * math.pi * i / n), cy + 0.9 * math.sin(2 * math.pi * i / n), 0.01)) for i in range(n)]
+    ring = [bm.faces.new((inner[i], outer[i], outer[(i + 1) % n], inner[(i + 1) % n])) for i in range(n)]
+    for f in ring: f.select = True
+    bm.select_flush(True); bmesh.update_edit_mesh(obj.data)
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo_push(message='a selected ring')
+    q = P(cx, cy + 0.75)
+    ev('MOUSEMOVE', 'NOTHING', q); yield 0.2
+    ring_faces = lambda: sum(1 for f in bmesh.from_edit_mesh(bpy.data.objects['pv_target'].data).faces if f.select)
+    r0 = ring_faces()
+    tr0 = NC().trace_count()
+    ev('LEFT_SHIFT', 'PRESS', q, shift=True); yield 0.1
+    ev('WHEELUPMOUSE', 'PRESS', q, shift=True); yield 0.3
+    r1 = ring_faces()
+    ev('WHEELDOWNMOUSE', 'PRESS', q, shift=True); yield 0.3
+    r2 = ring_faces()
+    ev('LEFT_SHIFT', 'RELEASE', q); yield 0.2
+    rq = NC().RQToolContext.instance
+    record('Build: Shift + wheel changes the segment count of a closed ring too', (r0, r1, r2) == (8, 9, 8), {'ring quads': [r0, r1, r2],
+           'overlay': getattr(rq, '_overlay', None), 'strips': len(getattr(rq.rftool, 'strips', []) or []) if rq else None,
+           'rings': len(rq.rftool._ps_selected_rings()) if rq else None, 'trace': NC().trace_since(tr0)[-10:],
+           'tool': N().active_tool_idname(), 'operating': getattr(rq, '_operating', None), 'mode': bpy.context.mode, 'trace n': [tr0, NC().trace_count()]})
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.ed.undo(); bpy.ops.ed.undo(); bpy.ops.ed.undo()
+    yield 0.3
+
+
 def driver():
     scene()
     yield 0.5
@@ -419,6 +481,7 @@ def driver():
     yield from cancel_phase()
     yield from switch_phase()
     yield from hover_phase('retopoquick.patch', 'Patch')
+    yield from wheel_phase()
     yield from paint_phase()
     yield from curve_phase()
     yield from brush_phase('retopoquick.sculpt', 'Sculpt')

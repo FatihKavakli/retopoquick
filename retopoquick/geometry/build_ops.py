@@ -658,6 +658,49 @@ def rebuild(bme, faces, *, count=None, width=None, project, normal, to_world, to
     return {'faces': faces, 'left': left, 'right': right}
 
 
+def ring_faces(faces):
+    """The quads in ring order if they form one closed ring (each with exactly two neighbours in the
+    set, across opposite edges), else None."""
+    faces = [mesh_ops.unwrap(f) for f in faces]
+    if len(faces) < 3 or any(len(f.verts) != 4 for f in faces): return None
+    fset = set(faces)
+    for f in faces:
+        shared = [e for e in f.edges if any(g is not f and g in fset for g in e.link_faces)]
+        if len(shared) != 2 or set(shared[0].verts) & set(shared[1].verts): return None
+    try:
+        order = order_faces(faces)
+    except StripError:
+        return None
+    first, last = order[0], order[-1]
+    return order if any(e in last.edges for e in first.edges) else None
+
+
+def rebuild_ring(bme, faces, *, count=None, width=None, project, normal, to_world, to_local):
+    """Segment count / width of a closed ring of quads (Build draws them with a closed stroke).
+    Its centre line is drawn again as a closed strip (build(..., closed=True)), only when the ring
+    is free (not connected to other geometry), as for open strips."""
+    order = ring_faces(faces)
+    if order is None: raise StripError('not a closed ring of quads')
+    fset = set(order)
+    if any(_attached(v, fset) for f in order for v in f.verts):
+        raise StripError('the segment count can only change when the strip sides are not attached')
+    n = len(order)
+    shared = [next(e for e in order[i].edges if e in order[(i + 1) % n].edges) for i in range(n)]
+    ends = [(Vector(to_world(e.verts[0].co)), Vector(to_world(e.verts[1].co))) for e in shared]
+    centers = [(a + b) / 2 for a, b in ends]
+    w = width if width is not None else sum((a - b).length for a, b in ends) / n
+    cnt = max(4, count if count is not None else n)
+    with mesh_ops.transaction(bme, 'PolyStrips ring'):
+        verts = {v for f in order for v in f.verts}
+        mesh_ops.delete_faces(bme, order, delete_loose_edges=True, delete_loose_verts=False)
+        for v in verts:
+            if v.is_valid: bme.verts.remove(v)
+        mesh_ops.refresh_tables(bme)
+        out = build(bme, centers, width=w, project=project, normal=normal, to_world=to_world, to_local=to_local,
+                    count=cnt, closed=True)
+    return out
+
+
 def reshape(bme, faces, path_pieces, *, project, normal, to_world, to_local):
     '''
     Curve handles: move the strip so its center follows the given Bezier pieces (e.g. after a

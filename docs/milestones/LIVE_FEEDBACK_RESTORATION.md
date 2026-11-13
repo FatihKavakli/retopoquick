@@ -145,3 +145,18 @@ The user reported, after trying the fix above:
   - `gui_native_preview`: Shift drag over 4 quads of a row selects those 4.
   - Rerun: `gui_native_preview` 30 / 30, `native_build` 10 / 10, `native_draw` 16 / 16, `native_trace` 9 / 9, `native_contour` 8 / 8, `native_patch` 7 / 7, `input_events` 33 / 33.
   - No full run.
+
+## Build: Shift + wheel on a closed ring
+
+- **Reported:** Shift + wheel did nothing on a closed circle drawn with Build.
+- **Cause:**
+  - The strips are found between junction quads (their ends), so a closed ring has none.
+  - `rebuild` handled open strips only.
+- **Fix:**
+  - `geometry/build_ops.py`: `ring_faces` finds a closed ring; `rebuild_ring` draws the ring's centre line again as a closed strip, the same code a closed stroke uses, with the new count or width.
+  - `tools/build/ops.py`: rings among the selected quads are changed too.
+- **Same rule as open strips:** only a ring that is not connected to other geometry changes.
+- **Tests:**
+  - `gui_native_preview` 32 / 32: Shift + wheel changes a free ring of 8 quads to 9 and back to 8. Shift + wheel on a strip just drawn was already working.
+  - `native_build` 10 / 10.
+  - B strip tests pass.

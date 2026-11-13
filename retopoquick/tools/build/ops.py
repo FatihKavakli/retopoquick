@@ -382,11 +382,30 @@ class Build_Ops:
     def _ps_rebuild_selected(self, *, count=None, delta=None, width_factor=None, label):
         """Segment count / width of the selected strips, rebuilt in world space (strip_ops)."""
         rf = self.rfcontext
-        if not self.strips: return
+        rings = self._ps_selected_rings()
+        if not self.strips and not rings: return
         to_world, to_local, project, normal = self._ps_space()
         rf.undo_push(label, repeatable=True)
         changed, refused = 0, 0
         bm = rf.rftarget.bme
+        # closed rings (a closed stroke): no ends, so no strips between junctions; drawn again along
+        # their centre line
+        for ring in rings:
+            kw = {'count': max(4, count if count is not None else len(ring) + delta)} if (count is not None or delta is not None) else {}
+            if width_factor is not None:
+                kw['width'] = None      # (set below from the ring's own width)
+                n = len(ring)
+                sh = [next(e for e in ring[i].edges if e in ring[(i + 1) % n].edges) for i in range(n)]
+                kw['width'] = sum((to_world(e.verts[0].co) - to_world(e.verts[1].co)).length for e in sh) / n * width_factor
+            try:
+                out = strip_ops.rebuild_ring(bm, ring, project=project, normal=normal, to_world=to_world, to_local=to_local, **kw)
+                if self._ps_validate(out['faces'], to_world):
+                    raise strip_ops.StripError('the changed ring would not be clean topology')
+                changed += 1
+                rf.select([rf.rftarget._wrap_bmface(f) for f in out['faces']], supparts=False, only=False)
+            except (strip_ops.StripError, mesh_ops.MeshOpError) as e:
+                refused += 1
+                dprint(f'PolyStrips ring: {e}')
         for strip in list(self.strips):
             faces = [mesh_ops.unwrap(f) for f in strip.bmf_strip]
             if not all(f.is_valid for f in faces): continue
@@ -412,6 +431,22 @@ class Build_Ops:
         if not changed:
             rf.undo_cancel()
         rf.dirty()
+
+    def _ps_selected_rings(self):
+        '''The selected quads that form closed rings (each connected group of selected quads).'''
+        sel = [mesh_ops.unwrap(f) for f in self.rfcontext.get_selected_faces() if len(f.verts) == 4]
+        left, rings = set(sel), []
+        while left:
+            f0 = left.pop()
+            group, todo = {f0}, [f0]
+            while todo:
+                f = todo.pop()
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g in left: left.discard(g); group.add(g); todo.append(g)
+            ring = strip_ops.ring_faces(group)
+            if ring: rings.append(ring)
+        return rings
 
     def change_width(self, factor):
         self._ps_rebuild_selected(width_factor=factor, label='change strip width')
