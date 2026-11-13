@@ -29,8 +29,12 @@ from ..config.options import options
 from ..config import identity
 
 # toolbar tool -> internal RQTool name (order = toolbar order)
+# a toolbar icon is a Blender icon name, or the path of an icon file (.dat, colored triangles; without
+# the extension). RetopoQuick's own icons: assets/icons/*.dat, made with dev/make_tool_icon.py
+_ICONS = Path(__file__).resolve().parent.parent / 'assets' / 'icons'
+
 TOOLS = [
-    ('retopoquick.draw',    'PolyPen',    'ops.mesh.polybuild_hover'),
+    ('retopoquick.draw',    'PolyPen',    str(_ICONS / 'draw')),
     ('retopoquick.build',   'PolyStrips', 'ops.curve.draw'),
     ('retopoquick.trace',   'Strokes',    'ops.gpencil.draw'),
     ('retopoquick.contour', 'Contours',   'ops.mesh.loopcut_slide'),
