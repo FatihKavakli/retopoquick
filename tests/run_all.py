@@ -174,7 +174,8 @@ def main():
                 ('gui_native_brush.py', 'native_brush', 'Native tools phase 3b: Sculpt and Relax without a session (real events): strokes, brush timer while held, F brush size, Blender undo'),
                 ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel'),
                 ('gui_retopology_view.py', 'retopology_view', 'Retopology View: Solid with object colors, Retopology overlay, dark sources, orange retopology mesh in front, and back'),
-                ('gui_native_preview.py', 'native_preview', 'Live feedback: previews redrawn per mouse move (Draw Ctrl preview, Build / Trace / Contour strokes, Patch, brushes), continuous Relax, Escape, tool switch')):
+                ('gui_native_preview.py', 'native_preview', 'Live feedback: previews redrawn per mouse move (Draw Ctrl preview, Build / Trace / Contour strokes, Patch, brushes), continuous Relax, Escape, tool switch'),
+                ('gui_topology_diagnostics.py', 'topology_diagnostics', 'Topology diagnostics: n-gons red, triangles yellow, live after Blender edits; the toggle')):
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()

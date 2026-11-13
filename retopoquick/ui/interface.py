@@ -446,6 +446,8 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
         retopology_view.draw_button(col, context)
         if prop_name('color theme') in RetopoQuickSettings.__annotations__:
             col.row(align=True).prop(context.window_manager.retopoquick, prop_name('color theme'), expand=True)   # (the main color)
+        from . import topology_diagnostics
+        topology_diagnostics.draw_toggle(col, context)
         if _active_tool_name(context) is None:
             col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
 
@@ -654,6 +656,8 @@ def register():
     native_core.register()
     from . import retopology_view
     retopology_view.register()
+    from . import topology_diagnostics
+    topology_diagnostics.register()
     for cls in PANELS: bpy.utils.register_class(cls)
     prev = None
     for i, cls in enumerate(TOOL_CLASSES):
@@ -669,6 +673,8 @@ def unregister():
     native_core.unregister()
     from . import retopology_view
     retopology_view.unregister()
+    from . import topology_diagnostics
+    topology_diagnostics.unregister()
     for cls in reversed(TOOL_CLASSES):
         try: bpy.utils.unregister_tool(cls)
         except Exception: pass
