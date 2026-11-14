@@ -55,7 +55,7 @@ from ...lib.blender import tag_redraw_all
 from ...lib.debug import dprint
 from ...lib.drawing import Drawing, Cursors, DrawCallbacks
 from ...lib.fsm import FSM
-from ...lib.maths import Vec2D, Point, rotate2D, Direction2D, Point2D, RelPoint2D
+from ...lib.maths import Vec2D, Point, rotate2D, Direction2D, Point2D, RelPoint2D, Color
 from ...lib.profiler import profiler
 from ...lib.utils import iter_pairs
 
@@ -84,7 +84,8 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
     RQWidget_BrushStroke = RQWidget_BrushStroke_Factory.create(
         'PolyStrips stroke',
         BoundInt('''options['polystrips radius']''', min_value=1),
-        outer_border_color=themes['polystrips']
+        outer_border_color=themes['polystrips'],
+        fill_color=Color.from_ints(0, 170, 60, 150),     # filled ring like the Relax / Sculpt brushes
     )
 
     @RQTool.on_init
@@ -206,7 +207,7 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
         elif self.hovering_sel_face:
             self.set_widget('move')
         else:
-            self.set_widget('default')
+            self.set_widget('brushstroke')      # the brush stays visible, like Relax / Sculpt
 
         if self.handle_inactive_passthrough(): return
 

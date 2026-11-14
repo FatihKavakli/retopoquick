@@ -35,6 +35,9 @@ from ..lib.maths import Vec, Point, Point2D, Direction, Color, Vec2D
 from ..config.options import themes
 
 
+RING_INNER = 0.63     # inner / outer radius of the filled ring (the Relax brush at its default falloff)
+
+
 class RQWidget_BrushStroke_Factory:
     '''
     This is a class factory.  It is needed, because the FSM is shared across instances.
@@ -42,7 +45,7 @@ class RQWidget_BrushStroke_Factory:
     '''
 
     @staticmethod
-    def create(action_name, radius, outer_border_color=Color((0,0,0,0.5)), outer_color=Color((1,1,1,1)), inner_color=Color((1,1,1,0.5)), below_alpha=Color((1,1,1,0.25))):
+    def create(action_name, radius, outer_border_color=Color((0,0,0,0.5)), outer_color=Color((1,1,1,1)), inner_color=Color((1,1,1,0.5)), below_alpha=Color((1,1,1,0.25)), fill_color=None):
         class RQWidget_BrushStroke(RQWidget):
             rfw_name = 'Brush Stroke'
             rfw_cursor = 'CROSSHAIR'
@@ -63,6 +66,7 @@ class RQWidget_BrushStroke_Factory:
                 self.hit = False
                 self.hit_scale = 1.0
                 self.inner_radius = 10.0
+                self.fill_color = fill_color     # set: drawn as a filled ring, like the Relax / Sculpt brushes
 
             @FSM.on_state('main', 'enter')
             def modal_main_enter(self):
@@ -181,6 +185,19 @@ class RQWidget_BrushStroke_Factory:
 
                 fwd = Direction(self.rfcontext.Vec_forward()) * (self.hit_depth * 0.0005)
 
+                if self.fill_color is not None:
+                    ri = ro * RING_INNER
+                    rm, w2 = (ro + ri) / 2.0, 2 * self.hit_scale
+                    # below the surface (dimmed), then above
+                    for test, m in (('GREATER', self.color_mult_below), ('LESS_EQUAL', Color((1,1,1,1)))):
+                        gpustate.depth_test(test)
+                        Globals.drawing.draw3D_circle(p - fwd * 1.0, rm, self.fill_color * m, n=n, width=ro - ri)
+                        Globals.drawing.draw3D_circle(p - fwd * 2.0, ro, co * m, n=n, width=w2)
+                        Globals.drawing.draw3D_circle(p - fwd * 2.0, ri, ci * m, n=n, width=w2)
+                    gpustate.depth_test('LESS_EQUAL')
+                    gpustate.depth_mask(True)
+                    return
+
                 # draw below
                 gpustate.depth_test('GREATER_EQUAL')
                 Globals.drawing.draw3D_circle(p - fwd * 1.0, ro, cb * self.color_mult_below, n=n, width=8*self.hit_scale)
@@ -203,9 +220,7 @@ class RQWidget_BrushStroke_Factory:
                 # off the source the 3D brush has nothing to lie on: drawn in screen space instead
                 if self.hit or self.actions.mouse is None: return
                 gpustate.blend('ALPHA')
-                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius, self.outer_border_color, width=7)
-                Globals.drawing.draw2D_circle(self.actions.mouse, self.radius, self.outer_color, width=1)
-                Globals.drawing.draw2D_circle(self.actions.mouse, self.inner_radius, self.inner_color, width=1)
+                self._draw_2D(self.actions.mouse, self.radius)
 
             @DrawCallbacks.on_draw('post2d')
             @FSM.onlyinstate('stroking')
@@ -223,13 +238,18 @@ class RQWidget_BrushStroke_Factory:
             @FSM.onlyinstate('brush sizing')
             def draw_brush_sizing(self):
                 gpustate.blend('ALPHA')
-                r = (self.sizing_pos - self.actions.mouse).length
-                rh = self.inner_radius
+                self._draw_2D(self.sizing_pos, (self.sizing_pos - self.actions.mouse).length)
 
-                # Globals.drawing.draw2D_circle(self.sizing_pos, r*0.75, self.fill_color, width=r*0.5)
-                Globals.drawing.draw2D_circle(self.sizing_pos, r*1.0, self.outer_border_color, width=7)
-                Globals.drawing.draw2D_circle(self.sizing_pos, r*1.0, self.outer_color, width=1)
-                Globals.drawing.draw2D_circle(self.sizing_pos, rh, self.inner_color, width=1)
+            def _draw_2D(self, xy, r):
+                if self.fill_color is not None:
+                    ri = r * RING_INNER
+                    Globals.drawing.draw2D_circle(xy, (r + ri) / 2, self.fill_color, width=r - ri)
+                    Globals.drawing.draw2D_circle(xy, r,  self.outer_color, width=2)
+                    Globals.drawing.draw2D_circle(xy, ri, self.inner_color, width=1)
+                    return
+                Globals.drawing.draw2D_circle(xy, r, self.outer_border_color, width=7)
+                Globals.drawing.draw2D_circle(xy, r, self.outer_color, width=1)
+                Globals.drawing.draw2D_circle(xy, self.inner_radius, self.inner_color, width=1)
 
             ##################
             # mouse
