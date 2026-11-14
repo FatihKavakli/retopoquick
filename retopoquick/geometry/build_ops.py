@@ -544,6 +544,20 @@ def _orient_like_neighbours(faces, normal, to_world):
     for f in faces: f.normal_update()
 
 
+def _longest_straight_run(chain, to_world, max_turn=50.0):
+    '''The longest piece of the vertex chain without a turn sharper than `max_turn` degrees.'''
+    ws = [Vector(to_world(v.co)) for v in chain]
+    runs, cur = [], [0]
+    for i in range(1, len(ws) - 1):
+        cur.append(i)
+        a, b = ws[i] - ws[i - 1], ws[i + 1] - ws[i]
+        if a.length > 1e-12 and b.length > 1e-12 and math.degrees(a.angle(b)) > max_turn:
+            runs.append(cur); cur = [i]
+    cur.append(len(ws) - 1); runs.append(cur)
+    best = max(runs, key=lambda r: sum((ws[b] - ws[a]).length for a, b in zip(r, r[1:])))
+    return [chain[i] for i in best]
+
+
 def alongside(bme, chain, *, width, side_hint, project, normal, to_world, to_local):
     '''
     A strip whose one side is the existing boundary chain `chain` (ordered BMVerts): every chain
@@ -551,9 +565,12 @@ def alongside(bme, chain, *, width, side_hint, project, normal, to_world, to_loc
     middle), in the surface tangent plane. Returns {'faces', 'new'}.
     '''
     if len(chain) < 2: raise StripError('alongside: needs at least two boundary vertices')
+    # a chain that turns a corner (a strip's side, then the edge of the strip it meets): only the
+    # longest straight run is followed; the strip meets the other edge at the corner (below)
+    chain = _longest_straight_run(chain, to_world)
     ws = [Vector(to_world(v.co)) for v in chain]
     hint = Vector(side_hint)
-    new_pts = []
+    new_pts, sides = [], []
     prev = None
     for i, p in enumerate(ws):
         t = (ws[min(i + 1, len(ws) - 1)] - ws[max(i - 1, 0)])
@@ -568,8 +585,22 @@ def alongside(bme, chain, *, width, side_hint, project, normal, to_world, to_loc
         prev = side
         q = project(p + side * width)
         new_pts.append(Vector(q) if q is not None else p + side * width)
+        sides.append(side)
+    # at a chain end where a boundary edge leaves toward the new side (the edge of the strip the chain
+    # meets), the strip connects to that edge's other vertex instead of making a skewed extra corner
+    meet = {}
+    for i, j in ((0, 1), (len(chain) - 1, len(chain) - 2)):
+        v, best = chain[i], None
+        for e in v.link_edges:
+            o = e.other_vert(v)
+            if o is chain[j] or o in chain or len(e.link_faces) > 1: continue
+            d = Vector(to_world(o.co)) - ws[i]
+            if not (0.4 * width < d.length < 2.5 * width): continue
+            s = d.normalized().dot(sides[i])
+            if s > 0.7 and (best is None or s > best[0]): best = (s, o)
+        if best: meet[i] = best[1]
     with mesh_ops.transaction(bme, 'PolyStrips alongside'):
-        new = [mesh_ops.create_vert(bme, to_local(q)) for q in new_pts]
+        new = [meet.get(i) or mesh_ops.create_vert(bme, to_local(q)) for i, q in enumerate(new_pts)]
         faces = [mesh_ops.create_face(bme, [chain[i], chain[i + 1], new[i + 1], new[i]], covering_face='error')
                  for i in range(len(chain) - 1)]
         _orient_like_neighbours(faces, normal, to_world)

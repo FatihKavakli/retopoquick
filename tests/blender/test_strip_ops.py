@@ -321,6 +321,30 @@ class TestAttachment(StripTestCase):
         self.assertTrue(all(len(e.link_faces) == 2 for e in self.bm.edges if all(abs(v.co.x) < 1e-9 for v in e.verts)))
         self.valid()
 
+    def test_alongside_meets_the_edge_at_a_corner(self):
+        """Beside a strip that hangs from another one (a T): the chain turns the corner onto the top
+        strip's edge. Only the straight side is followed and the last quad connects to the top strip's
+        next vertex (it made a skewed extra quad around the corner)."""
+        bm = self.bm
+        top = [bm.verts.new((0.2 * x, 0.0, 0)) for x in range(4)]               # top strip: y in [0, 0.2]
+        up = [bm.verts.new((0.2 * x, 0.2, 0)) for x in range(4)]
+        for x in range(3): bm.faces.new((top[x], top[x + 1], up[x + 1], up[x]))
+        col = [top[0]] + [bm.verts.new((0.0, -0.2 * y, 0)) for y in range(1, 4)]  # hanging strip, x in [-0.2, 0]
+        col_l = [top[0]] + [bm.verts.new((-0.2, -0.2 * y, 0)) for y in range(1, 4)]
+        col_l[0] = bm.verts.new((-0.2, 0.0, 0))
+        bm.faces.new((col_l[0], top[0], up[0], bm.verts.new((-0.2, 0.2, 0))))
+        for y in range(3): bm.faces.new((col_l[y + 1], col[y + 1], col[y], col_l[y]))
+        bm.normal_update()
+        chain = [col[3], col[2], col[1], top[0], top[1]]                        # the side, then the corner
+        r = self.S.alongside(bm, chain, width=0.2, side_hint=Vector((0.1, -0.3, 0)),
+                             project=Plane().project, normal=Plane().normal, to_world=IDENT, to_local=IDENT)
+        self.assertEqual(len(r['faces']), 3)
+        self.assertIn(top[1], r['new'])                                         # connects to the top strip
+        self.assertEqual(len(bm.edges.get((top[0], top[1])).link_faces), 2)
+        q = self.q(r['faces'], Plane())
+        self.assertGreater(q['min_angle'], 80); self.assertEqual(q['flipped'], 0)
+        self.valid()
+
     def test_failure_rolls_back(self):
         """A failure part way (here: the source gives no valid point) leaves the mesh unchanged."""
         rows = self.grid()
