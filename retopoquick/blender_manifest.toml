@@ -36,3 +36,10 @@ copyright = [
   "2026 Fatih Kavaklı",
   "2024 Orange Turbine, Autotroph Inc"
 ]
+[build]
+# the options / keymaps a Blender session writes next to the add-on are the user's, never shipped
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/RetopoQuick_*.json",
+  "/RetopoFlow_*.json",
+]
