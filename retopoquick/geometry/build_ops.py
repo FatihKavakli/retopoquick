@@ -377,6 +377,43 @@ def _pair_for_section(edge, center, side, to_world):
     return (v0, v1) if (to_world(v0.co) - center).dot(side) >= (to_world(v1.co) - center).dot(side) else (v1, v0)
 
 
+def _leave_edge(edge, m, L, pts, project, normal, to_world):
+    '''
+    The stroke `pts` (starting next to the attached `edge`) with a start that leaves the edge's
+    midpoint `m` the way the faces behind it flow (across the edge, away from its face) and bends
+    into the stroke. A straight line from `m` to a stroke that starts beside the edge or crosses it
+    at an angle made the first quad a skewed parallelogram (an L turn, a stroke started off to one side).
+    '''
+    face = edge.link_faces[0] if len(edge.link_faces) == 1 else None
+    if face is None: return [m] + pts                       # (a wire edge: no flow to continue)
+    a, b = to_world(edge.verts[0].co), to_world(edge.verts[1].co)
+    out = Vector(normal(m)).cross(b - a)
+    c = sum((to_world(v.co) for v in face.verts), Vector((0, 0, 0))) / len(face.verts)
+    if out.length < 1e-12: return [m] + pts
+    out.normalize()
+    if out.dot(m - c) < 0: out = -out
+    # the stroke point where the bend ends: about two and a half edge lengths away
+    k = next((i for i, p in enumerate(pts) if (p - m).length >= 2.5 * L), len(pts) - 1)
+    J = pts[k]
+    if (J - m).length < 2 * L or out.dot(J - m) <= 0:
+        return [m] + pts                                    # (too short to bend / goes back over the face: as drawn)
+    # one quad straight out of the edge (the first quad is square to it), then a bend into the stroke
+    q0 = Vector(project(m + out * L) or (m + out * L))
+    d = J - q0
+    tJ = (pts[k + 1] - J) if k + 1 < len(pts) else d
+    tJ = tJ.normalized() if tJ.length > 1e-12 else d.normalized()
+    h = d.length * 0.4
+    p1, p2 = q0 + out * h, J - tJ * h
+    bend = [m]
+    for i in range(16):
+        t = i / 16
+        s = 1 - t
+        q = q0 * (s ** 3) + p1 * (3 * s * s * t) + p2 * (3 * s * t * t) + J * (t ** 3)
+        pq = project(q) if i else None
+        bend.append(Vector(pq) if pq is not None else q)
+    return bend + pts[k:]
+
+
 def build(bme, points, *, width, project, normal, to_world, to_local, split_angle=60.0, count=None,
           start_edge=None, end_edge=None, size_method='BRUSH', closed=False):
     '''
@@ -408,11 +445,11 @@ def build(bme, points, *, width, project, normal, to_world, to_local, split_angl
     if start_edge is not None:
         m = edge_mid(start_edge)
         while len(pts) > 2 and (pts[0] - m).length < 0.75 * L0: pts.pop(0)
-        pts = [m] + pts
+        pts = _leave_edge(start_edge, m, L0, pts, project, normal, to_world)
     if end_edge is not None:
         m = edge_mid(end_edge)
         while len(pts) > 2 and (pts[-1] - m).length < 0.75 * L1: pts.pop()
-        pts = pts + [m]
+        pts = _leave_edge(end_edge, m, L1, pts[::-1], project, normal, to_world)[::-1]
     spans = plan(pts, width=width, split_angle=split_angle, count=count, segment_length=segment_length)
     secs = cross_sections(spans, width=width, normal=normal,
                           width_at=width_profile(width, L0, L1, size_method, sum(s['path'].length for s in spans)))

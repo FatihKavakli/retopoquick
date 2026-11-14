@@ -283,6 +283,24 @@ class TestAttachment(StripTestCase):
         self.assertEqual(r['count'], 5)
         self.valid()
 
+    def test_attached_end_leaves_the_edge_square(self):
+        """A stroke that starts beside the attached edge (an L turn) or leaves it at an angle: the
+        first quad continues the faces behind the edge (square to it), it is not a skewed parallelogram."""
+        for stroke in (line((0.2, 0.15, 0), (0.25, 1.2, 0)),           # starts out from the edge, turns up (L turn)
+                       line((0.02, 0.1, 0), (0.9, 0.7, 0))):           # leaves the edge at about 35 degrees
+            self.tearDown(); self.setUp()
+            rows = self.grid()
+            start = next(e for e in self.bm.edges if len(e.link_faces) == 1 and set(e.verts) == {rows[1][2], rows[2][2]})
+            r = self.build(stroke, Plane(), width=0.2, start_edge=start, size_method='SNAPPED')
+            # the first quad's corners on the edge are about square (it was a skewed parallelogram)
+            l0, r0, l1, r1 = (v.co for v in (r['left'][0], r['right'][0], r['left'][1], r['right'][1]))
+            for a, b, c in ((l0, r0, l1), (r0, l0, r1)):
+                ang = math.degrees((b - a).angle(c - a))
+                self.assertLess(abs(ang - 90), 12, f'first quad corner {ang:.1f} for stroke to {tuple(stroke[-1])}')
+            q = self.q(r['faces'], Plane())
+            self.assertGreater(q['min_angle'], 40, f'stroke to {tuple(stroke[-1])}: {q}'); self.assertEqual(q['flipped'], 0)
+            self.valid()
+
     def test_face_attachment(self):
         """A stroke starting inside a face attaches to the boundary edge it leaves through."""
         self.grid()
