@@ -633,7 +633,7 @@ class RQToolContext(
         if tool is None: return True
         if self._ch_state or getattr(self, '_paint', None) is not None: return False
         w = tool.rfwidget
-        return tool._fsm.state in HOVER_STATES.get(tool.name, {'main'}) and (w is None or w._fsm.state == 'main')
+        return tool._fsm.state in HOVER_STATES.get(tool.name, {'main'}) and (w is None or w._fsm.state in getattr(w, 'idle_states', {'main'}))
 
     # ------------------------------------------------------------------ drawing (the tool's previews only)
 
@@ -899,7 +899,8 @@ BRUSH = ['brush radius', 'brush radius increase', 'brush radius decrease']
 CURVE = ['curve handles toggle', 'curve handle type', 'curve handle insert', 'curve handle remove']
 TOOL_ACTIONS = {
     'PolyPen':    ['pie menu alt0'],                                                     # insert mode
-    'PolyStrips': COUNT + BRUSH + ['increase width', 'decrease width'],
+    'PolyStrips': COUNT + BRUSH + ['increase width', 'decrease width',
+                   'confirm', 'confirm quick', 'delete', 'cancel'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
     'Strokes':    COUNT + BRUSH + ['pie menu alt0'],                                     # span mode
     'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill'],
     'Patches':    COUNT + ['fill', 'strategy next', 'strategy prev', 'patch smooth more', 'patch smooth less',

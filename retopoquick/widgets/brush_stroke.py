@@ -35,6 +35,7 @@ from ..lib.maths import Vec, Point, Point2D, Direction, Color, Vec2D
 from ..config.options import themes
 
 
+PEN_CLOSE_PX = 10      # a pen click this close to the first point closes the curve
 RING_INNER = 0.63     # inner / outer radius of the filled ring (the Relax brush at its default falloff)
 
 
@@ -45,10 +46,12 @@ class RQWidget_BrushStroke_Factory:
     '''
 
     @staticmethod
-    def create(action_name, radius, outer_border_color=Color((0,0,0,0.5)), outer_color=Color((1,1,1,1)), inner_color=Color((1,1,1,0.5)), below_alpha=Color((1,1,1,0.25)), fill_color=None):
+    def create(action_name, radius, outer_border_color=Color((0,0,0,0.5)), outer_color=Color((1,1,1,1)), inner_color=Color((1,1,1,0.5)), below_alpha=Color((1,1,1,0.25)), fill_color=None, pen=None):
+        '''pen: a callable; while it returns True the widget is a pen (Illustrator style) instead of a brush.'''
         class RQWidget_BrushStroke(RQWidget):
             rfw_name = 'Brush Stroke'
             rfw_cursor = 'CROSSHAIR'
+            idle_states = {'main', 'pen'}     # (between pen clicks the tool is idle: navigation, hover)
 
             @RQWidget.on_init
             def init(self):
@@ -67,6 +70,9 @@ class RQWidget_BrushStroke_Factory:
                 self.hit_scale = 1.0
                 self.inner_radius = 10.0
                 self.fill_color = fill_color     # set: drawn as a filled ring, like the Relax / Sculpt brushes
+                # pen anchors: [point, out handle] in world space on the source (they follow view changes);
+                # the in handle mirrors the out handle, a corner has out == point
+                self.pen_pts = []
 
             @FSM.on_state('main', 'enter')
             def modal_main_enter(self):
@@ -78,6 +84,8 @@ class RQWidget_BrushStroke_Factory:
                 self.update_mouse()
 
                 if self.actions.pressed('insert'):
+                    if self.pen_on():
+                        return 'pen drag' if self._pen_add() == 'added' else None
                     return 'stroking'
 
                 if self.rfcontext.actions.pressed('brush radius increase'):
@@ -136,6 +144,105 @@ class RQWidget_BrushStroke_Factory:
             def modal_line_exit(self):
                 tag_redraw_all('BrushStroke line_exit')
 
+            ###################
+            # pen: Ctrl click places a corner, Ctrl drag pulls out the handles of a smooth point; then
+            # click / drag the next points (Ctrl or not), click the first point to close, Enter / Space
+            # builds the strip from the curve, Backspace removes the last point, Esc drops the curve
+
+            def pen_on(self):
+                return pen is not None and bool(pen())
+
+            def _pen_add(self):
+                p,_,_,_ = self.rfcontext.raycast_sources_mouse()
+                if not p: return None                      # (the strip lies on the source: off it, no point)
+                if len(self.pen_pts) >= 2 and self._pen_near_first(): return 'close'
+                self.pen_pts.append([p, Point(p)])
+                tag_redraw_all('BrushStroke pen point')
+                return 'added'
+
+            def _pen_near_first(self):
+                p0 = self.rfcontext.Point_to_Point2D(self.pen_pts[0][0]) if self.pen_pts else None
+                m = self.actions.mouse
+                return p0 is not None and m is not None and (m - p0).length <= PEN_CLOSE_PX
+
+            def _pen_anchors2D(self):
+                P2 = self.rfcontext.Point_to_Point2D
+                out = []
+                for p, h in self.pen_pts:
+                    a, o = P2(p), P2(h)
+                    if a is None or o is None: continue
+                    a, o = Vector((a.x, a.y)), Vector((o.x, o.y))
+                    out.append((a, 2 * a - o, o))                      # (point, in handle, out handle)
+                return out
+
+            def pen_path2D(self, *, closed=False, to_mouse=False):
+                '''The curve in screen space, sampled (a few pixels apart); to_mouse: with the segment to the mouse.'''
+                an = self._pen_anchors2D()
+                if not an: return []
+                if closed and len(an) > 2: an = an + an[:1]
+                if to_mouse and self.actions.mouse is not None:
+                    m = Vector((self.actions.mouse.x, self.actions.mouse.y))
+                    an = an + [(m, m, m)]
+                pts = [Point2D(an[0][0])]
+                for (p0, _, c0), (p1, c1, _) in zip(an, an[1:]):
+                    n = max(2, int(((c0 - p0).length + (c1 - c0).length + (p1 - c1).length) / 4))
+                    for i in range(1, n + 1):
+                        t = i / n; u = 1 - t
+                        pts.append(Point2D(p0 * (u*u*u) + c0 * (3*u*u*t) + c1 * (3*u*t*t) + p1 * (t*t*t)))
+                return pts
+
+            def _pen_finish(self, closed=False):
+                xys = self.pen_path2D(closed=closed)
+                self.pen_pts = []
+                if len(xys) >= 2:
+                    self.stroke2D = xys
+                    self.callback_actions(self.action_name)
+                tag_redraw_all('BrushStroke pen finish')
+                return 'main'
+
+            def preview_stroke2D(self):
+                '''The stroke as it would be built now (the tool's connection preview).'''
+                st = self._fsm.state
+                if st == 'stroking':
+                    return list(self.stroke2D) + ([self.actions.mouse] if self.actions.mouse is not None else [])
+                if st in {'pen', 'pen drag'}: return self.pen_path2D(to_mouse=(st == 'pen'))
+                return []
+
+            @FSM.on_state('pen drag')
+            def modal_pen_drag(self):
+                p, _ = self.pen_pts[-1]
+                a, m = self.rfcontext.Point_to_Point2D(p), self.actions.mouse
+                d = self.rfcontext.Point_to_depth(p)
+                if a is not None and m is not None and d and (m - a).length > 3:
+                    self.pen_pts[-1][1] = Point(self.rfcontext.Point2D_to_Point(m, d))   # (the handle at the point's depth)
+                else:
+                    self.pen_pts[-1][1] = Point(p)
+                tag_redraw_all('BrushStroke pen drag')
+                if self.actions.pressed('cancel'):
+                    self.pen_pts = []
+                    return 'main'
+                if self.actions.released(['insert', 'quick insert'], ignoremods=True):
+                    return 'pen'
+
+            @FSM.on_state('pen')
+            def modal_pen(self):
+                self.update_mouse()
+                tag_redraw_all('BrushStroke pen')
+                if not self.pen_pts: return 'main'
+                if self.actions.pressed(['insert', 'quick insert']):
+                    r = self._pen_add()
+                    if r == 'close': return self._pen_finish(closed=True)
+                    return 'pen drag' if r == 'added' else None
+                if self.actions.pressed(['confirm', 'confirm quick'], ignoremouse=True):
+                    return self._pen_finish()
+                if self.actions.pressed('delete'):
+                    self.pen_pts.pop()
+                    self.rfcontext.consumed_by_state = True     # (the key did something: not passed on to Blender)
+                    return None if self.pen_pts else 'main'
+                if self.actions.pressed('cancel'):
+                    self.pen_pts = []
+                    return 'main'
+
             @FSM.on_state('brush sizing', 'enter')
             def modal_brush_sizing_enter(self):
                 if self.actions.mouse.x > self.actions.size.x / 2:
@@ -174,7 +281,7 @@ class RQWidget_BrushStroke_Factory:
             @DrawCallbacks.on_draw('post3d')
             @FSM.onlyinstate({'main','stroking'})
             def draw_brush(self):
-                if not self.hit: return
+                if not self.hit or self.pen_on(): return
 
                 p, n = self.hit_p, self.hit_n
                 ro = self.radius * self.hit_scale
@@ -218,7 +325,7 @@ class RQWidget_BrushStroke_Factory:
             @FSM.onlyinstate({'main','stroking'})
             def draw_brush_offsurface(self):
                 # off the source the 3D brush has nothing to lie on: drawn in screen space instead
-                if self.hit or self.actions.mouse is None: return
+                if self.hit or self.actions.mouse is None or self.pen_on(): return
                 gpustate.blend('ALPHA')
                 self._draw_2D(self.actions.mouse, self.radius)
 
@@ -233,6 +340,26 @@ class RQWidget_BrushStroke_Factory:
                 pts = list(self.stroke2D)
                 if pts and self.actions.mouse is not None: pts.append(self.actions.mouse)
                 Globals.drawing.draw2D_linestrip(pts, themes['stroke'], width=2, stipple=[5, 5])
+
+            @DrawCallbacks.on_draw('post2d')
+            @FSM.onlyinstate({'pen', 'pen drag'})
+            def draw_pen(self):
+                gpustate.blend('ALPHA')
+                D = Globals.drawing
+                placed = self.pen_path2D()
+                if len(placed) >= 2: D.draw2D_linestrip(placed, themes['stroke'], width=2)
+                an = self._pen_anchors2D()
+                if not an: return
+                if self._fsm.state == 'pen' and self.actions.mouse is not None:
+                    tail = self.pen_path2D(to_mouse=True)[len(placed) - 1:]
+                    if len(tail) >= 2: D.draw2D_linestrip(tail, themes['stroke'], width=1, stipple=[5, 5])
+                a, i, o = an[-1]                             # (the last point's handles)
+                if (o - a).length > 1:
+                    D.draw2D_line(Point2D(i), Point2D(o), (1, 1, 1, 0.7), width=1)
+                    D.draw2D_points([Point2D(i), Point2D(o)], (1, 1, 1, 1), radius=3)
+                D.draw2D_points([Point2D(x[0]) for x in an], (1, 1, 1, 1), radius=4, border=1, borderColor=(0, 0, 0, 0.8))
+                if self._fsm.state == 'pen' and len(an) > 2 and self._pen_near_first():
+                    D.draw2D_point(Point2D(an[0][0]), (0.3, 1.0, 0.5, 0.3), radius=PEN_CLOSE_PX, border=2, borderColor=(0.3, 1.0, 0.5, 1.0))
 
             @DrawCallbacks.on_draw('post2d')
             @FSM.onlyinstate('brush sizing')

@@ -497,6 +497,9 @@ def tick():
         if GEN is None:
             import retopoquick
             retopoquick.register()
+            o = M('retopoquick.config.options').options      # (options persist between runs: the ones this test needs)
+            o['polystrips size method'] = 'BRUSH'               # (the brush stroke; Snapped is the pen: gui_build_pen.py)
+            o['polystrips radius'] = 40
             GEN = driver()
         return next(GEN)
     except StopIteration:

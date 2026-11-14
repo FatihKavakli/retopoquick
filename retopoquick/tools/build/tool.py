@@ -86,6 +86,7 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
         BoundInt('''options['polystrips radius']''', min_value=1),
         outer_border_color=themes['polystrips'],
         fill_color=Color.from_ints(0, 170, 60, 150),     # filled ring like the Relax / Sculpt brushes
+        pen=lambda: options['polystrips size method'] == 'SNAPPED',   # Snapped: a pen (curve) instead of the brush
     )
 
     @RQTool.on_init
@@ -663,9 +664,8 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
         candidates are recomputed only when the stroke changed (one local edge query per end).
         """
         w = self.rfwidgets.get('brushstroke')
-        if w is None or self.rfwidget is not w or w._fsm.state != 'stroking': return
-        xys = list(w.stroke2D)
-        if self.actions.mouse is not None: xys.append(self.actions.mouse)
+        if w is None or self.rfwidget is not w: return
+        xys = w.preview_stroke2D()
         if len(xys) < 3: return
         key = (len(xys), tuple(xys[-1]))
         if getattr(self, '_ps_preview_key', None) != key:

@@ -223,6 +223,8 @@ def tick():
             retopoquick.register()
             o = M('retopoquick.config.options').options
             o['welcome'] = False
+            o['polystrips size method'] = 'BRUSH'      # (the brush stroke; Snapped is the pen: gui_build_pen.py)
+            o['polystrips radius'] = 40                # (options persist between runs)
             GEN = driver()
             return 0.5
         return next(GEN)
