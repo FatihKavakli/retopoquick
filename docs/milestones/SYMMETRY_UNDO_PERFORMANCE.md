@@ -57,3 +57,20 @@ At 1M source faces after the change:
 
 - B mirror 15 / 15; U pass.
 - Full run (baseline `symmetry_undo`): U 115 pass + 1 xfail, B 418 pass + 1 xfail, G 500 pass.
+
+## Second pass (reported again: undo still slow, the symmetry line still blinks)
+
+Measured with `gui_profile_symmetry.py` at 1M source faces:
+
+| After undo / redo | Before | After |
+|---|---|---|
+| Context build | 85 ms | 34–43 ms |
+| Frames without the symmetry line | 1 | 0 |
+
+Causes and changes:
+
+- **Source check after every undo** (`geometry/source_query.py`): the checksum of a million-vertex source took ~46 ms. An undo / redo step that stays in Edit Mode on the same objects can only change the meshes in Edit Mode, so the updates Blender reports for the other objects are ignored for that step (`undo_pre` / `undo_post` compare the mode and the objects in Edit Mode). A step that enters or leaves Edit Mode, a source in Edit Mode, or any change after the step is checked as before.
+- **Tool classes scanned on every build** (`lib/functools.find_fns`): the decorated methods of every tool, widget and state machine class were looked up again for each context (~38 ms). The result depends only on the class and is cached per class.
+- **A frame without the line** (`core/context.py`, `core/parts/overlays.py`): the context is built again on the next timer, after Blender has drawn one frame without it. That frame now draws the last mirror display (shared, still valid), while the target keeps its Mirror modifier.
+
+Tests: new B `test_edit_mode_undo_ignores_reported_source_updates`. Full run: U 115 + 1 xfail, B 419 + 1 xfail, G 502.

@@ -231,6 +231,43 @@ class TestCacheInvalidation(Scene):
         e = S.CACHE.get(b, bpy.context.evaluated_depsgraph_get())
         self.assertEqual(e.data_ptr, b.data.as_pointer())
 
+    def test_edit_mode_undo_ignores_reported_source_updates(self):
+        """After an Edit Mode undo / redo step Blender reports every object as updated; only the meshes in
+        Edit Mode can have changed, so the sources are not checked again (~50 ms per million vertices).
+        A step that leaves Edit Mode, or a change after the step, is noted as before."""
+        S = sq()
+        c = self.cache
+        src = self.fixture('sphere', 'src_eu')
+        tgt = self.fixture('sphere', 'tgt_eu')
+        S.SourceIndex([src], cache=c)
+
+        class Update:
+            def __init__(self, idb): self.id, self.is_updated_geometry = idb, True
+
+        class Depsgraph:
+            def __init__(self, *ids): self.updates = [Update(i) for i in ids]
+
+        for o in bpy.context.view_layer.objects: o.select_set(False)
+        tgt.select_set(True); bpy.context.view_layer.objects.active = tgt
+        bpy.ops.object.mode_set(mode='EDIT')
+        try:
+            S._on_undo_pre(); S._on_undo()               # Edit Mode before and after: an Edit Mode step
+            self.assertTrue(c._edit_undo)
+            c.note_depsgraph(Depsgraph(src, src.data, tgt))
+            self.assertNotIn('src_eu', c._dirty)
+            self.assertIn('tgt_eu', c._dirty)
+            S._end_edit_undo()                           # (the timer after the step)
+            c.note_depsgraph(Depsgraph(src))
+            self.assertIn('src_eu', c._dirty)            # a change after the step is noted
+            S._on_undo_pre()
+            bpy.ops.object.mode_set(mode='OBJECT')       # the step left Edit Mode
+            S._on_undo()
+            self.assertFalse(c._edit_undo)
+        finally:
+            if bpy.app.timers.is_registered(S._end_edit_undo): bpy.app.timers.unregister(S._end_edit_undo)
+            S._end_edit_undo()
+            if bpy.context.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+
     def test_reset_handler_and_uninstall(self):
         S = sq()
         obj = self.fixture('sphere', 'src_reset')

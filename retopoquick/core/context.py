@@ -946,10 +946,18 @@ def native_actions():
 _draw_handles = []
 
 
+_UNDO_REBUILD = [False]          # an undo / redo freed the context; it is built again on the next timer
+
+
 def _draw(phase):
     rq = RQToolContext.instance
-    if rq is None: return
     ctx = bpy.context
+    if rq is None:
+        if _UNDO_REBUILD[0] and phase == 'post3d' and ctx.mode == 'EDIT_MESH' and _native_tool_name(ctx) is not None:
+            if options['symmetry view'] in {'Edge', 'Face'}:
+                from .parts.overlays import draw_kept_mirror_display
+                draw_kept_mirror_display(ctx.edit_object, ctx.region)
+        return
     if ctx.mode != 'EDIT_MESH' or _native_tool_name(ctx) is None: return
     rq.draw(phase)
 
@@ -959,11 +967,19 @@ def _on_undo_redo(*args):
     # Blender's undo / redo replaced the edit BMesh: the context is built again, right away (not on
     # the next mouse move: the symmetry display would be gone until then)
     RQToolContext.free_instance()
+    _UNDO_REBUILD[0] = True
     if not bpy.app.background and not bpy.app.timers.is_registered(_rebuild_after_undo):
         bpy.app.timers.register(_rebuild_after_undo, first_interval=0.0)
 
 
 def _rebuild_after_undo():
+    try:
+        return _rebuild_context()
+    finally:
+        _UNDO_REBUILD[0] = False
+
+
+def _rebuild_context():
     try:
         for win in bpy.context.window_manager.windows:
             for area in win.screen.areas:

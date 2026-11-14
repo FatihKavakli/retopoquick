@@ -27,18 +27,21 @@ from inspect import isfunction, signature
 
 # find functions of object that has key attribute
 # returns list of (attribute value, fn)
+# The result depends only on the class: it is cached per (class, key, full_search). Every tool context
+# (built again after each undo / redo) used to scan all tool and widget classes again (~40 ms).
+_FIND_FNS = {}
+
 def find_fns(obj, key, *, full_search=False):
-    classes = type(obj).__mro__ if full_search else [type(obj)]
-    members = [getattr(cls, k) for cls in classes for k in dir(cls) if hasattr(cls, k)]
-    # test if type is fn_type rather than isfunction() because bpy has problems!
-    # methods = [member for member in members if isfunction(member)]
-    fn_type = type(find_fns)
-    methods = [member for member in members if type(member) == fn_type]
-    return [
-        (getattr(method, key), method)
-        for method in methods
-        if hasattr(method, key)
-    ]
+    ck = (type(obj), key, full_search)
+    found = _FIND_FNS.get(ck)
+    if found is None:
+        classes = type(obj).__mro__ if full_search else [type(obj)]
+        members = [getattr(cls, k) for cls in classes for k in dir(cls) if hasattr(cls, k)]
+        # test if type is fn_type rather than isfunction() because bpy has problems!
+        fn_type = type(find_fns)
+        methods = [member for member in members if type(member) == fn_type]
+        found = _FIND_FNS[ck] = [(getattr(method, key), method) for method in methods if hasattr(method, key)]
+    return list(found)
 
 def self_wrapper(self, fn):
     sig = signature(fn)

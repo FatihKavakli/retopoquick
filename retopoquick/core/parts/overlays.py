@@ -25,7 +25,31 @@ _MV = {'cache': mirror_viz.MirrorVizCache(), 'batches': None, 'src': (None,), 'p
 
 
 def clear_mirror_display():
-    _MV['cache'].clear(); _MV['batches'] = None; _MV['src'] = (None,); _MV['parts'] = {}
+    _MV['cache'].clear(); _MV['batches'] = None; _MV['src'] = (None,); _MV['parts'] = {}; _MV.pop('look', None)
+
+
+def _draw_mirror_batches(mb, colors, line_width, size):
+    gpustate.blend('ALPHA')
+    gpustate.depth_test('LESS_EQUAL')
+    gpustate.depth_mask(False)
+    for a, (shader, batch) in mb['batches'].items():
+        shader.bind()
+        shader.uniform_float('color', colors[a])
+        if mb['mode'] == 'Edge':
+            shader.uniform_float('lineWidth', line_width)
+            shader.uniform_float('viewportSize', size)
+        batch.draw(shader)
+    gpustate.depth_mask(True)
+
+
+def draw_kept_mirror_display(obj, region):
+    '''The last drawn mirror display, while the tool context is built again after an undo / redo (the
+    display stays on screen instead of going away for a frame). Only while `obj` still has symmetry.'''
+    mb, look = _MV['batches'], _MV.get('look')
+    if not mb or not look or obj is None: return
+    if not any(m.type == 'MIRROR' and m.show_viewport and any(m.use_axis) for m in obj.modifiers): return
+    if set(mb['batches']) - set(look['colors']): return
+    _draw_mirror_batches(mb, look['colors'], look['line width'], (region.width, region.height))
 
 
 class RQContext_Overlays:
@@ -107,19 +131,10 @@ class RQContext_Overlays:
         mb = _MV['batches']
         if not mb: return
         effect = options['symmetry effect']
-        gpustate.blend('ALPHA')
-        gpustate.depth_test('LESS_EQUAL')
-        gpustate.depth_mask(False)
-        w, h = self.drawing.get_screensize()
-        for a, (shader, batch) in mb['batches'].items():
-            color = self.overlay_theme.color(f'symmetry {a}', effect)
-            shader.bind()
-            shader.uniform_float('color', color)
-            if mb['mode'] == 'Edge':
-                shader.uniform_float('lineWidth', 3.0 * self.drawing.get_dpi_mult())
-                shader.uniform_float('viewportSize', (w, h))
-            batch.draw(shader)
-        gpustate.depth_mask(True)
+        colors = {a: self.overlay_theme.color(f'symmetry {a}', effect) for a in mb['batches']}
+        line_width = 3.0 * self.drawing.get_dpi_mult()
+        _MV['look'] = {'colors': colors, 'line width': line_width}
+        _draw_mirror_batches(mb, colors, line_width, self.drawing.get_screensize())
 
     def update_overlay_theme(self):
         self.overlay_theme = OverlayTheme(themes.overlay_theme_values(), options['overlay color overrides'])

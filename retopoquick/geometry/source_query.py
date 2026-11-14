@@ -224,7 +224,8 @@ class SourceCache:
     def __init__(self):
         self._entries = {}
         self._dirty = set()
-        self._generation = {}            # object name -> count of its geometry changes (depsgraph)
+        self._edit_undo = False          # right after an Edit Mode undo / redo step (see _on_undo)
+        self._generation = {}          # object name -> count of its geometry changes (depsgraph)
         self._content = {}               # object name -> count of real changes of its geometry (rebuilds)
         self.stats = {'builds': 0, 'hits': 0, 'invalidations': 0, 'clears': 0}
 
@@ -250,10 +251,15 @@ class SourceCache:
         return self in _INSTALLED and all(fn in lst for lst, fn in _handler_pairs())
 
     def note_depsgraph(self, depsgraph):
+        edit_undo = self._edit_undo
         for u in depsgraph.updates:
             if not u.is_updated_geometry:
                 continue
             idb = u.id
+            if edit_undo and not _in_edit_mode(idb):
+                # Blender reports every object as updated after an undo / redo; an Edit Mode step
+                # changes only the meshes in Edit Mode (checking a million-vertex source took ~50 ms)
+                continue
             if isinstance(idb, bpy.types.Object):
                 self._mark(idb.name)
             elif isinstance(idb, bpy.types.ID):
@@ -282,6 +288,7 @@ class SourceCache:
                 self._mark(name)
 
     def clear(self):
+        self._edit_undo = False
         self._entries.clear()
         self._dirty.clear()
         self.stats['clears'] += 1
@@ -334,6 +341,7 @@ CACHE = SourceCache()
 def _handler_pairs():
     h = bpy.app.handlers
     return ((h.depsgraph_update_post, _on_depsgraph_update),
+            (h.undo_pre, _on_undo_pre), (h.redo_pre, _on_undo_pre),
             (h.undo_post, _on_undo), (h.redo_post, _on_undo), (h.load_post, _on_reset))
 
 
@@ -350,11 +358,50 @@ def _on_reset(*_args):
         cache.clear()
 
 
+def _edit_state():
+    '''(mode, names of the objects in Edit Mode): the same before and after an undo / redo step means
+    the step was an Edit Mode step (leaving or entering Edit Mode changes it).'''
+    try:
+        ctx = bpy.context
+        if ctx.mode != 'EDIT_MESH': return (ctx.mode, frozenset())
+        return (ctx.mode, frozenset(o.name for o in ctx.view_layer.objects if o.mode == 'EDIT'))
+    except Exception:
+        return None
+
+
+def _in_edit_mode(idb):
+    if isinstance(idb, bpy.types.Object): return idb.mode == 'EDIT'
+    return bool(getattr(idb, 'is_editmode', False))
+
+
+_UNDO_PRE = [None]
+
+
+@persistent
+def _on_undo_pre(*_args):
+    _UNDO_PRE[0] = _edit_state()
+
+
+def _end_edit_undo():
+    for cache in list(_INSTALLED):
+        cache._edit_undo = False
+    return None
+
+
 @persistent
 def _on_undo(*_args):
     # undo / redo replace only the data blocks they change
+    state, pre = _edit_state(), _UNDO_PRE[0]
+    _UNDO_PRE[0] = None
+    edit_undo = state is not None and state == pre and state[0] == 'EDIT_MESH'
     for cache in list(_INSTALLED):
         cache.revalidate()
+        cache._edit_undo = edit_undo
+    if edit_undo:
+        # the updates Blender reports for this step come with the next depsgraph evaluation (before
+        # the next timer); a real change after that is noted as usual
+        if bpy.app.timers.is_registered(_end_edit_undo): bpy.app.timers.unregister(_end_edit_undo)
+        bpy.app.timers.register(_end_edit_undo, first_interval=0.0)
 
 
 def uninstall_all():
