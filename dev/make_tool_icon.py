@@ -1,6 +1,6 @@
 """Turns a flat-color drawing (PNG) into a Blender toolbar icon (.dat: colored triangles).
 
-    blender -b --factory-startup --python dev/make_tool_icon.py -- IN.png OUT.dat [--bg R,G,B] [--recolor R,G,B=R,G,B ...]
+    blender -b --factory-startup --python dev/make_tool_icon.py -- IN.png OUT.dat [--bg R,G,B] [--recolor R,G,B=R,G,B ...] [--min-area F] [--preview PNG]
 
 The drawing's colors are found by grouping its pixels (the background, `--bg`, is left out); each
 color's region is traced along the pixel edges, simplified and triangulated. The result fills the
@@ -24,6 +24,7 @@ for i, a in enumerate(ARGS):
         f, t = ARGS[i + 1].split('=')
         RECOLOR[tuple(int(c) for c in f.split(','))] = tuple(int(c) for c in t.split(','))
 SIZE, MARGIN, TOL = 255, 0.06, 1.2      # icon square, margin (fraction), simplification (pixels)
+MIN_AREA = float(ARGS[ARGS.index('--min-area') + 1]) if '--min-area' in ARGS else 0.002   # smaller loops: anti-aliasing specks
 
 
 def load(path):
@@ -46,7 +47,7 @@ def palette(px):
         sel = rgb[(q[:, 0] * 256 + q[:, 1] * 16 + q[:, 2]) == k]
         c = sel.mean(axis=0)
         if counts[np.where(keys == k)[0][0]] < 0.01 * len(rgb): break
-        if all(np.abs(c - d).sum() > 60 for d in cols): cols.append(c)
+        if all(np.abs(c - d).sum() > 90 for d in cols): cols.append(c)     # (white and light gray shading: one color)
     cols = np.array(cols)
     label = np.argmin(((rgb[:, None, :] - cols[None]) ** 2).sum(-1), axis=1).reshape(px.shape[:2])
     return cols, label
@@ -72,6 +73,17 @@ def loops(mask):
             loop.append(b); p = b
         out.append(loop)
     return out
+
+
+def inside_poly(pt, P):
+    '''Even-odd test of a point against a closed polygon (a hole's corner lies on no other outline).'''
+    x, y = pt
+    xs, ys = P[:, 0], P[:, 1]
+    xn, yn = np.roll(xs, -1), np.roll(ys, -1)
+    cross = (ys > y) != (yn > y)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        xi = xs + (y - ys) * (xn - xs) / (yn - ys)
+    return bool(np.count_nonzero(cross & (x < xi)) % 2)
 
 
 def simplify(pts, tol):
@@ -110,19 +122,26 @@ def main():
         rgb = tuple(int(round(v)) for v in c)
         key = min(RECOLOR, key=lambda k: sum(abs(a - b) for a, b in zip(k, rgb)), default=None)
         if key is not None and sum(abs(a - b) for a, b in zip(key, rgb)) < 90: rgb = RECOLOR[key]
-        def area(l):
-            P = np.array(l, float); return 0.5 * abs((P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]).sum())
+        def sarea(P):
+            return 0.5 * (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]).sum()
         # small loops are anti-aliasing at another color's edge, not part of the drawing
-        polys = [simplify(l, TOL) for l in loops(label == ci) if area(l) > 0.002 * label.size]
-        polys = [[(float(x * scale + ox), float(y * scale + oy), 0.0) for x, y in p] for p in polys if len(p) >= 3]
-        flat = [v for p in polys for v in p]
-        for tri in tessellate_polygon(polys):
-            for i in tri:
-                x, y, _ = flat[i]
-                coords += [max(0, min(255, int(round(x)))), max(0, min(255, int(round(y))))]
-            colors += list(rgb) + [255]
-            colors += list(rgb) + [255]
-            colors += list(rgb) + [255]
+        polys = [simplify(l, TOL) for l in loops(label == ci) if abs(sarea(np.array(l, float))) > MIN_AREA * label.size]
+        polys = [p for p in polys if len(p) >= 3]
+        # each outline (region on its left: counterclockwise) is filled with only the holes inside it;
+        # all loops in one tessellation made separate pieces (dashes, dots) holes of each other
+        outers = [p for p in polys if sarea(p) > 0]
+        groups = [[o] for o in outers]
+        for hole in (p for p in polys if sarea(p) <= 0):
+            inside = [i for i, o in enumerate(outers) if inside_poly(hole[0], o)]
+            if inside: groups[min(inside, key=lambda i: abs(sarea(outers[i])))].append(hole)
+        for g in groups:
+            g = [[(float(x * scale + ox), float(y * scale + oy), 0.0) for x, y in p] for p in g]
+            flat = [v for p in g for v in p]
+            for tri in tessellate_polygon(g):
+                for i in tri:
+                    x, y, _ = flat[i]
+                    coords += [max(0, min(255, int(round(x)))), max(0, min(255, int(round(y))))]
+                colors += (list(rgb) + [255]) * 3
         print('color', rgb, 'loops', len(polys), 'points', sum(map(len, polys)))
     with open(DST, 'wb') as f:
         f.write(b'VCO'); f.write(struct.pack('<B', 0))          # (as Blender's own icon files)

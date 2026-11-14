@@ -1,4 +1,4 @@
-"""G: RetopoQuick's own toolbar icons load in real Blender (Draw: assets/icons/draw.dat).
+"""G: RetopoQuick's own toolbar icons load in real Blender (assets/icons/*.dat, one per tool).
 
     blender --factory-startup --python tests/gui/gui_tool_icons.py -- --out tests/_out/gui_tool_icons.json [--shot PATH]
 """
@@ -45,9 +45,11 @@ def driver():
     yield 0.5
     from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
     cls = ToolSelectPanelHelper._tool_class_from_space_type('VIEW_3D')
-    item = next((t for t in cls._tools_flatten(cls.tools_from_context(bpy.context, mode='EDIT_MESH')) if t and t.idname == 'retopoquick.draw'), None)
-    iv = ToolSelectPanelHelper._icon_value_from_icon_handle(item.icon) if item else 0
-    record('the toolbar gets an icon for Draw (not the empty one)', iv > 0, {'icon value': iv})
+    items = {t.idname: t for t in cls._tools_flatten(cls.tools_from_context(bpy.context, mode='EDIT_MESH')) if t}
+    for idname, name, icon in interface.TOOLS:
+        item = items.get(idname)
+        iv = ToolSelectPanelHelper._icon_value_from_icon_handle(item.icon) if item else 0
+        record(f'the toolbar gets the own icon of {name} (not the empty one)', iv > 0 and os.path.isabs(icon), {'icon value': iv})
     if SHOT:
         with bpy.context.temp_override(window=win, area=area, region=region):
             bpy.ops.screen.screenshot_area(filepath=SHOT)

@@ -35,12 +35,12 @@ _ICONS = Path(__file__).resolve().parent.parent / 'assets' / 'icons'
 
 TOOLS = [
     ('retopoquick.draw',    'PolyPen',    str(_ICONS / 'draw')),
-    ('retopoquick.build',   'PolyStrips', 'ops.curve.draw'),
-    ('retopoquick.trace',   'Strokes',    'ops.gpencil.draw'),
-    ('retopoquick.contour', 'Contours',   'ops.mesh.loopcut_slide'),
-    ('retopoquick.patch',   'Patches',    'ops.mesh.inset'),
-    ('retopoquick.sculpt',  'Tweak',      'brush.uv_sculpt.grab'),
-    ('retopoquick.relax',   'Relax',      'brush.uv_sculpt.relax'),
+    ('retopoquick.build',   'PolyStrips', str(_ICONS / 'build')),
+    ('retopoquick.trace',   'Strokes',    str(_ICONS / 'trace')),
+    ('retopoquick.contour', 'Contours',   str(_ICONS / 'contour')),
+    ('retopoquick.patch',   'Patches',    str(_ICONS / 'patch')),
+    ('retopoquick.sculpt',  'Tweak',      str(_ICONS / 'sculpt')),
+    ('retopoquick.relax',   'Relax',      str(_ICONS / 'relax')),
 ]
 IDNAME_TO_TOOL = {i: n for i, n, _ in TOOLS}
 TOOL_TO_IDNAME = {n: i for i, n, _ in TOOLS}
