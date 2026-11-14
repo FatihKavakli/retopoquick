@@ -213,7 +213,7 @@ class Build_Ops:
         widget = self.rfwidgets['brushstroke']
         radius = widget.radius
         stroke2D = process_stroke_filter(list(widget.stroke2D))
-        hits = [(xy, rf.raycast_sources_Point2D(xy, correct_mirror=False)[0]) for xy in stroke2D]
+        hits = self._ps_stroke_hits(stroke2D)
         hits = [(xy, p) for xy, p in hits if p is not None and not rf.is_point_on_mirrored_side(p)]
         if len(hits) < 2: return
         to_world, to_local, project, normal = self._ps_space()
@@ -307,6 +307,29 @@ class Build_Ops:
         self.ps_last_adjustment = '; '.join(adjusted)
         if adjusted: dprint(f'PolyStrips: adjusted to the nearest valid strip: {self.ps_last_adjustment}')
         rf.select([rf.rftarget._wrap_bmface(f) for f in faces], supparts=False)
+
+    def _ps_stroke_hits(self, stroke2D):
+        '''
+        The stroke on the source, staying on the surface it started on: the first sample takes the
+        front surface, every next one the surface crossing (along its ray) nearest the previous point.
+        Taking the front surface at every sample made a strip jump onto another part / object that
+        passed in front of the stroke (it depends on the view).
+        '''
+        rf = self.rfcontext
+        skip_back = rf.ray_ignore_backface_sources()
+        out, prev = [], None
+        for xy in stroke2D:
+            ray = rf.Point2D_to_Ray(xy)
+            hs = rf.raycast_sources_Point2D_all(xy)
+            if skip_back and ray:
+                hs = [h for h in hs if h[1] is None or Vector(h[1]).dot(Vector(ray.d)) <= 0] or hs
+            if not hs:
+                out.append((xy, None)); continue
+            if prev is None: p = hs[0][0]                        # (all hits are sorted nearest first)
+            else: p = min(hs, key=lambda h: (Vector(h[0]) - prev).length)[0]
+            prev = Vector(p)
+            out.append((xy, p))
+        return out
 
     def _ps_longest_free_run(self, hits):
         '''The longest consecutive part of the stroke (screen length) outside existing faces.'''

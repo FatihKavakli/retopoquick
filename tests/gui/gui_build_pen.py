@@ -58,6 +58,11 @@ def scene():
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=30, y_segments=30, size=4.0)
     me = bpy.data.meshes.new('nb_source'); bm.to_mesh(me); bm.free()
     bpy.context.scene.collection.objects.link(bpy.data.objects.new('nb_source', me))
+    # another object in front of (above) the source, over the occluder scenario's stroke
+    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=0.4)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, -3.2, 1.0))
+    me = bpy.data.meshes.new('nb_occluder'); bm.to_mesh(me); bm.free()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new('nb_occluder', me))
     tgt = bpy.data.objects.new('nb_target', bpy.data.meshes.new('nb_target')); bpy.context.scene.collection.objects.link(tgt)
     bpy.context.view_layer.update()
     for o in bpy.context.view_layer.objects: o.select_set(False)
@@ -187,6 +192,18 @@ def driver():
     boundary = sum(1 for e in bm.edges if e.is_boundary)
     record('clicking the first point closes the curve: a ring of quads (no open ends)',
            c2[2] >= 4 and c2[0] == 2 * c2[2] and W()._fsm.state == 'main', {'counts': c2, 'boundary edges': boundary})
+    with bpy.context.temp_override(**ov()): bpy.ops.ed.undo()
+    yield 0.4
+    # another object passing in front of the curve: the strip stays on the surface it started on
+    ev('LEFT_CTRL', 'PRESS', P(-1.5, -3.2), ctrl=True); yield 0.1
+    yield from click(P(-1.5, -3.2), ctrl=True)
+    ev('LEFT_CTRL', 'RELEASE', P(-1.5, -3.2)); yield 0.2
+    yield from click(P(1.5, -3.2))
+    yield from key('RET', P(1.5, -3.2))
+    bm = bmesh.from_edit_mesh(bpy.data.objects['nb_target'].data)
+    zs = [v.co.z for v in bm.verts]
+    record('an object in front of the curve: the strip stays on the source behind it (no jump onto the object)',
+           counts()[2] >= 2 and max((abs(z) for z in zs), default=1) < 0.05, {'counts': counts(), 'max |z|': max((abs(z) for z in zs), default=None)})
     with bpy.context.temp_override(**ov()): bpy.ops.ed.undo()
     yield 0.4
     # Brush size method: the brush again
