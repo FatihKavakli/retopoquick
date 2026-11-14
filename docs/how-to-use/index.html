@@ -111,6 +111,11 @@ section > p.lead { color: var(--muted); margin: 0 0 22px; max-width: 65ch; }
 .tool-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 18px 22px 0; }
 .tool-head h3 { font-family: var(--font-display); font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
 .tool-head .what { color: var(--muted); margin: 0; }
+/* the tool's toolbar icon, on Blender's dark toolbar tile in both themes (it is orange and white) */
+.tool-icon { width: 44px; height: 44px; padding: 5px; border-radius: 8px; background: #2b2b2b; align-self: center; flex: none; }
+nav.index a .nav-icon { width: 22px; height: 22px; padding: 2px; border-radius: 5px; background: #2b2b2b; vertical-align: -6px; margin-right: 8px; }
+.mode { font: 600 0.7rem var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin: 14px 0 6px; }
+.tool-body h4 + .mode { margin-top: 0; }
 .tool-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; padding: 18px 22px 22px; }
 .tool-body h4 { font: 600 0.72rem var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 10px; }
 .tool-body ul.do { margin: 0 0 18px; padding-left: 1.1em; display: grid; gap: 6px; }
@@ -208,13 +213,13 @@ footer .wrap { padding-block: 22px; }
     </ol>
     <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
     <ol>
-      <li><a href="#draw">Draw</a></li>
-      <li><a href="#build">Build</a></li>
-      <li><a href="#trace">Trace</a></li>
-      <li><a href="#contour">Contour</a></li>
-      <li><a href="#patch">Patch</a></li>
-      <li><a href="#sculpt">Sculpt</a></li>
-      <li><a href="#relax">Relax</a></li>
+      <li><a href="#draw"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="#build"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="#trace"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="#contour"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="#patch"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="#sculpt"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="#relax"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
     </ol>
     <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
     <ol>
@@ -283,7 +288,7 @@ footer .wrap { padding-block: 22px; }
       <div class="tools">
         <!-- Draw -->
         <article class="tool" id="draw">
-          <div class="tool-head"><h3>Draw</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/draw.png" alt="" width="44" height="44"><h3>Draw</h3>
             <p class="what en">Place vertices one by one. Best for faces, details and small fixes.</p>
             <p class="what tr">Vertexleri tek tek yerleştir. Yüzler, detaylar ve küçük düzeltmeler için en iyisi.</p></div>
           <div class="tool-body">
@@ -319,27 +324,42 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Build -->
         <article class="tool" id="build">
-          <div class="tool-head"><h3>Build</h3>
-            <p class="what en">Draw a line and get a strip of quads. Fast for big shapes.</p>
-            <p class="what tr">Bir çizgi çiz, dörtgen şeridi elde et. Büyük şekiller için hızlı.</p></div>
+          <div class="tool-head"><img class="tool-icon" src="icons/build.png" alt="" width="44" height="44"><h3>Build</h3>
+            <p class="what en">Draw a curve or a line and get a strip of quads. Fast for big shapes.</p>
+            <p class="what tr">Bir eğri ya da çizgi çiz, dörtgen şeridi elde et. Büyük şekiller için hızlı.</p></div>
           <div class="tool-body">
             <figure class="media" data-file="media/12-build.gif">
-              <span class="en" data-desc>Ctrl + drag across the model: a strip of quads follows the stroke.</span>
-              <span class="tr" data-desc>Model üzerinde Ctrl + sürükle: çizgiyi takip eden bir dörtgen şeridi oluşur.</span>
+              <span class="en" data-desc>Pen: click points on the model (drag one for a curve), press Enter: a strip of quads follows the curve.</span>
+              <span class="tr" data-desc>Kalem: model üzerinde noktalara tıkla (eğri için birini sürükle), Enter'a bas: eğriyi takip eden bir dörtgen şeridi oluşur.</span>
             </figure>
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <p class="mode"><span class="en">Snapped (default): a pen</span><span class="tr">Snapped (varsayılan): kalem</span></p>
               <ul class="do">
-                <li class="en">Hold <kbd>Ctrl</kbd> and drag over the model.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup model üzerinde sürükle.</li>
-                <li class="en">Let go: the strip is made.</li><li class="tr">Bırak: şerit oluşur.</li>
-                <li class="en">Start or end on another strip to connect them.</li><li class="tr">Başka bir şeritte başlarsan ya da bitirirsen ikisi birleşir.</li>
+                <li class="en"><kbd>Ctrl</kbd> + click the first point on the model.</li><li class="tr">İlk noktaya model üzerinde <kbd>Ctrl</kbd> + tıkla.</li>
+                <li class="en">Click the next points. Drag while you click to pull out handles: the line bends into a curve.</li><li class="tr">Sonraki noktalara tıkla. Tıklarken sürüklersen tutamaçlar çıkar: çizgi eğriye dönüşür.</li>
+                <li class="en">Press <kbd>Enter</kbd> to make the strip. Click the first point again to make a ring.</li><li class="tr">Şeridi oluşturmak için <kbd>Enter</kbd>'a bas. Halka için ilk noktaya tekrar tıkla.</li>
+                <li class="en">The curve is made on the model in 3D. Turning the view, perspective or another part in front does not change it.</li><li class="tr">Eğri modelin üzerinde 3B olarak oluşur. Görünümü çevirmek, perspektif ya da öndeki başka bir parça onu değiştirmez.</li>
+              </ul>
+              <p class="mode"><span class="en">Brush: a stroke</span><span class="tr">Brush: fırça darbesi</span></p>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd> and drag over the model. Let go: the strip is made. The ring shows the strip width.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup model üzerinde sürükle. Bırak: şerit oluşur. Halka şerit genişliğini gösterir.</li>
                 <li class="en">Draw a closed circle to get a ring.</li><li class="tr">Kapalı bir daire çizersen halka elde edersin.</li>
+              </ul>
+              <ul class="do">
+                <li class="en">Start or end on another strip to connect them.</li><li class="tr">Başka bir şeritte başlarsan ya da bitirirsen ikisi birleşir.</li>
+                <li class="en">Choose the mode in the sidebar: <b>Size Method</b> › Snapped, Brush or Fixed.</li><li class="tr">Modu yan panelden seç: <b>Size Method</b> › Snapped, Brush ya da Fixed.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
               <table class="keys"><tbody>
-                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Draw a strip</span><span class="tr">Şerit çiz</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Pen: the first point</span><span class="tr">Kalem: ilk nokta</span></td></tr>
+                <tr><td><kbd>Click</kbd> / <kbd>Drag</kbd></td><td><span class="en">Pen: a corner / a curved point</span><span class="tr">Kalem: köşe / eğri nokta</span></td></tr>
+                <tr><td><kbd>Enter</kbd> / <kbd>Space</kbd></td><td><span class="en">Pen: make the strip</span><span class="tr">Kalem: şeridi oluştur</span></td></tr>
+                <tr><td><kbd>Backspace</kbd></td><td><span class="en">Pen: remove the last point</span><span class="tr">Kalem: son noktayı sil</span></td></tr>
+                <tr><td><kbd>Esc</kbd></td><td><span class="en">Pen: drop the curve</span><span class="tr">Kalem: eğriyi iptal et</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Brush: draw a strip</span><span class="tr">Brush: şerit çiz</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az bölüm</span></td></tr>
-                <tr><td><kbd>F</kbd></td><td><span class="en">Brush size (strip width)</span><span class="tr">Fırça boyutu (şerit genişliği)</span></td></tr>
+                <tr><td><kbd>F</kbd></td><td><span class="en">Strip width (Brush, or a pen strip that attaches to nothing)</span><span class="tr">Şerit genişliği (Brush ya da hiçbir şeye bağlanmayan kalem şeridi)</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Paint-select quads under the mouse</span><span class="tr">Farenin geçtiği dörtgenleri boyayarak seç</span></td></tr>
                 <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
               </tbody></table>
@@ -356,7 +376,7 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Trace -->
         <article class="tool" id="trace">
-          <div class="tool-head"><h3>Trace</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/trace.png" alt="" width="44" height="44"><h3>Trace</h3>
             <p class="what en">Trace a path to make a row of edges. Bridge two rows into faces.</p>
             <p class="what tr">Bir yol çizerek kenar dizisi oluştur. İki diziyi yüzlerle köprüle.</p></div>
           <div class="tool-body">
@@ -381,7 +401,7 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Contour -->
         <article class="tool" id="contour">
-          <div class="tool-head"><h3>Contour</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/contour.png" alt="" width="44" height="44"><h3>Contour</h3>
             <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
             <p class="what tr">Boru gibi bir şeklin üzerinden çizgi çekerek etrafında halka oluştur. Kol, bacak, parmak ve boyun için ideal.</p></div>
           <div class="tool-body">
@@ -408,7 +428,7 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Patch -->
         <article class="tool" id="patch">
-          <div class="tool-head"><h3>Patch</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/patch.png" alt="" width="44" height="44"><h3>Patch</h3>
             <p class="what en">Fill a closed hole with clean quads. You choose the layout before it is made.</p>
             <p class="what tr">Kapalı bir deliği temiz dörtgenlerle doldur. Oluşmadan önce düzenini sen seçersin.</p></div>
           <div class="tool-body">
@@ -439,7 +459,7 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Sculpt -->
         <article class="tool" id="sculpt">
-          <div class="tool-head"><h3>Sculpt</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/sculpt.png" alt="" width="44" height="44"><h3>Sculpt</h3>
             <p class="what en">Push your new mesh around with a brush. It stays on the surface.</p>
             <p class="what tr">Yeni ağını bir fırçayla it ve şekillendir. Yüzeyde kalmaya devam eder.</p></div>
           <div class="tool-body">
@@ -468,7 +488,7 @@ footer .wrap { padding-block: 22px; }
 
         <!-- Relax -->
         <article class="tool" id="relax">
-          <div class="tool-head"><h3>Relax</h3>
+          <div class="tool-head"><img class="tool-icon" src="icons/relax.png" alt="" width="44" height="44"><h3>Relax</h3>
             <p class="what en">Brush over messy spots to even out the spacing. The shape stays on the model.</p>
             <p class="what tr">Dağınık yerlerin üzerinden fırçayla geçerek aralıkları eşitle. Şekil modelin üzerinde kalır.</p></div>
           <div class="tool-body">
