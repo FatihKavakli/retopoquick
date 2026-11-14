@@ -57,6 +57,7 @@ class RQWidget_BrushStroke_Factory:
             def init(self):
                 self.action_name = action_name
                 self.stroke2D = []
+                self.stroke3D = None             # set (world points on the source) while a pen curve is built
                 self.tightness = 0.95
                 self.redraw_on_mouse = True
                 self.sizing_pos = None
@@ -175,28 +176,60 @@ class RQWidget_BrushStroke_Factory:
                     out.append((a, 2 * a - o, o))                      # (point, in handle, out handle)
                 return out
 
-            def pen_path2D(self, *, closed=False, to_mouse=False):
-                '''The curve in screen space, sampled (a few pixels apart); to_mouse: with the segment to the mouse.'''
-                an = self._pen_anchors2D()
-                if not an: return []
+            def pen_path3D(self, *, closed=False):
+                '''
+                The curve in the model's space: the Bezier between the anchors and their handles in world
+                space, each sample put on the nearest source surface. It does not depend on the view (a
+                curve sampled on screen and cast from the camera bent with the perspective and jumped
+                onto whatever was in front). Samples about 2 px apart on screen; cached per curve and view.
+                '''
+                if not self.pen_pts: return []
+                P2 = self.rfcontext.Point_to_Point2D
+                an = [(Vector(p), 2 * Vector(p) - Vector(h), Vector(h)) for p, h in self.pen_pts]   # (point, in, out)
                 if closed and len(an) > 2: an = an + an[:1]
-                if to_mouse and self.actions.mouse is not None:
-                    m = Vector((self.actions.mouse.x, self.actions.mouse.y))
-                    an = an + [(m, m, m)]
-                pts = [Point2D(an[0][0])]
+                scr = [P2(Point(q)) for a in an for q in a]
+                key = (tuple(tuple(q) for a in an for q in a), tuple((round(s.x, 1), round(s.y, 1)) if s else None for s in scr))
+                if getattr(self, '_pen3D_cache', (None,))[0] == key: return self._pen3D_cache[1]
+                nearest = self.rfcontext.nearest_sources_Point
+                out = [an[0][0]]
                 for (p0, _, c0), (p1, c1, _) in zip(an, an[1:]):
-                    n = max(2, int(((c0 - p0).length + (c1 - c0).length + (p1 - c1).length) / 4))
+                    s = [P2(Point(q)) for q in (p0, c0, c1, p1)]
+                    L = sum((Vector(b) - Vector(a)).length for a, b in zip(s, s[1:])) if all(x is not None for x in s) else 400
+                    n = max(2, min(2000, int(L / 2)))
                     for i in range(1, n + 1):
                         t = i / n; u = 1 - t
-                        pts.append(Point2D(p0 * (u*u*u) + c0 * (3*u*u*t) + c1 * (3*u*t*t) + p1 * (t*t*t)))
+                        out.append(p0 * (u*u*u) + c0 * (3*u*u*t) + c1 * (3*u*t*t) + p1 * (t*t*t))
+                pts = []
+                for q in out:
+                    hit = nearest(Point(q))[0]
+                    pts.append(Point(hit) if hit is not None else Point(q))
+                self._pen3D_cache = (key, pts)
+                return pts
+
+            def _pen_tail2D(self):
+                '''The dashed preview from the last point to the mouse (screen space), without its start.'''
+                an = self._pen_anchors2D()
+                if not an or self.actions.mouse is None: return []
+                p0, _, c0 = an[-1]
+                m = Vector((self.actions.mouse.x, self.actions.mouse.y))
+                n = max(2, int(((c0 - p0).length + (m - c0).length) / 4))
+                return [Point2D(p0 * ((1-t)**3) + c0 * (3*(1-t)**2*t) + m * (3*(1-t)*t*t + t**3)) for t in (i / n for i in range(1, n + 1))]
+
+            def pen_path2D(self, *, closed=False, to_mouse=False):
+                '''The curve (pen_path3D) on screen; to_mouse: with the segment to the mouse.'''
+                P2 = self.rfcontext.Point_to_Point2D
+                pts = [xy for xy in (P2(p) for p in self.pen_path3D(closed=closed)) if xy is not None]
+                if to_mouse and pts: pts += self._pen_tail2D()
                 return pts
 
             def _pen_finish(self, closed=False):
+                pts = self.pen_path3D(closed=closed)
                 xys = self.pen_path2D(closed=closed)
                 self.pen_pts = []
-                if len(xys) >= 2:
-                    self.stroke2D = xys
-                    self.callback_actions(self.action_name)
+                if len(pts) >= 2 and len(xys) >= 2:
+                    self.stroke2D, self.stroke3D = xys, pts     # (the tool builds from stroke3D)
+                    try: self.callback_actions(self.action_name)
+                    finally: self.stroke3D = None
                 tag_redraw_all('BrushStroke pen finish')
                 return 'main'
 
@@ -350,8 +383,8 @@ class RQWidget_BrushStroke_Factory:
                 if len(placed) >= 2: D.draw2D_linestrip(placed, themes['stroke'], width=2)
                 an = self._pen_anchors2D()
                 if not an: return
-                if self._fsm.state == 'pen' and self.actions.mouse is not None:
-                    tail = self.pen_path2D(to_mouse=True)[len(placed) - 1:]
+                if self._fsm.state == 'pen' and self.actions.mouse is not None and placed:
+                    tail = [placed[-1]] + self._pen_tail2D()
                     if len(tail) >= 2: D.draw2D_linestrip(tail, themes['stroke'], width=1, stipple=[5, 5])
                 a, i, o = an[-1]                             # (the last point's handles)
                 if (o - a).length > 1:

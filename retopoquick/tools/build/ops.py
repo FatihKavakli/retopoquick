@@ -212,8 +212,16 @@ class Build_Ops:
         rf = self.rfcontext
         widget = self.rfwidgets['brushstroke']
         radius = widget.radius
-        stroke2D = process_stroke_filter(list(widget.stroke2D))
-        hits = self._ps_stroke_hits(stroke2D)
+        if getattr(widget, 'stroke3D', None):
+            # a pen curve (Snapped): already in the model's space, on the source; no casting from the view
+            hits = [(rf.Point_to_Point2D(p), p) for p in widget.stroke3D]
+            hits = [(xy, p) for xy, p in hits if xy is not None]
+            kept = hits[:1]                                     # (samples under 1 px apart: dropped, as for a stroke)
+            for h in hits[1:]:
+                if (h[0] - kept[-1][0]).length >= 1.0: kept.append(h)
+            hits = kept
+        else:
+            hits = self._ps_stroke_hits(process_stroke_filter(list(widget.stroke2D)))
         hits = [(xy, p) for xy, p in hits if p is not None and not rf.is_point_on_mirrored_side(p)]
         if len(hits) < 2: return
         to_world, to_local, project, normal = self._ps_space()
