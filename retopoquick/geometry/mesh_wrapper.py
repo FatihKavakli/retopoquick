@@ -29,7 +29,6 @@ from mathutils import Vector
 
 from ..lib.utils import iter_pairs
 from ..lib.debug import dprint
-from ..lib.profiler import profiler
 from ..lib.maths import Vec2D, Point, Point2D, Vec, Direction, Normal
 
 from ..config.options import options

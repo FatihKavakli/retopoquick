@@ -26,12 +26,6 @@ from ..lib.decorators import classproperty
 from ..lib.fsm import FSM
 from ..lib.functools import find_fns
 from ..lib.drawing import DrawCallbacks, Cursors
-from ..lib.boundvar import (
-    BoundVar,
-    BoundBool,
-    BoundInt, BoundFloat,
-    BoundString, BoundStringToBool,
-)
 from ..config.options import options, themes, visualization
 from .lifecycle import ToolLifecycle
 

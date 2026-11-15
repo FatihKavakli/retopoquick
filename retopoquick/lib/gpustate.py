@@ -40,7 +40,7 @@ from mathutils import Matrix, Vector
 
 from .blender import get_path_from_assets
 from .globals import Globals
-from .decorators import only_in_blender_version, warn_once, add_cache
+from .decorators import only_in_blender_version, add_cache
 from .maths import mid
 from .utils import Dict
 from . import term_printer

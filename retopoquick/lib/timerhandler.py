@@ -27,7 +27,6 @@ from bpy.types import (
     WindowManager,
 )
 
-import inspect
 import weakref
 import time
 from functools import wraps

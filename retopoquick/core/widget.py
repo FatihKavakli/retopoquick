@@ -19,7 +19,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-from ..lib.debug import debugger
 from ..lib.drawing import Cursors
 from ..lib.fsm import FSM
 from ..lib.drawing import DrawCallbacks

@@ -17,17 +17,11 @@ https://github.com/CGCookie/retopoflow
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import math
-from inspect import ismethod, isfunction, signature
-from contextlib import contextmanager
+from inspect import signature
 
 import bpy
 
-from .blender import region_label_to_data, create_simple_context, StoreRestore, BlenderSettings
-from .decorators import blender_version_wrapper, ignore_exceptions
-from .debug import debugger
-from .blender_cursors import Cursors
-from .utils import iter_head
+from .blender import BlenderSettings
 
 
 

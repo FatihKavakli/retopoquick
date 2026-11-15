@@ -36,9 +36,7 @@ Viewport overlay logic shared by RetopoQuick's drawing (no bpy / gpu needed, hea
 
 import time
 
-from ..config.overlay_theme import (            # noqa: F401  (re-exported)
-    ROLE_DEFAULTS, ROLES, MISSING_ROLE, SNAP_KIND_ROLES, normalize_color, OverlayTheme,
-)
+from ..config.overlay_theme import ROLE_DEFAULTS, ROLES, MISSING_ROLE, normalize_color, OverlayTheme
 
 
 class ScreenScale:

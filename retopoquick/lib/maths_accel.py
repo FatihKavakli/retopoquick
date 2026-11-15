@@ -19,12 +19,9 @@ Created by Jonathan Denning, Jonathan Williamson
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import re
-import random
-from math import sqrt, acos, cos, sin, floor, ceil, isinf, sqrt, pi, isnan, isfinite
+from math import sqrt, acos, cos, sin, floor, ceil, sqrt, pi, isfinite
 from typing import List
 from itertools import chain
-from concurrent.futures import ProcessPoolExecutor
 
 import gpu
 from mathutils import Matrix, Vector, Quaternion
@@ -33,8 +30,6 @@ from mathutils.geometry import intersect_line_plane, intersect_point_tri
 
 from .maths import zero_threshold, BBox2D, Point2D, clamp, Vec2D, Vec, mid
 
-from .colors import colorname_to_color
-from .decorators import stats_wrapper, blender_version_wrapper
 from .profiler import profiler, time_it
 
 from . import term_printer

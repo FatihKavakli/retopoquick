@@ -23,19 +23,10 @@ from ...core.tool import RQTool
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.brush_falloff import RQWidget_BrushFalloff_Factory
 
-from ...lib.drawing import (
-    CC_DRAW,
-    CC_2D_POINTS,
-    CC_2D_LINES, CC_2D_LINE_LOOP,
-    CC_2D_TRIANGLES, CC_2D_TRIANGLE_FAN,
-)
 
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
-from ...lib.profiler import profiler
-from ...lib.maths import Point, Point2D, Vec2D, Color, closest_point_segment
+from ...lib.boundvar import BoundInt, BoundFloat
+from ...lib.maths import Point, Point2D, Vec2D, Color
 from ...lib.fsm import FSM
-from ...lib.globals import Globals
-from ...lib.utils import iter_pairs, delay_exec
 from ...lib.blender import tag_redraw_all
 from ...lib.drawing import DrawCallbacks
 

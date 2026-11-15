@@ -19,37 +19,22 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import os
-import math
 from itertools import chain
 
 from ...core.tool import RQTool
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.hidden import RQWidget_Hidden_Factory
 
-from ...lib.drawing import (
-    CC_DRAW,
-    CC_2D_POINTS,
-    CC_2D_LINES, CC_2D_LINE_LOOP,
-    CC_2D_TRIANGLES, CC_2D_TRIANGLE_FAN,
-)
-from ...lib.profiler import profiler
-from ...lib.maths import (
-    Point, Vec, Direction,
-    Point2D, Vec2D,
-    mid,
-)
+from ...lib.drawing import CC_DRAW
+from ...lib.maths import Point, Direction, Point2D, Vec2D, mid
 from ...lib import gpustate
 from ...lib.fsm import FSM
-from ...lib.globals import Globals
-from ...lib.utils import iter_pairs
 from ...lib.blender import tag_redraw_all
 from ...lib.boundvar import BoundInt
 from ...lib.drawing import DrawCallbacks
 
 from ...config.options import options, themes, visualization
 from ...config import identity
-from ...lib.debug import dprint
 from ...geometry import patch_solver
 from ...geometry import mesh_ops
 from ...geometry import topology_check

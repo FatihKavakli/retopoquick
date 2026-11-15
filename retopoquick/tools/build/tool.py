@@ -20,8 +20,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 
 import math
-import time
-import random
 
 import bpy
 import gpu
@@ -30,7 +28,6 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import intersect_point_tri_2d, intersect_point_tri_2d
 
 from ...core.tool import RQTool
-from ...lib.decorators import timed_call
 from ...lib import gpustate
 
 
@@ -40,24 +37,14 @@ from ...lib import gpustate
 
 from .ops   import Build_Ops
 from .props import Build_Props
-from .utils import (
-    BuildStrip,
-    hash_face_pair,
-    crawl_strip,
-    is_boundaryvert, is_boundaryedge,
-    process_stroke_filter, process_stroke_source,
-    process_stroke_get_next, process_stroke_get_marks,
-    mark_info,
-)
+from .utils import BuildStrip, hash_face_pair, crawl_strip, is_boundaryvert, is_boundaryedge
 
-from ...lib.bezier import CubicBezierSpline, CubicBezier
+from ...lib.bezier import CubicBezierSpline
 from ...lib.blender import tag_redraw_all
-from ...lib.debug import dprint
-from ...lib.drawing import Drawing, Cursors, DrawCallbacks
+from ...lib.drawing import Drawing, DrawCallbacks
 from ...lib.fsm import FSM
-from ...lib.maths import Vec2D, Point, rotate2D, Direction2D, Point2D, RelPoint2D, Color
+from ...lib.maths import Vec2D, Point, rotate2D, Point2D, Color
 from ...lib.profiler import profiler
-from ...lib.utils import iter_pairs
 
 from ...config.options import options, themes
 from ...config import identity
@@ -66,7 +53,7 @@ from ...widgets.brush_stroke import RQWidget_BrushStroke_Factory
 from ...widgets.default     import RQWidget_Default_Factory
 from ...widgets.hidden      import RQWidget_Hidden_Factory
 
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
+from ...lib.boundvar import BoundInt
 
 
 class BuildTool(RQTool, Build_Props, Build_Ops):

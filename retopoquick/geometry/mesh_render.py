@@ -19,12 +19,8 @@ Created by Jonathan Denning, Jonathan Williamson
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import sys
-import math
 import copy
-import json
 import time
-import random
 
 from itertools import chain
 from queue import Queue
@@ -43,23 +39,15 @@ from ..lib import gpustate
 from ..lib import bmesh_render as bmegl
 from ..lib.blender import tag_redraw_all
 from ..lib.bmesh_render import triangulateFace, BufferedRender_Batch
-from ..lib.debug import dprint, Debugger
-from ..lib.decorators import stats_wrapper
+from ..lib.debug import Debugger
 from ..lib.globals import Globals
 from ..lib.hasher import hash_object, hash_bmesh
 from ..lib.profiler import profiler
-from ..lib.maths import (
-    Point, Direction, Normal, Frame,
-    Point2D, Vec2D, Direction2D,
-    Ray, XForm, BBox, Plane,
-)
-from ..lib.utils import min_index
+from ..lib.maths import Point, Direction, Normal, Frame, Point2D, Ray, Plane
 
 from ..config.options import options
 
-from .mesh_wrapper import (
-    BMElemWrapper, RQVert, RQEdge, RQFace, RQEdgeSequence,
-)
+from .mesh_wrapper import BMElemWrapper
 
 
 

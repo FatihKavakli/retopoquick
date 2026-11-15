@@ -21,9 +21,7 @@ Created by Jonathan Denning
 
 from __future__ import annotations
 from typing import Any, Iterable
-from contextlib import contextmanager
 from . import termcolor
-import random
 import time
 
 def colored(

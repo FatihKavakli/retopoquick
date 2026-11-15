@@ -19,17 +19,9 @@ Created by Jonathan Denning, Jonathan Williamson
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import os
-import re
 import math
-import time
-import ctypes
-import random
 from typing import List
-import traceback
-import functools
 import contextlib
-import urllib.request
 from functools import wraps
 from itertools import chain
 
@@ -40,17 +32,16 @@ from mathutils import Matrix, Vector
 from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_vector_3d
 from bpy_extras.view3d_utils import region_2d_to_location_3d, region_2d_to_origin_3d
 
-from .blender import bversion, get_path_from_addon_root, get_path_from_assets
+from .blender import get_path_from_assets
 from .blender_cursors import Cursors
 from .blender_preferences import get_preferences
 from .debug import dprint, debugger
-from .decorators import blender_version_wrapper, add_cache, only_in_blender_version
+from .decorators import blender_version_wrapper, add_cache
 from .fontmanager import FontManager as fm
 from .functools import find_fns
 from .globals import Globals
 from .hasher import Hasher
-from .maths import Point2D, Vec2D, Point, Ray, Direction, mid, Color, Normal, Frame
-from .profiler import profiler
+from .maths import Point2D, Point, Ray, Direction, mid, Color, Normal, Frame
 from .utils import iter_pairs
 from . import gpustate
 

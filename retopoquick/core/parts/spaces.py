@@ -33,9 +33,8 @@ from ...config.options import options
 from ...lib.debug import dprint
 from ...lib.profiler import profiler
 from ...lib.maths import Point, Vec, Direction, Normal
-from ...lib.maths import Ray, XForm, Plane
-from ...lib.maths import Point2D, Vec2D, Direction2D
-from ...lib.decorators import blender_version_wrapper
+from ...lib.maths import Ray, Plane
+from ...lib.maths import Point2D, Vec2D
 
 
 class RQContext_Spaces:

@@ -20,7 +20,6 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import math
-import random
 
 import gpu
 
@@ -30,7 +29,6 @@ from ..core.widget import RQWidget
 
 from ..lib.fsm import FSM
 from ..lib.blender import tag_redraw_all
-from ..lib.boundvar import BoundBool, BoundInt, BoundFloat
 from ..lib.drawing import DrawCallbacks
 from ..lib.globals import Globals
 from ..lib import gpustate

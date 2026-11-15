@@ -20,12 +20,9 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import bpy
-import math
 from mathutils import Vector, Matrix
 from mathutils.geometry import intersect_line_line_2d
-from ...lib.debug  import dprint
-from ...lib.maths  import Point,Point2D,Vec2D,Vec, Normal, clamp
-from ...lib.bezier import CubicBezierSpline, CubicBezier
+from ...lib.maths import Point, Point2D, Normal, clamp
 from ...lib.utils  import iter_pairs
 
 

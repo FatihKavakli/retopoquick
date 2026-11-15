@@ -25,9 +25,9 @@ from math import isinf, isnan
 
 from ...config.options import visualization, options
 from ...lib.maths import BBox
-from ...lib.profiler import profiler, time_it
+from ...lib.profiler import profiler
 from ...lib.debug import dprint
-from ...lib.maths import Point, Vec, Direction, Normal, Ray, XForm, Plane
+from ...lib.maths import Point, Direction, Normal, Ray, Plane
 from ...lib.maths import Point2D
 from ...lib.maths_accel import Accel2D
 from ...lib.timerhandler import CallGovernor

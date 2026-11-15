@@ -27,12 +27,7 @@ import bpy
 from bmesh.types import BMesh
 from mathutils import Vector, Matrix
 
-from .maths import (
-    Point, Direction, Normal, Frame,
-    Point2D, Vec2D, Direction2D,
-    Ray, XForm, BBox, Plane,
-    Color
-)
+from .maths import Point, Direction, Normal, Point2D, Ray, BBox, Plane, Color
 
 
 known_hash_types = {

@@ -37,7 +37,6 @@ elements. World space throughout (non-uniform object scale is the caller's to_wo
 Imports only helper_ops (paths, corners) from the add-on.
 '''
 
-import math
 
 from mathutils import Vector
 

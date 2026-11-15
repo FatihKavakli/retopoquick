@@ -20,17 +20,14 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import os
-import math
-import inspect
-from inspect import ismethod, isfunction, signature
+from inspect import signature
 from collections import namedtuple
 from contextlib import contextmanager
 
 import bpy
 import bpy.utils.previews
 
-from .decorators import blender_version_wrapper, only_in_blender_version, add_cache, ignore_exceptions
-from .functools import find_fns, self_wrapper
+from .decorators import blender_version_wrapper, add_cache, ignore_exceptions
 from .blender_cursors import Cursors
 from . import term_printer
 

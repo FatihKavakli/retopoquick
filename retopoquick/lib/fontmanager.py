@@ -24,11 +24,8 @@ import blf
 import gpu
 
 from . import gpustate
-from .blender import get_path_from_addon_root, get_path_shortened_from_addon_root
 from .blender_preferences import get_preferences
 from .debug import dprint
-from .decorators import blender_version_wrapper, only_in_blender_version
-from .profiler import profiler
 
 # https://docs.blender.org/api/current/blf.html
 

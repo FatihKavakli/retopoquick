@@ -20,8 +20,6 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import time
-import random
-import traceback
 from itertools import chain
 
 import bpy
@@ -29,12 +27,10 @@ import bpy
 from mathutils import Matrix, Vector
 
 from ...config.options import visualization, options, datablock_names
-from ...lib.debug import dprint, Debugger
-from ...lib.decorators import timed_call
 from ...lib.profiler import profiler, time_it
 from ...lib.utils import iter_pairs, Dict
-from ...lib.maths import Point, Vec, Normal, Ray, XForm, BBox
-from ...lib.maths import Point2D, Direction2D
+from ...lib.maths import Point, Normal, Ray, BBox
+from ...lib.maths import Point2D
 from ...lib.maths_accel import Accel2D
 from ...lib.text import fix_string
 

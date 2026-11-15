@@ -23,7 +23,7 @@ import math
 
 from mathutils import Vector, Matrix
 
-from .maths import Point, Vec
+from .maths import Point
 from .utils import iter_running_sum
 
 

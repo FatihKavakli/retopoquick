@@ -19,11 +19,7 @@ Created by Jonathan Denning, Jonathan Williamson
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import os
 import bpy
-import json
-import time
-from datetime import datetime
 from mathutils import Matrix
 
 from ...config.options import (
@@ -31,20 +27,7 @@ from ...config.options import (
     datablock_names,
 )
 
-from ...lib.globals import Globals
-from ...lib.decorators import blender_version_wrapper
-from ...lib.blender import (
-    set_object_selection,
-    get_active_object, set_active_object,
-    toggle_screen_header,
-    toggle_screen_toolbar,
-    toggle_screen_properties,
-    toggle_screen_lastop,
-)
-from ...lib.blender_preferences import get_preferences
-from ...lib.maths import BBox
 from ...geometry.source_query import SourceFilter, is_source_candidate
-from ...lib.debug import dprint
 
 class RQContext_Blender_Objects:
     @staticmethod

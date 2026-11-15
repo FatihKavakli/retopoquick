@@ -19,10 +19,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import os
 import math
-import time
-import random
 
 from mathutils import Matrix
 
@@ -36,9 +33,8 @@ from ...lib.fsm import FSM
 from ...lib.drawing import Drawing, DrawCallbacks
 from ...lib.maths import Point, Normal, Vec2D, Plane, Vec
 from ...lib.profiler import profiler
-from ...lib.timerhandler import CallGovernor, StopwatchHandler
+from ...lib.timerhandler import StopwatchHandler
 from ...lib.utils import iter_pairs
-from ...lib import blender_preferences as bprefs
 from ...lib.blender import tag_redraw_all
 
 from ...config.options import options

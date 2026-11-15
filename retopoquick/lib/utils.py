@@ -21,18 +21,13 @@ Created by Jonathan Denning, Jonathan Williamson
 
 import os
 import re
-import glob
 import inspect
-import operator
 import itertools
-import importlib
 
 import bpy
 from mathutils import Vector, Matrix
 
 from .blender_preferences import get_preferences
-from .profiler import profiler
-from .debug import dprint, debugger
 
 
 def normalize_triplequote(

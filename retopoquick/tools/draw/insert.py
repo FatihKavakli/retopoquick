@@ -19,7 +19,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import random
 
 from mathutils import Vector
 
@@ -27,29 +26,19 @@ from mathutils.geometry import intersect_line_line_2d as intersect2d_segment_seg
 from mathutils.geometry import intersect_line_line
 
 from ...core.tool import RQTool
-from ...widgets.default import RQWidget_Default_Factory
-from ...widgets.hidden  import RQWidget_Hidden_Factory
-from ...geometry.mesh_wrapper import RQVert, RQEdge, RQFace
 from ...geometry import draw_ops as polypen_ops
 from ...geometry import mesh_ops
 from ...geometry import topology_check
 
 from ...lib import gpustate
-from ...lib.drawing import (
-    CC_DRAW,
-    CC_2D_POINTS,
-    CC_2D_LINES, CC_2D_LINE_LOOP,
-    CC_2D_TRIANGLES, CC_2D_TRIANGLE_FAN,
-)
+from ...lib.drawing import CC_DRAW, CC_2D_POINTS, CC_2D_LINES, CC_2D_LINE_LOOP, CC_2D_TRIANGLE_FAN
 from ...lib.profiler import profiler
-from ...lib.maths import Point, Point2D, Vec2D, Vec, Direction2D, intersection2d_line_line, closest2d_point_segment
+from ...lib.maths import Point, Point2D, Vec, Direction2D, intersection2d_line_line
 from ...lib.fsm import FSM
 from ...lib.globals import Globals
 from ...lib.utils import iter_pairs
 from ...lib.blender import tag_redraw_all
 from ...lib.drawing import DrawCallbacks
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
-from ...lib.timerhandler import CallGovernor
 from ...lib.debug import dprint
 
 

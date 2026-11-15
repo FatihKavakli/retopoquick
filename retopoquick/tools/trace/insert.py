@@ -22,7 +22,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 import math
 import time
 import bpy
-from math import isnan
 from typing import List
 
 from contextlib import contextmanager
@@ -33,37 +32,26 @@ from bmesh.types import BMEdge, BMVert
 
 from ...core.tool import RQTool
 from ...core.widget import RQWidget
-from ...widgets.default     import RQWidget_Default_Factory
-from ...widgets.brush_stroke import RQWidget_BrushStroke_Factory
-from ...widgets.hidden      import RQWidget_Hidden_Factory
 
 from ...lib import gpustate
 from ...lib.debug import dprint
 from ...lib.fsm import FSM
 from ...lib.globals import Globals
-from ...lib.profiler import profiler
-from ...lib.maths import (
-    Point, Vec, Direction,
-    Point2D, Vec2D,
-    clamp, mid,
-    Color,
-)
-from ...lib.bezier import CubicBezierSpline, CubicBezier
-from ...lib.utils import iter_pairs, iter_running_sum, min_index, max_index, has_duplicates
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat
+from ...lib.maths import Point, Direction, Point2D, clamp, mid, Color
+from ...lib.utils import iter_pairs, has_duplicates
 from ...lib.drawing import DrawCallbacks
-from ...lib.timerhandler import StopwatchHandler
-from ...lib.term_printer import sprint
 from ...config.options import options, themes
 from ...geometry import trace_ops as stroke_ops
 from ...geometry import mesh_ops
 from ...geometry import topology_check
 
 from .utils import (
-    process_stroke_filter, process_stroke_source,
+    process_stroke_filter,
+    process_stroke_source,
     find_edge_cycles,
-    find_edge_strips, get_strip_verts,
-    restroke, walk_to_corner,
+    find_edge_strips,
+    get_strip_verts,
+    restroke,
 )
 
 

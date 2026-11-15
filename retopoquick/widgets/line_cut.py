@@ -19,8 +19,6 @@ Created by Jonathan Denning, Jonathan Williamson
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import math
-import random
 from mathutils import Matrix, Vector
 
 from ..core.widget import RQWidget
@@ -30,7 +28,7 @@ from ..lib.fsm import FSM
 from ..lib.globals import Globals
 from ..lib.blender import tag_redraw_all
 from ..lib.drawing import DrawCallbacks
-from ..lib.maths import Vec, Point, Point2D, Direction, Color
+from ..lib.maths import Point, Point2D, Direction, Color
 from ..config.options import themes
 
 

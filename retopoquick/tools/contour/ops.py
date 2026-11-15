@@ -19,7 +19,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import os
 import math
 from itertools import chain
 
@@ -29,9 +28,8 @@ from mathutils import Matrix
 from ...core.tool import RQTool
 
 from ...lib.boundvar import BoundBool
-from ...lib.profiler import profiler
 from ...lib.utils import max_index, iter_pairs
-from ...lib.maths import Point,Point2D,Vec2D,Vec,Plane
+from ...lib.maths import Point, Point2D, Vec, Plane
 from ...geometry import mesh_ops
 from ...lib.debug import dprint
 from ...config.options import options

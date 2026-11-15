@@ -29,14 +29,11 @@ import sys
 import time
 import inspect
 import itertools
-import linecache
 import traceback
 from math import floor
-from hashlib import md5
 from datetime import datetime
 from functools import wraps
 
-from .blender import show_blender_popup
 from .functools import find_fns
 from .globals import Globals
 from .hasher import Hasher

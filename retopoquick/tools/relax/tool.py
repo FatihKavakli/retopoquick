@@ -19,7 +19,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import math
 import time
 from mathutils import Vector, Matrix
 from mathutils.kdtree import KDTree
@@ -28,18 +27,10 @@ from ...core.tool import RQTool
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.brush_falloff import RQWidget_BrushFalloff_Factory
 
-from ...lib.maths import (
-    Vec, Vec2D,
-    Point, Point2D,
-    Direction,
-    Color,
-    closest_point_segment,
-)
+from ...lib.maths import Vec2D, Point, Point2D, Direction, Color
 from ...lib.blender import tag_redraw_all
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
+from ...lib.boundvar import BoundInt, BoundFloat
 from ...lib.fsm import FSM
-from ...lib.profiler import profiler
-from ...lib.utils import iter_pairs, delay_exec
 from ...lib.drawing import DrawCallbacks
 from ...lib.debug import dprint
 from ...config.options import options, themes

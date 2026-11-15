@@ -19,48 +19,26 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import math
-import time
 import bpy
-from math import isnan
 
-from contextlib import contextmanager
 
 from mathutils import Vector, Matrix
 from mathutils.geometry import intersect_point_tri_2d
 
 from ...core.tool import RQTool
-from ...core.widget import RQWidget
 from ...widgets.default     import RQWidget_Default_Factory
 from ...widgets.brush_stroke import RQWidget_BrushStroke_Factory
 from ...widgets.hidden      import RQWidget_Hidden_Factory
 
 from ...lib import gpustate
-from ...lib.debug import dprint
 from ...lib.fsm import FSM
-from ...lib.globals import Globals
-from ...lib.profiler import profiler
-from ...lib.maths import (
-    Point, Vec, Direction,
-    Point2D, Vec2D,
-    clamp, mid,
-)
-from ...lib.bezier import CubicBezierSpline, CubicBezier
-from ...lib.utils import iter_pairs, iter_running_sum, min_index, max_index, has_duplicates
-from ...lib.boundvar import BoundBool, BoundInt, BoundFloat
+from ...lib.maths import Point, Direction, Point2D, Vec2D, clamp, mid
+from ...lib.boundvar import BoundInt
 from ...lib.drawing import DrawCallbacks
-from ...lib.timerhandler import StopwatchHandler
-from ...lib.term_printer import sprint
 from ...config.options import options, themes
 from ...config import identity
 
 from .insert import Trace_Insert
-from .utils import (
-    process_stroke_filter, process_stroke_source,
-    find_edge_cycles,
-    find_edge_strips, get_strip_verts,
-    restroke, walk_to_corner,
-)
 
 
 class TraceTool(RQTool, Trace_Insert):

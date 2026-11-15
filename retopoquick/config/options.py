@@ -20,15 +20,12 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import os
-import re
 import copy
 import json
 import shutil
 import tomllib
 import time
-import shelve
 import platform
-import tempfile
 from datetime import datetime
 from contextlib import contextmanager
 from collections.abc import Iterable
@@ -38,7 +35,6 @@ import mathutils
 
 from ..lib import gpustate
 from ..lib.blender import get_path_from_addon_root
-from ..lib.boundvar import BoundBool, BoundInt, BoundFloat, BoundString
 from ..lib.debug import Debugger, dprint
 from ..lib.decorators import run, classproperty
 from ..lib.drawing import Drawing

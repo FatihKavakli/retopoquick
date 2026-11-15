@@ -32,11 +32,6 @@ Below are some related, interesting links
 
 
 import os
-import re
-import math
-import ctypes
-import random
-import traceback
 
 import gpu
 import bpy
@@ -46,11 +41,8 @@ from mathutils.bvhtree import BVHTree
 
 from . import gpustate
 from .debug import dprint
-from .decorators import blender_version_wrapper, add_cache, only_in_blender_version
 from .drawing import Drawing
-from .maths import Point, Direction, XForm, invert_matrix, matrix_normal
-from .profiler import profiler
-from .utils import shorten_floats
+from .maths import Point, Direction
 
 
 

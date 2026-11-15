@@ -21,7 +21,7 @@ Created by Jonathan Denning, Jonathan Williamson
 
 import re
 import random
-from math import sqrt, acos, cos, sin, sqrt, pi, isnan
+from math import sqrt, acos, cos, sin, sqrt, pi
 from typing import List
 from itertools import chain
 
@@ -31,10 +31,9 @@ from bmesh.types import BMVert
 from mathutils.geometry import intersect_line_plane, intersect_point_tri
 
 from .colors import colorname_to_color
-from .decorators import stats_wrapper, blender_version_wrapper
+from .decorators import stats_wrapper
 from .profiler import profiler
 
-from . import term_printer
 
 '''
 The types below wrap the mathutils.Vector class, distinguishing among the
