@@ -166,7 +166,8 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
             )
             return 'move after select'
 
-        if self.actions.pressed('grab'):
+        if self.rfcontext.get_selected_verts() and self.actions.pressed('grab'):
+            # (nothing selected: G is not used here and goes on to Blender)
             self.rfcontext.undo_push('move grabbed')
             self.prep_move(
                 action_confirm=lambda: self.actions.pressed({'confirm', 'confirm drag'}),

@@ -861,8 +861,8 @@ MODIFIER_KEYS = ('LEFT_CTRL', 'RIGHT_CTRL', 'LEFT_SHIFT', 'RIGHT_SHIFT', 'LEFT_A
 
 
 def tool_keymap(name):
-    '''The WorkSpaceTool keymap of a native tool: its gestures and hover. Other keys (G R S, X,
-    Tab, Ctrl Z, menus, navigation) are Blender's own.'''
+    '''The WorkSpaceTool keymap of a native tool: its gestures and hover. Other keys (R S, X, Tab,
+    Ctrl Z, menus, navigation, and G except in Draw) are Blender's own.'''
     hover = 'retopoquick.hover'
     gesture = 'retopoquick.gesture'
     if name in LMB_ANY:
@@ -898,7 +898,7 @@ COUNT = ['increase count', 'decrease count']
 BRUSH = ['brush radius', 'brush radius increase', 'brush radius decrease']
 CURVE = ['curve handles toggle', 'curve handle type', 'curve handle insert', 'curve handle remove']
 TOOL_ACTIONS = {
-    'PolyPen':    ['pie menu alt0'],                                                     # insert mode
+    'PolyPen':    ['pie menu alt0', 'grab'],                                             # insert mode; G: Draw's own move (snaps, automerges)
     'PolyStrips': COUNT + BRUSH + ['increase width', 'decrease width',
                    'confirm', 'confirm quick', 'delete', 'cancel'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
     'Strokes':    COUNT + BRUSH + ['pie menu alt0'],                                     # span mode

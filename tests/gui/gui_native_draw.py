@@ -228,6 +228,51 @@ def driver_more():
     yield from drag(0.0, 0.0, 0.2, 0.2, cancel=True)
     v = vert_at(0.0, 0.0)
     record('Esc during the drag cancels the move', v.co.length < 1e-4, {'vertex': list(v.co)})
+    # drag the selected vertex onto its neighbour: released there, the two merge (automerge)
+    m0 = counts(None)
+    yield from click(0.0, 0.0)
+    yield from drag(0.0, 0.0, 0.5, 0.0)
+    m1 = counts(None)
+    record('dragging a vertex onto another vertex merges them on release', m1[0] == m0[0] - 1, {'counts': [m0, m1]})
+    if m1 != m0:
+        with bpy.context.temp_override(window=win, area=area, region=region):
+            bpy.ops.ed.undo()
+        yield 0.4
+    # G: Draw's own move: snaps onto the neighbour and merges on the confirming click; Esc cancels
+    for cancel in (False, True):
+        yield from click(0.0, 0.0)
+        m0 = counts(None)
+        p0, p1 = P(0.0, 0.0), P(0.5, 0.0)
+        ev('MOUSEMOVE', 'NOTHING', p0); yield 0.1
+        ev('G', 'PRESS', p0); yield 0.1
+        ev('G', 'RELEASE', p0); yield 0.1
+        for i in range(1, 7):
+            ev('MOUSEMOVE', 'NOTHING', (p0[0] + (p1[0] - p0[0]) * i / 6, p0[1])); yield 0.08
+        key = 'ESC' if cancel else 'LEFTMOUSE'
+        ev(key, 'PRESS', p1); yield 0.1
+        ev(key, 'RELEASE', p1); yield 0.3
+        m1 = counts(None)
+        v = vert_at(0.0, 0.0)
+        if cancel:
+            record('G then Esc: the vertex stays where it was, nothing merges', m1 == m0 and v.co.length < 1e-4,
+                   {'counts': [m0, m1], 'vertex': list(v.co)})
+        else:
+            record('G onto another vertex and click: they merge (Draw automerge, like a drag)', m1[0] == m0[0] - 1,
+                   {'counts': [m0, m1]})
+            with bpy.context.temp_override(window=win, area=area, region=region):
+                bpy.ops.ed.undo()
+            yield 0.4
+            v = vert_at(0.0, 0.0)
+            record("Blender's undo takes the G merge back", counts(None) == m0 and v.co.length < 1e-4, {'counts': counts(None)})
+    # G with nothing selected is Blender's (Draw does not take it)
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.mesh.select_all(action='DESELECT')
+    yield 0.2
+    ev('G', 'PRESS', P(0.0, 0.0)); yield 0.1
+    ev('G', 'RELEASE', P(0.0, 0.0)); yield 0.2
+    ev('ESC', 'PRESS', P(0.0, 0.0)); yield 0.1
+    ev('ESC', 'RELEASE', P(0.0, 0.0)); yield 0.2
+    record('G with nothing selected: no Draw move (the mesh is unchanged)', counts(None) == m0, {'counts': counts(None)})
     # Shift + click on a quad strip: an edge loop
     c0 = counts(None)
     yield from with_mod('LEFT_SHIFT', 'shift', 0.1, 0.4, [(0.1, 0.4)])
