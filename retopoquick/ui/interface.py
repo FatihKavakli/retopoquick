@@ -8,10 +8,12 @@ Native Blender UI, phase 1 (see docs/milestones/NATIVE_UI_PHASE1.md):
 - Edit Mode toolbar: seven WorkSpaceTools (Draw, Build, Trace, Contour, Patch, Sculpt, Relax).
   They are native tools (native_core, phase 3b / 3c): their keymaps call the tools' gestures as
   Blender operators; there is no modal session.
+- Tool header (the bar above the 3D view): each tool's main settings (HEADER).
 - Properties > Tool tab (and the 3D View sidebar Tool tab, the same panels: Blender shows the
-  View3D "Tool" category in both): RetopoQuick > Active Tool (the active tool's real settings),
-  Symmetry (the target's Mirror modifier and the symmetry display options), Smart Fill, Repair
-  and Topology Health, Advanced.
+  View3D "Tool" category in both): RetopoQuick (Retopology View, the color, Diagnostics, Smart Fill)
+  > Active Tool (the active tool's real settings, in sections that open and close, and the
+  Selection menu), Symmetry (the target's Mirror modifier and the symmetry display options),
+  Repair and Topology Health, Advanced, Keymap.
 
 Settings are the add-on's own options (config.options), exposed as properties on the window
 manager whose get / set read and write those options: one source of truth. A tool's controls
@@ -77,7 +79,33 @@ SYMMETRY_DISPLAY = [
     ('float', 'target alpha mirror', 'Target Effect', 'Opacity of the mirrored half of the target', (0.0, 1.0)),
     ('bool',  'symmetry mirror input', 'Mirror Input', 'Input is mirrored to the real side (off: clamped)', None),
 ]
-SMART_FILL = [('bool', 'regional fill', 'Smart Fill', 'Hover an empty closed region to see a ghost fill; double-click it to create it', None)]
+SMART_FILL = [('bool', 'regional fill', 'Smart Fill', 'Hover an empty closed region to see a ghost fill; double-click it to create it, Esc hides it.\n'
+               'Its corners follow the Split Angle of the Patch tool', None)]
+# the few settings each tool shows in the tool header (the bar above the 3D view); all of them stay in the sidebar
+HEADER = {
+    'PolyPen':    ['polypen insert mode', 'polypen automerge'],
+    'PolyStrips': ['polystrips radius', 'polystrips size method'],
+    'Strokes':    ['strokes radius', 'strokes span insert mode'],
+    'Contours':   ['contours count', 'contours uniform'],
+    'Patches':    ['patches angle'],
+    'Tweak':      ['tweak brush mode', 'tweak radius', 'tweak strength', 'tweak falloff'],
+    'Relax':      ['relax radius', 'relax strength', 'relax falloff'],
+}
+# the sidebar groups a tool's settings into sections that open and close (a tool with few settings shows them all);
+# a heading not listed here is its own section. They start closed: the main settings are in the header.
+FLAT_UP_TO = 8
+SECTION_OF = {
+    'Brush Type': 'Brush',
+    'Transform': 'Masking', 'Surface': 'Masking', 'Boundary': 'Masking', 'Symmetry': 'Masking',
+    'Occluded': 'Masking', 'Selected': 'Masking',
+    'Method': 'Algorithm', 'Iterations': 'Algorithm', 'Edge': 'Algorithm', 'Face': 'Algorithm', 'Experimental': 'Algorithm',
+    'Snap Stroke': 'Snapping', 'Automerge': 'Snapping',
+}
+
+
+def section_of(heading):
+    if heading.startswith('Preset:'): return 'Presets'
+    return SECTION_OF.get(heading, heading or 'Settings')
 ADVANCED = [
     ('int',   'action dist', 'Action Distance', 'Pixels from the mouse within which tools act on geometry', (1, 200)),
     ('int',   'select dist', 'Select Distance', 'Pixels from the mouse within which geometry is selected', (1, 200)),
@@ -135,7 +163,8 @@ def _num(rest, name, default):
 
 def tool_controls(name):
     '''[(heading, kind, key, label, tooltip, extra)] of a tool, radios merged into one enum.'''
-    return parse_panels(PANEL_FILES.get(name, []), [list(b) for b in BRUSH.get(name, [])])
+    cs = parse_panels(PANEL_FILES.get(name, []), [list(b) for b in BRUSH.get(name, [])])
+    return [(('Cut', *c[1:3], 'Automerge Cuts', *c[4:]) if c[2] == 'knife automerge' else c) for c in cs]   # (Alt Cut's own)
 
 
 def parse_panels(files, out, skip=()):
@@ -377,6 +406,7 @@ def _make_tool(idname, name, icon):
         'bl_idname': idname, 'bl_label': label,
         'bl_description': f'{desc}.' if _is_native(name) else f'{desc}.\nStarts {identity.PRODUCT_NAME} with {label}',
         'bl_icon': icon, 'bl_widget': None,
+        'draw_settings': lambda context, layout, tool: draw_header_settings(name, context, layout),
         # phase 3b: a native tool's keymap calls its gestures; the others start the session
         'bl_keymap': _native_keymap(name),
     })
@@ -453,6 +483,7 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
             col.row(align=True).prop(context.window_manager.retopoquick, prop_name('color theme'), expand=True)   # (the main color)
         from . import topology_diagnostics
         topology_diagnostics.draw_toggle(col, context)
+        col.prop(context.window_manager.retopoquick, prop_name('regional fill'), text='Smart Fill', icon='MOD_REMESH')
         if _active_tool_name(context) is None:
             col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
         col.separator()
@@ -463,8 +494,7 @@ def _active_tool_name(context):
     return IDNAME_TO_TOOL.get(active_tool_idname(context))
 
 
-def _draw_controls(layout, settings, controls):
-    heading = None
+def _draw_controls(layout, settings, controls, heading=None):
     for h, kind, key, label, tip, extra in controls:
         if key not in options.default_options: continue
         if h and h != heading and kind != 'enum':
@@ -476,6 +506,101 @@ def _draw_controls(layout, settings, controls):
             layout.row().prop(settings, prop_name(key), expand=True)
         else:
             layout.prop(settings, prop_name(key), text=label)
+
+
+def draw_header_settings(name, context, layout):
+    '''The tool header (the bar above the 3D view): the tool's main settings (HEADER).'''
+    s = getattr(context.window_manager, 'retopoquick', None)
+    if s is None: return
+    labels = {c[2]: c[3] for c in CONTROLS.get(name, [])}
+    for key in HEADER.get(name, []):
+        if key in labels and prop_name(key) in RetopoQuickSettings.__annotations__:
+            layout.prop(s, prop_name(key), text=labels[key])
+
+
+def _sections(controls):
+    '''[(section, [controls])] in order; consecutive headings of one section are one section.'''
+    out = []
+    for c in controls:
+        sec = section_of(c[0])
+        if out and out[-1][0] == sec: out[-1][1].append(c)
+        else: out.append((sec, [c]))
+    return out
+
+
+def sidebar_controls(name):
+    '''The settings the Active Tool panel shows: the header ones are left out (Blender draws them
+    right above it, in the header and at the top of the Tool tab).'''
+    head = set(HEADER.get(name, []))
+    return [c for c in CONTROLS.get(name, []) if c[2] not in head]
+
+
+def _draw_tool_settings(layout, settings, name, controls):
+    if len(controls) <= FLAT_UP_TO:
+        _draw_controls(layout.column(), settings, controls)
+        return
+    for sec, cs in _sections(controls):
+        header, body = layout.panel(f'retopoquick_{name.lower()}_{re.sub(r"[^a-z0-9]+", "_", sec.lower())}', default_closed=True)
+        header.label(text=sec)
+        if body is not None: _draw_controls(body.column(), settings, cs, heading=sec)   # (no label repeating the section)
+
+
+PRESET_METHODS = ('copy_preset_to_current', 'copy_current_to_preset')
+
+
+def _preset_name(name, n):
+    key = f'{name.lower()} preset {n} name'
+    return (str(options[key]).strip() if key in options.default_options else '') or str(n)
+
+
+class RETOPOQUICK_MT_save_preset(bpy.types.Menu):
+    '''Save the current brush to one of the four presets of the active tool'''
+    bl_idname = 'RETOPOQUICK_MT_save_preset'
+    bl_label = 'Save Brush to Preset'
+
+    def draw(self, context):
+        name = _active_tool_name(context)
+        for n in (1, 2, 3, 4):
+            op = self.layout.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=f'Save to {_preset_name(name, n)}', icon='EXPORT')
+            op.tool, op.method, op.arg, op.has_arg = name or '', 'copy_current_to_preset', n, True
+
+
+class RETOPOQUICK_MT_selection(bpy.types.Menu):
+    '''The mesh actions on the selection (P / Alt P / Shift Alt P / Shift S with a RetopoQuick tool)'''
+    bl_idname = 'RETOPOQUICK_MT_selection'
+    bl_label = 'Selection'
+
+    def draw(self, context):
+        from ..core.context import ACTIONS
+        for a, label, _, icon in ACTIONS:
+            self.layout.operator('retopoquick.mesh_action', text=label, icon=icon).action = a
+
+
+def _draw_session(layout, s, name):
+    '''The live values and actions of the tool (they need its native tool context).'''
+    t = session_tool(name)
+    values, actions = SESSION_VALUES.get(name, []), SESSION_ACTIONS.get(name, [])
+    if t is None or not (values or actions): return
+    box = layout.box()
+    for attr, kind, label, tip, lo, hi in values:
+        bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
+        row = box.row(); row.enabled = not getattr(bv, 'disabled', False)
+        row.prop(s, session_prop_name(name, attr), text=label)
+    plain = [a for a in actions if a[0] not in PRESET_METHODS]
+    if plain:
+        grid = box.grid_flow(columns=2, align=True, even_columns=True)
+        for method, arg, label, icon in plain:
+            op = grid.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
+            op.tool, op.method = name, method
+            if arg is not None: op.arg, op.has_arg = arg, True
+    if any(a[0] == 'copy_preset_to_current' for a in actions):
+        # four presets in one row: a click uses it, the menu saves the current brush to one
+        row = box.row(align=True)
+        row.label(text='Preset')
+        for n in (1, 2, 3, 4):
+            op = row.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=_preset_name(name, n))
+            op.tool, op.method, op.arg, op.has_arg = name, 'copy_preset_to_current', n, True
+        row.menu(RETOPOQUICK_MT_save_preset.bl_idname, text='', icon='EXPORT')
 
 
 class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
@@ -490,30 +615,13 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
             return
         row = layout.row()
         row.label(text=identity.tool_label(name), icon='TOOL_SETTINGS')
+        row.menu(RETOPOQUICK_MT_selection.bl_idname, text='Selection')
         row.operator('retopoquick.how_to_use', text='', icon='HELP').page = identity.tool_label(name)   # (the guide at this tool)
         s = context.window_manager.retopoquick
-        if session_tool(name) is not None and (SESSION_VALUES.get(name) or SESSION_ACTIONS.get(name)):
-            box = layout.box()
-            t = session_tool(name)
-            for attr, kind, label, tip, lo, hi in SESSION_VALUES.get(name, []):
-                bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
-                row = box.row(); row.enabled = not getattr(bv, 'disabled', False)
-                row.prop(s, session_prop_name(name, attr), text=label)
-            grid = box.grid_flow(columns=2, align=True, even_columns=True)
-            for method, arg, label, icon in SESSION_ACTIONS.get(name, []):
-                op = grid.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
-                op.tool, op.method = name, method
-                if arg is not None: op.arg, op.has_arg = arg, True
-        controls = CONTROLS.get(name, [])
-        if controls: _draw_controls(layout.column(), s, controls)
-        else: layout.label(text='This tool has no settings')
-        # the mesh actions (P / Alt P / Shift Alt P / Shift S with a RetopoQuick tool)
-        from ..core.context import ACTIONS
-        box = layout.box()
-        box.label(text='Selection')
-        grid = box.grid_flow(columns=2, align=True, even_columns=True)
-        for a, label, _, icon in ACTIONS:
-            grid.operator('retopoquick.mesh_action', text=label, icon=icon).action = a
+        _draw_session(layout, s, name)
+        controls = sidebar_controls(name)
+        if controls: _draw_tool_settings(layout, s, name, controls)
+        elif not CONTROLS.get(name): layout.label(text='This tool has no settings')
 
 
 def _target_object(context):
@@ -593,21 +701,6 @@ class VIEW3D_PT_retopoquick_symmetry(RQPanel, bpy.types.Panel):
         _draw_controls(layout.column(), context.window_manager.retopoquick, [c for c in GLOBAL_CONTROLS if c[0] == 'Symmetry'])
 
 
-class VIEW3D_PT_retopoquick_smartfill(RQPanel, bpy.types.Panel):
-    bl_label = 'Smart Fill'
-    bl_parent_id = 'VIEW3D_PT_retopoquick'
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw(self, context):
-        layout = self.layout
-        s = context.window_manager.retopoquick
-        layout.prop(s, prop_name('regional fill'), text='Show ghost fills')
-        col = layout.column(); col.active = options['regional fill']
-        col.label(text='Hover an empty closed boundary: ghost fill')
-        col.label(text='Double-click it: create it; Esc: hide it')
-        col.label(text=f'Corner angle: the Patch setting ({options["patches angle"]:g}°)')
-
-
 class VIEW3D_PT_retopoquick_repair(RQPanel, bpy.types.Panel):
     bl_label = 'Repair and Topology Health'
     bl_parent_id = 'VIEW3D_PT_retopoquick'
@@ -648,9 +741,10 @@ class VIEW3D_PT_retopoquick_keymap(RQPanel, bpy.types.Panel):
 
 
 from .help import CLASSES as _HELP_CLASSES
-OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_tool_action] + _HELP_CLASSES
+OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_tool_action,
+             RETOPOQUICK_MT_save_preset, RETOPOQUICK_MT_selection] + _HELP_CLASSES
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
-          VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
+          VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
           VIEW3D_PT_retopoquick_keymap]
 
 

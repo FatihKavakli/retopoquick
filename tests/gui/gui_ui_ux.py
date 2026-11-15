@@ -159,14 +159,19 @@ def phase_settings_panels(rf):
             def __getattr__(self, name): return (lambda *a, **k: self)
             def prop(self, data, prop, **k): log.append(prop); return self
             def label(self, text='', **k): log.append(('label', text)); return self
+            def panel(self, *a, **k): return self, self
         panel.draw(type('P', (), {'layout': L()})(), bpy.context)
         return log
     rf.select_rftool(tool(rf, 'Tweak'))
     NU.set_active_tool('retopoquick.sculpt')          # (the panel follows the toolbar tool; the test holds the context)
     tw = drawn(NU.VIEW3D_PT_retopoquick_tool)
     NU.set_active_tool('builtin.select_box')
-    record('Sculpt settings (Properties): brush type and the masking settings are there',
-           'o_tweak_brush_mode' in tw and 'o_tweak_mask_boundary' in tw and 'o_tweak_radius' in tw, {'settings': len([x for x in tw if isinstance(x, str)])})
+    hdr = []
+    class H:
+        def prop(self, data, prop, **k): hdr.append(prop)
+    NU.draw_header_settings('Tweak', bpy.context, H())
+    record('Sculpt settings: brush type and radius in the tool header, the masking settings in Properties',
+           'o_tweak_brush_mode' in hdr and 'o_tweak_radius' in hdr and 'o_tweak_mask_boundary' in tw, {'settings': len([x for x in tw if isinstance(x, str)]), 'header': hdr})
     built = {n: len(cs) for n, cs in NU.CONTROLS.items()}
     record('every toolbar tool has its settings in Properties (Patch: its split angle and its live values)',
            all(v >= 1 for v in built.values()) and len(built) == 7, built)

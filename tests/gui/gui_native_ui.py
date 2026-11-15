@@ -50,7 +50,8 @@ class Layout:
     def prop(self, data, prop, **kw): self.log.append(('prop', prop, kw.get('text'))); getattr(data, prop)
     def operator(self, idname, **kw): self.log.append(('op', idname)); return type('P', (), {})()
     def operator_menu_enum(self, idname, prop, **kw): self.log.append(('enum', idname))
-    def menu(self, *a, **kw): pass
+    def menu(self, menu, **kw): self.log.append(('menu', menu))
+    def panel(self, idname, default_closed=False): self.log.append(('panel', idname, default_closed)); return self, self
 
 
 def draw_panel(cls):
@@ -162,9 +163,9 @@ def driver():
         yield 0.1
         log = draw_panel(N().VIEW3D_PT_retopoquick_tool)
         props = [x[1] for x in log if x[0] == 'prop' and x[1].startswith('o_')]     # (option settings; s_*: session values)
-        want = [N().prop_name(c[2]) for c in N().CONTROLS[name]]
+        want = [N().prop_name(c[2]) for c in N().sidebar_controls(name)]   # (the header ones are above it)
         per_tool[name] = (log[0][1] if log else None, len(props), props == want)
-    record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel), for all seven',
+    record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel) except the header ones, for all seven',
            all(lbl == M('retopoquick.config.identity').tool_label(n) and same for n, (lbl, cnt, same) in per_tool.items()),
            {n: v[:2] for n, v in per_tool.items()})
     # a setting changed in the panel is the tool's setting
@@ -188,12 +189,48 @@ def driver():
         except Exception as e: errors.append(f'{P.__name__}: {e}')
     record('all RetopoQuick panels draw with the native tool context', not errors, {'errors': errors})
 
+    # --- less clutter: the header, the sections, the presets, the Selection menu, Smart Fill in the main panel
+    hdr = {}
+    for idname, name, _ in N().TOOLS:
+        log = []
+        N().draw_header_settings(name, bpy.context, Layout(log))
+        hdr[name] = [x[1] for x in log if x[0] == 'prop']
+    record('tool header: each tool shows its main settings there (and they are its sidebar settings too)',
+           all(hdr[n] == [N().prop_name(k) for k in N().HEADER[n]] and set(hdr[n]) <= {N().prop_name(c[2]) for c in N().CONTROLS[n]}
+               for n in hdr), hdr)
+    rf.select_rftool(next(t for t in rf.rftools if t.name == 'Relax'))
+    N().set_active_tool('retopoquick.relax')
+    yield 0.1
+    log = draw_panel(N().VIEW3D_PT_retopoquick_tool)
+    panels = [x for x in log if x[0] == 'panel']
+    uses = [x for x in log if x == ('op', 'retopoquick.tool_action')]
+    record('Relax sidebar: its settings in closed sections (Masking, Algorithm, Presets; the brush is in the header); presets are one row and a Save menu; Selection is a menu',
+           [p[1].rsplit('_', 1)[-1] for p in panels] == ['masking', 'algorithm', 'presets']
+           and [p[2] for p in panels] == [True, True, True]
+           and len(uses) == 3 + 4 and ('menu', 'RETOPOQUICK_MT_save_preset') in log and ('menu', 'RETOPOQUICK_MT_selection') in log,
+           {'panels': panels, 'tool actions': len(uses)})
+    rf.select_rftool(next(t for t in rf.rftools if t.name == 'PolyPen'))
+    N().set_active_tool('retopoquick.draw')
+    yield 0.1
+    log = draw_panel(N().VIEW3D_PT_retopoquick_tool)
+    record('Draw sidebar (few settings): shown all at once, no sections', not any(x[0] == 'panel' for x in log), {})
+    menus = {'selection': draw_panel(N().RETOPOQUICK_MT_selection)}
+    N().set_active_tool('retopoquick.relax')
+    yield 0.1
+    menus['save relax'] = draw_panel(N().RETOPOQUICK_MT_save_preset)
+    record('Selection menu: the mesh actions; Save menu: the four presets of the tool',
+           len(menus['selection']) == len(NC().ACTIONS) and all(x == ('op', 'retopoquick.mesh_action') for x in menus['selection'])
+           and menus['save relax'] == [('op', 'retopoquick.tool_action')] * 4, {k: len(v) for k, v in menus.items()})
+    main = draw_panel(N().VIEW3D_PT_retopoquick)
+    record('Smart Fill: its toggle is in the main RetopoQuick panel (no panel of its own)',
+           ('prop', 'o_regional_fill', 'Smart Fill') in main and not hasattr(N(), 'VIEW3D_PT_retopoquick_smartfill'), {})
+
     native_session.end(rf)
     N().set_active_tool('builtin.select_box')
     yield 0.5
     record('another toolbar tool: the native tool context is freed (nothing left running)', NC().RQToolContext.instance is None, {})
 
-    # --- Symmetry, Smart Fill, Repair / Topology Health, Advanced
+    # --- Symmetry, Smart Fill (main panel), Repair / Topology Health, Advanced
     errors = []
     logs = {}
     for P in N().PANELS:
