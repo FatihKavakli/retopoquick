@@ -295,22 +295,8 @@ class Trace_Insert():
     CONNECT_TOL = 0.4           # neighbour connection distance, x average selected edge length
 
     def _sk_space(self):
-        rf = self.rfcontext
-        xform = rf.rftarget.xform
-        mm = rf.rftarget.mirror_mod
-        def to_world(co): return Vector(xform.l2w_point(Point(co)))
-        if mm and (mm.x or mm.y or mm.z):
-            # new vertices stay on the real side of the mirror (on the plane when they reach it)
-            def to_local(p): return Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
-        else:
-            def to_local(p): return Vector(xform.w2l_point(Point(p)))
-        def project(p):
-            hit = rf.nearest_sources_Point(Point(p))[0]
-            return Vector(hit) if hit is not None else None
-        def normal(p):
-            n = rf.nearest_sources_Point(Point(p))[1]
-            return Vector(n) if n is not None else Vector((0, 0, 1))
-        return to_world, to_local, project, normal
+        # (new vertices stay on the real side of the mirror, on the plane when they reach it)
+        return self.rfcontext.target_space()
 
     def _sk_brush_width(self, p_world):
         """World width of the brush (2 x radius) at the depth of p_world."""

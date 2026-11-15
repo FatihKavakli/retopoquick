@@ -135,21 +135,7 @@ class SculptTool(RQTool):
             occluded=(options['tweak mask occluded'] == 'include'), island=options['tweak mask island'])
 
     def _tw_space(self):
-        rf = self.rfcontext
-        xform = rf.rftarget.xform
-        mm = rf.rftarget.mirror_mod
-        to_world = lambda co: Vector(xform.l2w_point(Point(co)))
-        if mm and (mm.x or mm.y or mm.z) and options['tweak mask symmetry'] != 'include':
-            to_local = lambda p: Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
-        else:
-            to_local = lambda p: Vector(xform.w2l_point(Point(p)))
-        def project(p):
-            q = rf.nearest_sources_Point(Point(p))[0]
-            return Vector(q) if q is not None else None
-        def normal(p):
-            n = rf.nearest_sources_Point(Point(p))[1]
-            return Vector(n) if n is not None else None
-        return to_world, to_local, project, normal
+        return self.rfcontext.target_space(mirror_real=options['tweak mask symmetry'] != 'include', normal_fallback=None)
 
     def _tw_islands(self):
         bm = self.rfcontext.rftarget.bme

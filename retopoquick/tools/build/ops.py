@@ -59,21 +59,7 @@ class Build_Ops:
         or within the symmetry threshold are put on the plane (on the source's cross-section),
         as RF does when a vertex is moved (HOTFIX 13A).
         """
-        rf = self.rfcontext
-        xform = rf.rftarget.xform
-        mm = rf.rftarget.mirror_mod
-        def to_world(co): return Vector(xform.l2w_point(Point(co)))
-        if mm and (mm.x or mm.y or mm.z):
-            def to_local(p): return Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
-        else:
-            def to_local(p): return Vector(xform.w2l_point(Point(p)))
-        def project(p):
-            hit = rf.nearest_sources_Point(Point(p))[0]
-            return Vector(hit) if hit is not None else None
-        def normal(p):
-            n = rf.nearest_sources_Point(Point(p))[1]
-            return Vector(n) if n is not None else Vector((0, 0, 1))
-        return to_world, to_local, project, normal
+        return self.rfcontext.target_space()
 
     def _ps_validate(self, faces, to_world):
         """Shared topology validation of generated faces (topology_check): list of problems."""

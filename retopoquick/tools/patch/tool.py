@@ -427,16 +427,7 @@ class PatchTool(RQTool):
 
     def _ps_space(self):
         rf = self.rfcontext
-        xform = rf.rftarget.xform
-        mm = rf.rftarget.mirror_mod
-        to_world = lambda co: Vector(xform.l2w_point(Point(co)))
-        if mm and (mm.x or mm.y or mm.z):
-            to_local = lambda p: Vector(rf.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
-        else:
-            to_local = lambda p: Vector(xform.w2l_point(Point(p)))
-        def project(p):
-            q = rf.nearest_sources_Point(Point(p))[0]
-            return Vector(q) if q is not None else None
+        to_world, to_local, project, _ = rf.target_space()
         axes, th = topology_check.mirror_spec(rf.rftarget)
         return to_world, to_local, project, axes, th
 

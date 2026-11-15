@@ -64,16 +64,7 @@ class RQContext_Regional:
         return bool(options['regional fill']) and getattr(self, 'rftool', None) is not None and self.rftool.name in TOOLS
 
     def rg_space(self):
-        xform = self.rftarget.xform
-        mm = self.rftarget.mirror_mod
-        to_world = lambda co: Vector(xform.l2w_point(Point(co)))
-        if mm and (mm.x or mm.y or mm.z):
-            to_local = lambda p: Vector(self.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
-        else:
-            to_local = lambda p: Vector(xform.w2l_point(Point(p)))
-        def project(p):
-            q = self.nearest_sources_Point(Point(p))[0]
-            return Vector(q) if q is not None else None
+        to_world, to_local, project, _ = self.target_space()
         axes, th = topology_check.mirror_spec(self.rftarget)
         return to_world, to_local, project, axes, th
 

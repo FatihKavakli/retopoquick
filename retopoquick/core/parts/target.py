@@ -152,6 +152,30 @@ class RQContext_Target:
         # not on every redraw (a full mesh write per frame was a main redraw cost)
         self.rftarget.write_deferred = defer
 
+    def target_space(self, *, mirror_real=True, normal_fallback=(0.0, 0.0, 1.0)):
+        """
+        Callables the geometry code works with: target local -> world, world -> target local,
+        projection onto the source surface and its normal (the shared form of the tools' own
+        `_*_space`). With a Mirror modifier and `mirror_real`, to_local keeps points on the real
+        side (on the symmetry plane when they reach it). `normal_fallback`: where no surface is
+        found (None: None).
+        """
+        xform = self.rftarget.xform
+        mm = self.rftarget.mirror_mod
+        def to_world(co): return Vector(xform.l2w_point(Point(co)))
+        if mirror_real and mm and (mm.x or mm.y or mm.z):
+            def to_local(p): return Vector(self.rftarget.symmetry_real(Point(p), from_world=True, to_world=False))
+        else:
+            def to_local(p): return Vector(xform.w2l_point(Point(p)))
+        def project(p):
+            q = self.nearest_sources_Point(Point(p))[0]
+            return Vector(q) if q is not None else None
+        def normal(p):
+            n = self.nearest_sources_Point(Point(p))[1]
+            if n is not None: return Vector(n)
+            return Vector(normal_fallback) if normal_fallback is not None else None
+        return to_world, to_local, project, normal
+
     def get_accel_visible(self, **kwargs):
         accel_data = self._generate_accel_data_struct(**kwargs)
         return accel_data.accel
