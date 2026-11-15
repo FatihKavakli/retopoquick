@@ -19,11 +19,11 @@ with its name on the page.
 | `16-patch.gif` | Patch: Alt + click the hole edge, preview, wheel, F |
 | `17-sculpt.gif` | Sculpt: dragging the brush moves vertices |
 | `18-relax.gif` | Relax: brushing evens out the quads |
-| `20-retopology-view.png` | Retopology View off and on |
-| `21-symmetry.png` | Symmetry: mirrored side and the middle line |
+| `20-retopology-view.gif` | Retopology View off and on |
+| `21-symmetry.gif` | Symmetry: mirrored side and the middle line |
 | `22-diagnostics.png` | N-gons red, triangles yellow |
 | `23-smart-fill.gif` | Smart Fill: ghost fill on hover, double-click to create |
 | `24-curve.gif` | Curve: Alt + C handles, dragging bends the strip |
-| `25-repair.png` | Repair and Topology Health panel |
+| `25-repair.gif` | Repair and Topology Health panel |
 
 Any size works; the page scales them to its width. About 1200 px wide (16 : 10) looks best.
