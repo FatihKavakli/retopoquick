@@ -137,10 +137,10 @@ kbd {
 /* media slots */
 figure.media { margin: 0; min-width: 0; }
 /* never stretched past its own pixels; click opens it large */
-figure.media img { display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+figure.media img, figure.media video { display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
 dialog.zoom { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; }
 dialog.zoom::backdrop { background: rgba(0, 0, 0, 0.82); }
-dialog.zoom img { display: block; max-width: 96vw; max-height: 96vh; width: auto; height: auto; border-radius: 8px; cursor: zoom-out; }
+dialog.zoom img, dialog.zoom video { display: block; max-width: 96vw; max-height: 96vh; width: auto; height: auto; border-radius: 8px; cursor: zoom-out; }
 .slot {
   aspect-ratio: 16 / 10; max-width: 100%; border-radius: 8px; border: 2px dashed var(--line); background: var(--slot);
   display: grid; place-content: center; gap: 6px; text-align: center; padding: 16px; color: var(--muted);
@@ -267,7 +267,7 @@ footer .wrap { padding-block: 22px; }
           <li><div class="en">You are now in Edit Mode on the new mesh. The <b>Draw</b> tool is already on.</div><div class="tr">Artık yeni ağın Edit Mode'undasın. <b>Draw</b> aracı zaten seçili.</div></li>
           <li><div class="en">Pick any tool from the toolbar on the left. They are at the bottom of the list.</div><div class="tr">Soldaki araç çubuğundan istediğin aracı seç. Araçlar listenin en altında.</div></li>
         </ol>
-        <figure class="media" data-file="media/02-start.gif" data-w="1280" data-h="686">
+        <figure class="media" data-file="media/02-start.mp4" data-w="1280" data-h="686">
           <span class="en" data-desc>Select the model, Add › Mesh › RetopoQuick, Edit Mode starts.</span>
           <span class="tr" data-desc>Modeli seç, Add › Mesh › RetopoQuick, Edit Mode açılır.</span>
         </figure>
@@ -299,7 +299,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Place vertices one by one. Best for faces, details and small fixes.</p>
             <p class="what tr">Vertexleri tek tek yerleştir. Yüzler, detaylar ve küçük düzeltmeler için en iyisi.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/10-draw.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/10-draw.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Ctrl + click four times: a vertex, an edge, a triangle, then a quad.</span>
               <span class="tr" data-desc>Ctrl + dört tık: bir vertex, bir kenar, bir üçgen, sonra bir dörtgen.</span>
             </figure>
@@ -321,7 +321,7 @@ footer .wrap { padding-block: 22px; }
             </div>
           </div>
           <div class="tool-body" style="padding-top:0">
-            <figure class="media" data-file="media/11-draw-loop-cut.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/11-draw-loop-cut.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Shift over quads: an edge loop is added. Alt: a cut.</span>
               <span class="tr" data-desc>Dörtgenlerin üstünde Shift: kenar halkası eklenir. Alt: kesme.</span>
             </figure>
@@ -335,7 +335,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Draw a curve or a line and get a strip of quads. Fast for big shapes.</p>
             <p class="what tr">Bir eğri ya da çizgi çiz, dörtgen şeridi elde et. Büyük şekiller için hızlı.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/12-build.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/12-build.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Pen: click points on the model (drag one for a curve), press Enter: a strip of quads follows the curve.</span>
               <span class="tr" data-desc>Kalem: model üzerinde noktalara tıkla (eğri için birini sürükle), Enter'a bas: eğriyi takip eden bir dörtgen şeridi oluşur.</span>
             </figure>
@@ -373,7 +373,7 @@ footer .wrap { padding-block: 22px; }
             </div>
           </div>
           <div class="tool-body" style="padding-top:0">
-            <figure class="media" data-file="media/13-build-segments.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/13-build-segments.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Shift + wheel over a strip: the number of segments changes live.</span>
               <span class="tr" data-desc>Şerit üstünde Shift + tekerlek: bölüm sayısı canlı değişir.</span>
             </figure>
@@ -387,7 +387,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Trace a path to make a row of edges. Bridge two rows into faces.</p>
             <p class="what tr">Bir yol çizerek kenar dizisi oluştur. İki diziyi yüzlerle köprüle.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/14-trace.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/14-trace.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Ctrl + drag: an edge strip. A second stroke next to it bridges the two.</span>
               <span class="tr" data-desc>Ctrl + sürükle: kenar dizisi. Yanına ikinci bir çizgi ikisini köprüler.</span>
             </figure>
@@ -412,7 +412,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
             <p class="what tr">Boru gibi bir şeklin üzerinden çizgi çekerek etrafında halka oluştur. Kol, bacak, parmak ve boyun için ideal.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/15-contour.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/15-contour.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Ctrl + drag a line across an arm: a loop goes all the way around.</span>
               <span class="tr" data-desc>Kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
             </figure>
@@ -439,7 +439,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Fill a closed hole with clean quads. You choose the layout before it is made.</p>
             <p class="what tr">Kapalı bir deliği temiz dörtgenlerle doldur. Oluşmadan önce düzenini sen seçersin.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/16-patch.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/16-patch.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Alt + click the hole's edge, see the preview, change it with the wheel, press F.</span>
               <span class="tr" data-desc>Deliğin kenarına Alt + tık, önizlemeyi gör, tekerlekle değiştir, F'ye bas.</span>
             </figure>
@@ -470,7 +470,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Push your new mesh around with a brush. It stays on the surface.</p>
             <p class="what tr">Yeni ağını bir fırçayla it ve şekillendir. Yüzeyde kalmaya devam eder.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/17-sculpt.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/17-sculpt.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Drag over the mesh: vertices inside the circle follow the mouse.</span>
               <span class="tr" data-desc>Ağın üzerinde sürükle: daire içindeki vertexler fareyi takip eder.</span>
             </figure>
@@ -499,7 +499,7 @@ footer .wrap { padding-block: 22px; }
             <p class="what en">Brush over messy spots to even out the spacing. The shape stays on the model.</p>
             <p class="what tr">Dağınık yerlerin üzerinden fırçayla geçerek aralıkları eşitle. Şekil modelin üzerinde kalır.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/18-relax.gif" data-w="1280" data-h="686">
+            <figure class="media" data-file="media/18-relax.mp4" data-w="1280" data-h="686">
               <span class="en" data-desc>Drag over uneven quads: they even out while you brush.</span>
               <span class="tr" data-desc>Düzensiz dörtgenlerin üzerinde sürükle: fırçaladıkça eşitlenirler.</span>
             </figure>
@@ -529,7 +529,7 @@ footer .wrap { padding-block: 22px; }
       <div class="extras">
         <div class="extra">
           <h3>Retopology View</h3>
-          <figure class="media" data-file="media/20-retopology-view.gif" data-w="1280" data-h="686">
+          <figure class="media" data-file="media/20-retopology-view.mp4" data-w="1280" data-h="686">
             <span class="en" data-desc>Before and after: dark model, orange mesh always in front.</span>
             <span class="tr" data-desc>Önce ve sonra: koyu model, her zaman önde duran turuncu ağ.</span>
           </figure>
@@ -538,7 +538,7 @@ footer .wrap { padding-block: 22px; }
         </div>
         <div class="extra">
           <h3>Symmetry</h3>
-          <figure class="media" data-file="media/21-symmetry.gif" data-w="1280" data-h="686">
+          <figure class="media" data-file="media/21-symmetry.mp4" data-w="1280" data-h="686">
             <span class="en" data-desc>Work on one side, the other side follows. The line shows the middle.</span>
             <span class="tr" data-desc>Bir tarafta çalış, diğer taraf takip eder. Çizgi ortayı gösterir.</span>
           </figure>
@@ -556,7 +556,7 @@ footer .wrap { padding-block: 22px; }
         </div>
         <div class="extra">
           <h3>Smart Fill</h3>
-          <figure class="media" data-file="media/23-smart-fill.gif" data-w="1280" data-h="686">
+          <figure class="media" data-file="media/23-smart-fill.mp4" data-w="1280" data-h="686">
             <span class="en" data-desc>Hover an empty closed area: a ghost fill appears. Double-click to keep it.</span>
             <span class="tr" data-desc>Boş, kapalı bir alanın üzerine gel: hayalet bir dolgu görünür. Tutmak için çift tıkla.</span>
           </figure>
@@ -565,7 +565,7 @@ footer .wrap { padding-block: 22px; }
         </div>
         <div class="extra">
           <h3>Curve</h3>
-          <figure class="media" data-file="media/24-curve.gif" data-w="1280" data-h="686">
+          <figure class="media" data-file="media/24-curve.mp4" data-w="1280" data-h="686">
             <span class="en" data-desc>Alt + C shows handles; drag them to bend a strip.</span>
             <span class="tr" data-desc>Alt + C tutamaçları gösterir; şeridi bükmek için onları sürükle.</span>
           </figure>
@@ -574,7 +574,7 @@ footer .wrap { padding-block: 22px; }
         </div>
         <div class="extra">
           <h3>Repair</h3>
-          <figure class="media" data-file="media/25-repair.gif" data-w="1280" data-h="686">
+          <figure class="media" data-file="media/25-repair.mp4" data-w="1280" data-h="686">
             <span class="en" data-desc>The Repair and Topology Health panel.</span>
             <span class="tr" data-desc>Repair and Topology Health paneli.</span>
           </figure>
@@ -643,18 +643,31 @@ footer .wrap { padding-block: 22px; }
   });
 
   var zoom = document.createElement('dialog'), zoomImg = document.createElement('img');
+  var zoomVid = document.createElement('video');
+  zoomVid.muted = true; zoomVid.loop = true; zoomVid.autoplay = true; zoomVid.playsInline = true;
   zoom.className = 'zoom';
   zoom.appendChild(zoomImg);
+  zoom.appendChild(zoomVid);
   zoom.addEventListener('click', function () { zoom.close(); });
+  zoom.addEventListener('close', function () { zoomVid.pause(); zoomVid.removeAttribute('src'); zoomVid.load(); });
   document.body.appendChild(zoom);
 
   // media: the picture if its file is there, otherwise a slot that names the file to add
   document.querySelectorAll('figure.media').forEach(function (fig) {
     var file = fig.getAttribute('data-file');
     var descs = Array.prototype.slice.call(fig.querySelectorAll('[data-desc]'));
-    var img = document.createElement('img');
-    img.loading = 'lazy';
-    img.alt = descs.length ? descs[0].textContent : file;
+    // a video (the animations: MP4, playing like a GIF) or a picture
+    var isVideo = /\.mp4$/i.test(file);
+    var img = document.createElement(isVideo ? 'video' : 'img');
+    if (isVideo) {
+      img.muted = true; img.loop = true; img.autoplay = true; img.playsInline = true;
+      img.setAttribute('muted', ''); img.setAttribute('playsinline', '');
+      img.preload = 'auto';
+      img.setAttribute('aria-label', descs.length ? descs[0].textContent : file);
+    } else {
+      img.loading = 'lazy';
+      img.alt = descs.length ? descs[0].textContent : file;
+    }
     var cap = document.createElement('figcaption');
     descs.forEach(function (d) { d.removeAttribute('data-desc'); cap.appendChild(d); });
     function slot() {
@@ -665,13 +678,18 @@ footer .wrap { padding-block: 22px; }
       var c = document.createElement('code'); c.textContent = file;
       s.appendChild(c);
       var kind = document.createElement('span');
-      kind.textContent = /\.gif$/i.test(file) ? 'GIF' : 'PNG';
+      kind.textContent = isVideo ? 'MP4' : /\.gif$/i.test(file) ? 'GIF' : 'PNG';
       s.appendChild(kind);
       fig.insertBefore(s, cap);
     }
     img.addEventListener('error', slot);
     if (fig.dataset.w) { img.width = fig.dataset.w; img.height = fig.dataset.h; }
-    img.addEventListener('click', function () { zoomImg.src = img.src; zoomImg.alt = img.alt; zoom.showModal(); });
+    img.addEventListener('click', function () {
+      zoomImg.hidden = isVideo; zoomVid.hidden = !isVideo;
+      if (isVideo) { zoomVid.src = img.src; zoomVid.play(); }
+      else { zoomImg.src = img.src; zoomImg.alt = img.alt; }
+      zoom.showModal();
+    });
     img.src = file;
     fig.appendChild(img);
     fig.appendChild(cap);

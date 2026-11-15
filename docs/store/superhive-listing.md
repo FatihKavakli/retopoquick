@@ -1,7 +1,9 @@
 # RetopoQuick — Superhive product page texts
 
 English first (the store is in English), Turkish after it. Each block is ready to paste.
-Picture names refer to `retopoquick/help/media/` (the same files can be used on the store).
+Picture names refer to the guide's pictures. The add-on ships the animations as small MP4 videos
+(`retopoquick/help/media/*.mp4`); the original GIFs, for a store that wants GIFs, are in git at commit
+`184eb8a` (`docs/how-to-use/media/*.gif`).
 
 ## Before you publish
 
