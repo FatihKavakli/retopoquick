@@ -121,7 +121,7 @@ def _toggled(self, context):
 
 
 def draw_toggle(layout, context):
-    layout.prop(context.scene, PROP, text='Topology Diagnostics', icon='MESH_DATA')
+    layout.prop(context.scene, PROP, text='Diagnostics', icon='MESH_DATA', toggle=True)
 
 
 HANDLERS = [(bpy.app.handlers.depsgraph_update_post, _on_depsgraph), (bpy.app.handlers.undo_post, _on_reset),

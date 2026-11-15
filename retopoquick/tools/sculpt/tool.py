@@ -72,15 +72,6 @@ class SculptTool(RQTool):
         options.reset(keys={'tweak radius', 'tweak falloff', 'tweak strength'})
 
 
-    def copy_current_to_preset(self, n):
-        options[f'tweak preset {n} radius']   = options['tweak radius']
-        options[f'tweak preset {n} strength'] = options['tweak strength']
-        options[f'tweak preset {n} falloff']  = options['tweak falloff']
-
-    def copy_preset_to_current(self, n):
-        options['tweak radius']   = options[f'tweak preset {n} radius']
-        options['tweak strength'] = options[f'tweak preset {n} strength']
-        options['tweak falloff']  = options[f'tweak preset {n} falloff']
 
 
     @RQTool.on_reset
@@ -105,15 +96,13 @@ class SculptTool(RQTool):
             return 'move'
 
         if self.rfcontext.actions.pressed('pie menu alt0', unpress=False):
+            from ...config import brush_presets as presets      # (the sidebar's preset list; a pie shows at most eight)
+            items = presets.presets('Tweak')[:8]
+            if not items: return
             def callback(option):
                 if option is None: return
-                self.copy_preset_to_current(option)
-            self.rfcontext.show_pie_menu([
-                (f'Preset: {options["tweak preset 1 name"]}', 1),
-                (f'Preset: {options["tweak preset 2 name"]}', 2),
-                (f'Preset: {options["tweak preset 3 name"]}', 3),
-                (f'Preset: {options["tweak preset 4 name"]}', 4),
-            ], callback)
+                presets.apply('Tweak', option)
+            self.rfcontext.show_pie_menu([(f'Preset: {p["name"]}', i) for i, p in enumerate(items)], callback)
             return
 
 

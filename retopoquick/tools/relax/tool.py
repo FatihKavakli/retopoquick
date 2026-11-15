@@ -95,15 +95,6 @@ class RelaxTool(RQTool):
         options.reset(keys={'relax radius', 'relax falloff', 'relax strength'})
 
 
-    def copy_current_to_preset(self, n):
-        options[f'relax preset {n} radius']   = options['relax radius']
-        options[f'relax preset {n} strength'] = options['relax strength']
-        options[f'relax preset {n} falloff']  = options['relax falloff']
-
-    def copy_preset_to_current(self, n):
-        options['relax radius']   = options[f'relax preset {n} radius']
-        options['relax strength'] = options[f'relax preset {n} strength']
-        options['relax falloff']  = options[f'relax preset {n} falloff']
 
 
     @RQTool.on_reset
@@ -123,15 +114,13 @@ class RelaxTool(RQTool):
             return 'relax'
 
         if self.rfcontext.actions.pressed('pie menu alt0', unpress=False):
+            from ...config import brush_presets as presets      # (the sidebar's preset list; a pie shows at most eight)
+            items = presets.presets('Relax')[:8]
+            if not items: return
             def callback(option):
                 if option is None: return
-                self.copy_preset_to_current(option)
-            self.rfcontext.show_pie_menu([
-                (f'Preset: {options["relax preset 1 name"]}', 1),
-                (f'Preset: {options["relax preset 2 name"]}', 2),
-                (f'Preset: {options["relax preset 3 name"]}', 3),
-                (f'Preset: {options["relax preset 4 name"]}', 4),
-            ], callback)
+                presets.apply('Relax', option)
+            self.rfcontext.show_pie_menu([(f'Preset: {p["name"]}', i) for i, p in enumerate(items)], callback)
             return
 
     # ------------------------------------------------------------------ M17 relax engine

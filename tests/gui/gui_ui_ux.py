@@ -169,6 +169,8 @@ def phase_settings_panels(rf):
     hdr = []
     class H:
         def prop(self, data, prop, **k): hdr.append(prop)
+        def row(self, **k): return self
+        def menu(self, *a, **k): pass
     NU.draw_header_settings('Tweak', bpy.context, H())
     record('Sculpt settings: brush type and radius in the tool header, the masking settings in Properties',
            'o_tweak_brush_mode' in hdr and 'o_tweak_radius' in hdr and 'o_tweak_mask_boundary' in tw, {'settings': len([x for x in tw if isinstance(x, str)]), 'header': hdr})

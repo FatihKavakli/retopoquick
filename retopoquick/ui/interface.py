@@ -103,8 +103,11 @@ SECTION_OF = {
 }
 
 
+# tool actions drawn at the top of a sidebar section (they act on its settings)
+SECTION_ACTIONS = {('Relax', 'Algorithm'): {'reset_algorithm_options', 'disable_all_options'}}
+
+
 def section_of(heading):
-    if heading.startswith('Preset:'): return 'Presets'
     return SECTION_OF.get(heading, heading or 'Settings')
 ADVANCED = [
     ('int',   'action dist', 'Action Distance', 'Pixels from the mouse within which tools act on geometry', (1, 200)),
@@ -249,6 +252,8 @@ def _build_settings():
         for attr, kind, label, tip, lo, hi in vals: ann[session_prop_name(tool, attr)] = _make_session_prop(tool, attr, label, tip, lo, hi)
     from ..core.context import native_actions
     for action in native_actions(): ann[keymap_prop_name(action)] = _make_keymap_prop(action)
+    from . import presets
+    ann.update(presets.annotations())
     RetopoQuickSettings.__annotations__ = ann
     return ctl, glob
 
@@ -340,14 +345,12 @@ SESSION_VALUES = {
     'Strokes':    [('cross_count', 'int', 'Cross Count', 'Edges across the strip just made', 1, 500),
                    ('loop_count', 'int', 'Loop Count', 'Loops along the strip just made', 1, 500)],
 }
-# (tool, method, argument, label, icon): buttons of the old panels
+# (tool, method, argument, label, icon): buttons of the old panels (SECTION_ACTIONS: drawn in that section)
 SESSION_ACTIONS = {
     'Patches':  [('fill_patch', None, 'Create Patch', 'CHECKMARK'), ('autofill', None, 'Auto Fill', 'AUTO'),
                  ('toggle_interpolation', None, 'Toggle Interpolation', 'IPO_BEZIER'), ('reset_corners', None, 'Reset Corners', 'LOOP_BACK')],
     'Contours': [('twist_selected', -1, 'Twist Left', 'TRIA_LEFT'), ('twist_selected', 1, 'Twist Right', 'TRIA_RIGHT')],
-    'Tweak':    [('reset_current_brush', None, 'Reset Brush', 'LOOP_BACK')] + [(m, n, f'{t} {n}', i) for n in (1, 2, 3, 4) for m, t, i in (('copy_preset_to_current', 'Use Preset', 'IMPORT'), ('copy_current_to_preset', 'Save to Preset', 'EXPORT'))],
-    'Relax':    [('reset_current_brush', None, 'Reset Brush', 'LOOP_BACK'), ('reset_algorithm_options', None, 'Reset Algorithm', 'LOOP_BACK'),
-                 ('disable_all_options', None, 'Disable All', 'X')] + [(m, n, f'{t} {n}', i) for n in (1, 2, 3, 4) for m, t, i in (('copy_preset_to_current', 'Use Preset', 'IMPORT'), ('copy_current_to_preset', 'Save to Preset', 'EXPORT'))],
+    'Relax':    [('reset_algorithm_options', None, 'Reset', 'LOOP_BACK'), ('disable_all_options', None, 'Disable All', 'X')],
 }
 
 
@@ -475,19 +478,23 @@ class RQPanel:
 class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
     bl_label = identity.PRODUCT_NAME
 
+    def draw_header_preset(self, context):
+        self.layout.operator('retopoquick.how_to_use', text='', icon='HELP', emboss=False).page = ''
+
     def draw(self, context):
-        col = self.layout.column(align=True)
+        layout = self.layout
+        s = context.window_manager.retopoquick
+        col = layout.column(align=True)
         from . import retopology_view
         retopology_view.draw_button(col, context)
         if prop_name('color theme') in RetopoQuickSettings.__annotations__:
-            col.row(align=True).prop(context.window_manager.retopoquick, prop_name('color theme'), expand=True)   # (the main color)
+            col.row(align=True).prop(s, prop_name('color theme'), expand=True)   # (the main color)
+        row = layout.row(align=True)
         from . import topology_diagnostics
-        topology_diagnostics.draw_toggle(col, context)
-        col.prop(context.window_manager.retopoquick, prop_name('regional fill'), text='Smart Fill', icon='MOD_REMESH')
+        topology_diagnostics.draw_toggle(row, context)
+        row.prop(s, prop_name('regional fill'), text='Smart Fill', icon='MOD_REMESH', toggle=True)
         if _active_tool_name(context) is None:
-            col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
-        col.separator()
-        col.operator('retopoquick.how_to_use', text='How to Use', icon='HELP').page = ''
+            layout.label(text='Choose a RetopoQuick tool in the toolbar', icon='INFO')
 
 
 def _active_tool_name(context):
@@ -516,6 +523,8 @@ def draw_header_settings(name, context, layout):
     for key in HEADER.get(name, []):
         if key in labels and prop_name(key) in RetopoQuickSettings.__annotations__:
             layout.prop(s, prop_name(key), text=labels[key])
+    from . import presets
+    if name in presets.TOOLS: presets.draw_header_menu(layout, name)
 
 
 def _sections(controls):
@@ -535,34 +544,39 @@ def sidebar_controls(name):
     return [c for c in CONTROLS.get(name, []) if c[2] not in head]
 
 
+def _section(layout, name, sec, closed=True):
+    header, body = layout.panel(f'retopoquick_{name.lower()}_{re.sub(r"[^a-z0-9]+", "_", sec.lower())}', default_closed=closed)
+    header.label(text=sec)
+    return body
+
+
+def _section_methods(name):
+    return set().union(*[m for (t, _), m in SECTION_ACTIONS.items() if t == name])
+
+
+def _draw_section_actions(layout, name, sec):
+    methods = SECTION_ACTIONS.get((name, sec))
+    if not methods or session_tool(name) is None: return
+    row = layout.row(align=True)
+    for method, arg, label, icon in SESSION_ACTIONS.get(name, []):
+        if method in methods:
+            op = row.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
+            op.tool, op.method = name, method
+
+
 def _draw_tool_settings(layout, settings, name, controls):
+    from . import presets
+    if name in presets.TOOLS:                       # (first, open: the presets the user makes)
+        body = _section(layout, name, 'Presets', closed=False)
+        if body is not None: presets.draw_list(body, settings, name)
     if len(controls) <= FLAT_UP_TO:
         _draw_controls(layout.column(), settings, controls)
         return
     for sec, cs in _sections(controls):
-        header, body = layout.panel(f'retopoquick_{name.lower()}_{re.sub(r"[^a-z0-9]+", "_", sec.lower())}', default_closed=True)
-        header.label(text=sec)
-        if body is not None: _draw_controls(body.column(), settings, cs, heading=sec)   # (no label repeating the section)
-
-
-PRESET_METHODS = ('copy_preset_to_current', 'copy_current_to_preset')
-
-
-def _preset_name(name, n):
-    key = f'{name.lower()} preset {n} name'
-    return (str(options[key]).strip() if key in options.default_options else '') or str(n)
-
-
-class RETOPOQUICK_MT_save_preset(bpy.types.Menu):
-    '''Save the current brush to one of the four presets of the active tool'''
-    bl_idname = 'RETOPOQUICK_MT_save_preset'
-    bl_label = 'Save Brush to Preset'
-
-    def draw(self, context):
-        name = _active_tool_name(context)
-        for n in (1, 2, 3, 4):
-            op = self.layout.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=f'Save to {_preset_name(name, n)}', icon='EXPORT')
-            op.tool, op.method, op.arg, op.has_arg = name or '', 'copy_current_to_preset', n, True
+        body = _section(layout, name, sec)
+        if body is None: continue
+        _draw_section_actions(body, name, sec)
+        _draw_controls(body.column(), settings, cs, heading=sec)   # (no label repeating the section)
 
 
 class RETOPOQUICK_MT_selection(bpy.types.Menu):
@@ -580,32 +594,38 @@ def _draw_session(layout, s, name):
     '''The live values and actions of the tool (they need its native tool context).'''
     t = session_tool(name)
     values, actions = SESSION_VALUES.get(name, []), SESSION_ACTIONS.get(name, [])
+    actions = [a for a in actions if a[0] not in _section_methods(name)]
     if t is None or not (values or actions): return
     box = layout.box()
     for attr, kind, label, tip, lo, hi in values:
         bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
         row = box.row(); row.enabled = not getattr(bv, 'disabled', False)
         row.prop(s, session_prop_name(name, attr), text=label)
-    plain = [a for a in actions if a[0] not in PRESET_METHODS]
-    if plain:
+    if actions:
         grid = box.grid_flow(columns=2, align=True, even_columns=True)
-        for method, arg, label, icon in plain:
+        for method, arg, label, icon in actions:
             op = grid.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
             op.tool, op.method = name, method
             if arg is not None: op.arg, op.has_arg = arg, True
-    if any(a[0] == 'copy_preset_to_current' for a in actions):
-        # four presets in one row: a click uses it, the menu saves the current brush to one
-        row = box.row(align=True)
-        row.label(text='Preset')
-        for n in (1, 2, 3, 4):
-            op = row.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=_preset_name(name, n))
-            op.tool, op.method, op.arg, op.has_arg = name, 'copy_preset_to_current', n, True
-        row.menu(RETOPOQUICK_MT_save_preset.bl_idname, text='', icon='EXPORT')
 
 
 class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
-    bl_label = 'Active Tool'
+    bl_label = ''                     # (the header shows the active tool's name)
     bl_parent_id = 'VIEW3D_PT_retopoquick'
+
+    @classmethod
+    def poll(cls, context): return _active_tool_name(context) is not None
+
+    def draw_header(self, context):
+        name = _active_tool_name(context)
+        self.layout.label(text=identity.tool_label(name) if name else 'Active Tool')
+
+    def draw_header_preset(self, context):
+        name = _active_tool_name(context)
+        if not name: return
+        row = self.layout.row(align=True)
+        row.menu(RETOPOQUICK_MT_selection.bl_idname, text='', icon='RESTRICT_SELECT_OFF')
+        row.operator('retopoquick.how_to_use', text='', icon='HELP', emboss=False).page = identity.tool_label(name)   # (the guide at this tool)
 
     def draw(self, context):
         name = _active_tool_name(context)
@@ -613,10 +633,6 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
         if not name:
             layout.label(text='No RetopoQuick tool is active')
             return
-        row = layout.row()
-        row.label(text=identity.tool_label(name), icon='TOOL_SETTINGS')
-        row.menu(RETOPOQUICK_MT_selection.bl_idname, text='Selection')
-        row.operator('retopoquick.how_to_use', text='', icon='HELP').page = identity.tool_label(name)   # (the guide at this tool)
         s = context.window_manager.retopoquick
         _draw_session(layout, s, name)
         controls = sidebar_controls(name)
@@ -742,7 +758,7 @@ class VIEW3D_PT_retopoquick_keymap(RQPanel, bpy.types.Panel):
 
 from .help import CLASSES as _HELP_CLASSES
 OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_tool_action,
-             RETOPOQUICK_MT_save_preset, RETOPOQUICK_MT_selection] + _HELP_CLASSES
+             RETOPOQUICK_MT_selection] + _HELP_CLASSES
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
           VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
           VIEW3D_PT_retopoquick_keymap]
@@ -753,6 +769,8 @@ PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoqui
 def register():
     global CONTROLS, GLOBAL_CONTROLS
     CONTROLS, GLOBAL_CONTROLS = _build_settings()
+    from . import presets
+    for cls in presets.CLASSES: bpy.utils.register_class(cls)      # (the settings hold the preset items)
     bpy.utils.register_class(RetopoQuickSettings)
     bpy.types.WindowManager.retopoquick = bpy.props.PointerProperty(type=RetopoQuickSettings)
     for cls in OPERATORS: bpy.utils.register_class(cls)
@@ -767,6 +785,7 @@ def register():
     for i, cls in enumerate(TOOL_CLASSES):
         bpy.utils.register_tool(cls, after={prev or 'builtin.poly_build'} if prev else None, separator=(i == 0), group=False)
         prev = cls.bl_idname
+    presets.register()
     if not bpy.app.timers.is_registered(watch_tools):
         bpy.app.timers.register(watch_tools, first_interval=0.5, persistent=True)
 
@@ -791,3 +810,8 @@ def unregister():
     if hasattr(bpy.types.WindowManager, 'retopoquick'): del bpy.types.WindowManager.retopoquick
     try: bpy.utils.unregister_class(RetopoQuickSettings)
     except Exception: pass
+    from . import presets
+    presets.unregister()
+    for cls in reversed(presets.CLASSES):
+        try: bpy.utils.unregister_class(cls)
+        except Exception: pass

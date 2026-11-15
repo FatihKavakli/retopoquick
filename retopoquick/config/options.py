@@ -161,6 +161,20 @@ gpu_info = _query_gpu_info()
 
 
 
+def _migrate_presets(db):
+    """The four fixed brush presets of Sculpt / Relax ('tweak preset 1 name', ...) became a list
+    ('tweak presets'): the ones the user changed are kept, in the list, once."""
+    for t in ('tweak', 'relax'):
+        if f'{t} presets' in db: continue
+        found = []
+        for n in (1, 2, 3, 4):
+            keys = {f: f'{t} preset {n} {f}' for f in ('name', 'radius', 'strength', 'falloff')}
+            if not any(k in db for k in keys.values()): continue
+            d = {'name': f'Preset {n}', 'radius': 50, 'strength': 0.5, 'falloff': 1.5}
+            found.append({f: db.get(k, d[f]) for f, k in keys.items()})
+        if found: db[f'{t} presets'] = found
+
+
 class Options:
     default_options = {                 # all the default settings for unset or reset
 
@@ -439,22 +453,7 @@ class Options:
         'relax face angles':            True,
         'relax correct flipped faces':  True,       # verified stable in M17 (untangles folds)
         'relax straight edges':         True,
-        'relax preset 1 name':         'Preset 1',
-        'relax preset 1 radius':        50,
-        'relax preset 1 falloff':       1.5,
-        'relax preset 1 strength':      0.5,
-        'relax preset 2 name':         'Preset 2',
-        'relax preset 2 radius':        50,
-        'relax preset 2 falloff':       1.5,
-        'relax preset 2 strength':      0.5,
-        'relax preset 3 name':         'Preset 3',
-        'relax preset 3 radius':        50,
-        'relax preset 3 falloff':       1.5,
-        'relax preset 3 strength':      0.5,
-        'relax preset 4 name':         'Preset 4',
-        'relax preset 4 radius':        50,
-        'relax preset 4 falloff':       1.5,
-        'relax preset 4 strength':      0.5,
+        'relax presets':                  [],         # the brush presets: [{'name', 'radius', 'strength', 'falloff'}] (the sidebar list)
 
         'tweak mode':                   'raycast',  # mode to move tweaked vert back to surface of source: snap or raycast
         'tweak radius':                 50,
@@ -484,22 +483,7 @@ class Options:
         'tweak mask pinned':            False,
         'tweak mask island':            True,       # only the mesh island under the brush (RF4 default)
         'tweak pressure':               True,       # pen pressure scales the strength (mouse: 1)
-        'tweak preset 1 name':         'Preset 1',
-        'tweak preset 1 radius':        50,
-        'tweak preset 1 falloff':       1.5,
-        'tweak preset 1 strength':      0.5,
-        'tweak preset 2 name':         'Preset 2',
-        'tweak preset 2 radius':        50,
-        'tweak preset 2 falloff':       1.5,
-        'tweak preset 2 strength':      0.5,
-        'tweak preset 3 name':         'Preset 3',
-        'tweak preset 3 radius':        50,
-        'tweak preset 3 falloff':       1.5,
-        'tweak preset 3 strength':      0.5,
-        'tweak preset 4 name':         'Preset 4',
-        'tweak preset 4 radius':        50,
-        'tweak preset 4 falloff':       1.5,
-        'tweak preset 4 strength':      0.5,
+        'tweak presets':                  [],         # the brush presets: [{'name', 'radius', 'strength', 'falloff'}] (the sidebar list)
 
         'patches angle':                120,
 
@@ -605,6 +589,7 @@ class Options:
             except Exception as e:
                 print('Exception caught while trying to read options from file')
                 print(str(e))
+            _migrate_presets(Options.db)
             # remove options that are not in default options
             for k in set(Options.db.keys()) - set(Options.default_options.keys()):
                 print(f'Deleting key "{k}" from options')
