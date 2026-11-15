@@ -126,9 +126,6 @@ if import_succeeded:
     def _autofill_menu(self, context):
         self.layout.operator('retopoquick.autofill', text='Auto Fill (RetopoQuick)')
 
-    def _autofill_menu(self, context):
-        self.layout.operator('retopoquick.autofill', text='Auto Fill (RetopoQuick)')
-
     @add_to_registry
     class RETOPOQUICK_OT_add_mesh(Operator):
         """Create an empty retopology mesh over the active mesh, enter Edit Mode on it, with the Draw tool"""
@@ -203,10 +200,6 @@ if import_succeeded:
             except Exception as e:
                 print(f'RetopoQuick: target created; Draw could not be selected: {e}')
             return {'FINISHED'}
-
-    def _add_mesh_menu(self, context):
-        self.layout.separator()
-        self.layout.operator('retopoquick.add_mesh', text='RetopoQuick', icon='MOD_DATA_TRANSFER')
 
     def _add_mesh_menu(self, context):
         self.layout.separator()
