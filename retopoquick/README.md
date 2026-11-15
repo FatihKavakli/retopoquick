@@ -51,7 +51,7 @@ Blender shortcuts that you assigned yourself to the earlier operator ids (`cgcoo
 | `ui/` | toolbar tools and Properties panels |
 | `config/` | options, keymaps, names, overlay theme |
 | `lib/` | generic library (math, drawing, GPU state, Blender helpers) |
-| `assets/` | icons, matcaps, shaders |
+| `assets/` | icons, shaders |
 | `licenses/` | the licenses of the code RetopoQuick is based on |
 
 

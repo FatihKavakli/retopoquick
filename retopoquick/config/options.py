@@ -259,8 +259,6 @@ class Options:
         'override shading':             'dark',    # light, dark, or off. Sets optimal values for backface culling, xray, shadows, cavity, outline, and matcap
         'shading view':                 'SOLID',
         'shading light':                'MATCAP',
-        'shading matcap light':         'light.exr', # found under assets/matcaps/
-        'shading matcap dark':          'dark.exr',  # found under assets/matcaps/
         'shading colortype':            'SINGLE',
         'shading color light':          [1.0, 1.0, 1.0],
         'shading color dark':           [1.0, 1.0, 1.0],
