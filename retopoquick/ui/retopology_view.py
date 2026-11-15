@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# RetopoQuick
+# Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
 
 '''
 Retopology View: one toggle for a view made for retopology.

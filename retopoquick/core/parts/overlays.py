@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2023 CG Cookie / Orange Turbine (RetopoFlow; parts of this file come from it)
+# Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
 # RetopoQuick (based on RetopoFlow by CG Cookie / Orange Turbine)
 
 '''What the native tools draw besides their own previews (formerly with the session's drawing): the

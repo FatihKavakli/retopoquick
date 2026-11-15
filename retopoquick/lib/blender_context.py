@@ -1,5 +1,6 @@
 '''
 Copyright (C) 2023 CG Cookie
+Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 
 https://github.com/CGCookie/retopoflow
 

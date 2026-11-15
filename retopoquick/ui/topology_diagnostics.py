@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# RetopoQuick
+# Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
 
 '''
 Topology diagnostics: in Edit Mode the mesh's n-gons are tinted red and its triangles yellow,

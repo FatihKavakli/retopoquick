@@ -4,6 +4,7 @@ http://cgcookie.com
 hello@cgcookie.com
 
 Created by Jonathan Denning, Jonathan Williamson, Patrick Moore
+Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by

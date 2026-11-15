@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
+
 '''
 RetopoQuick: How to Use. The guide ships inside the add-on (help/index.html, with one small page per
 tool that opens the guide at that tool) and opens in the system's web browser; no website needed.
