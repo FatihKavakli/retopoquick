@@ -58,21 +58,7 @@ from .overlay_theme import ROLE_DEFAULTS, normalize_color
 product_info = {
     # all the values are filled in by code below...
     'version':        None, # from blender_manifest.toml
-    'version tuple':  None, # from blender_manifest.toml
     'git version':    None, # looks for `.git` folder
-    'cgcookie built': None, # looks for `.cgcookie` file
-    'github':         None, # depends on `.cgcookie` contents
-    'blender market': None, # depends on `.cgcookie` contents
-}
-
-product_urls = {
-    'blender market':   'https://blendermarket.com/products/retopoflow',
-    'github issues':    'https://github.com/CGCookie/retopoflow/issues',
-    'new github issue': 'https://github.com/CGCookie/retopoflow/issues/new',
-    'help docs':        'https://docs.retopoflow.com/v3/index.html',
-    'help doc':         lambda fn: f'https://docs.retopoflow.com/v3/{fn}.html',
-    'tip':              'https://paypal.me/gfxcoder/',  # TODO: REPLACE WITH COOKIE-RELATED ACCOUNT!! :)
-                                                        # note: can add number to URL to set a default, ex: https://paypal.me/retopoflow/5
 }
 
 # files created by retopoflow, all located at the root of RetopoFlow add-on
@@ -130,7 +116,6 @@ def set_version_info():
     with open(get_path_from_addon_root('blender_manifest.toml'), 'rb') as f:
         version = tomllib.load(f)['version']
     product_info['version'] = version
-    product_info['version tuple'] = tuple(int(i) for i in version.split('.'))
 
 @run
 def set_git_info():
@@ -149,23 +134,6 @@ def set_git_info():
         product_info['git version'] = f'{git_ref_path} {commit}'
     except Exception as e:
         print('An exception occurred while checking git info')
-        print(e)
-
-@run
-def set_build_info():
-    global product_info
-    try:
-        cgcookie_built_path = get_path_from_addon_root('.cgcookie')
-        cgcookie_built = (
-            open(cgcookie_built_path, 'rt').read()
-            if os.path.exists(cgcookie_built_path)
-            else ''
-        )
-        product_info['cgcookie built'] = cgcookie_built != ''
-        product_info['github']         = 'GitHub'         in cgcookie_built
-        product_info['blender market'] = 'Blender Market' in cgcookie_built
-    except Exception as e:
-        print('An exception occurred while getting build info')
         print(e)
 
 print(f'RetopoQuick git: {product_info["git version"]}')

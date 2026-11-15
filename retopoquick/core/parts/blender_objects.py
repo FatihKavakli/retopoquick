@@ -29,7 +29,6 @@ from mathutils import Matrix
 from ...config.options import (
     options,
     datablock_names,
-    product_info,
 )
 
 from ...lib.globals import Globals
