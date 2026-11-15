@@ -45,7 +45,6 @@ class TraceTool(RQTool, Trace_Insert):
     name        = 'Strokes'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'trace.png'
     help        = 'strokes.md'
     shortcut    = 'strokes tool'
     statusbar   = '{{insert}} Insert edge strip and bridge\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments'

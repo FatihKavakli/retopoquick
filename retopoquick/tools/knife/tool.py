@@ -41,7 +41,6 @@ class KnifeTool(RQTool, Knife_Insert):
     name        = 'Knife'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'knife.png'
     help        = 'knife.md'
     shortcut    = None
     quick_shortcut = None

@@ -43,7 +43,6 @@ class RelaxTool(RQTool):
     name        = 'Relax'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'relax.png'
     help        = 'relax.md'
     shortcut    = 'relax tool'
     quick_shortcut = 'relax quick'

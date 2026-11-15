@@ -60,7 +60,6 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
     name        = 'PolyStrips'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'build.png'
     help        = 'polystrips.md'
     shortcut    = 'polystrips tool'
     statusbar   = '{{insert}} Insert strip of quads\t{{brush radius}} Brush size\t{{action}} Grab selection\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments'

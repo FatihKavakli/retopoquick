@@ -47,7 +47,6 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
     name        = 'PolyPen'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'draw.png'
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
     statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop (hold Shift over quads)\t{{draw cut}} Cut (hold Alt)\t{{action}} Drag selection\t{{grab}} Move selection'

@@ -86,13 +86,6 @@ class TestHeadlessLoading(unittest.TestCase):
             ops = {item[0] for item in cls.bl_keymap}
             self.assertIn('retopoquick.gesture', ops, cls.bl_idname)
 
-    def test_tool_icon_id_is_int(self):
-        """RQTool.icon_id evaluates to an int usable as icon_value."""
-        rftool = rf_headless.module('core.tool')
-        rf_headless.module('core.parts.tools')           # populates the registry
-        self.assertTrue(rftool.RQTool.registry)
-        self.assertIsInstance(rftool.RQTool.registry[0].icon_id, int)
-
 
 if __name__ == '__main__':
     unittest.main()

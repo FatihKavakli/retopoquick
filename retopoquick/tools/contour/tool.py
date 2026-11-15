@@ -58,7 +58,6 @@ class ContourTool(RQTool, Contour_Ops, Contour_Props, Contour_Utils):
     name        = 'Contours'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'contour.png'
     help        = 'contours.md'
     shortcut    = 'contours tool'
     statusbar_states = {

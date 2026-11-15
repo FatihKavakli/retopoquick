@@ -44,7 +44,6 @@ class SculptTool(RQTool):
     name        = 'Tweak'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'sculpt.png'
     help        = 'tweak.md'
     shortcut    = 'tweak tool'
     quick_shortcut = 'tweak quick'

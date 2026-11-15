@@ -25,7 +25,6 @@ from collections import namedtuple
 from contextlib import contextmanager
 
 import bpy
-import bpy.utils.previews
 
 from .decorators import blender_version_wrapper, add_cache, ignore_exceptions
 from .blender_cursors import Cursors
@@ -1038,21 +1037,6 @@ def get_path_shortened_from_addon_root(path):
     return path[len(path_addons)+1:]  # +1 to skip leading '/'
 
 #############################################################
-
-class BlenderIcon:
-    blender_icons = bpy.utils.previews.new()
-    path_icons = get_path_from_addon_root('assets', 'icons')
-
-    @staticmethod
-    def icon_id(file):
-        if file not in BlenderIcon.blender_icons:
-            BlenderIcon.blender_icons.load(
-                file,
-                os.path.join(BlenderIcon.path_icons, file),
-                'IMAGE',
-            )
-        return BlenderIcon.blender_icons[file].icon_id
-
 
 #############################################################
 

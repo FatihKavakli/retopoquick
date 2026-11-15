@@ -21,8 +21,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 
 from functools import wraps
 
-from ..lib.blender import BlenderIcon, tag_redraw_all
-from ..lib.decorators import classproperty
+from ..lib.blender import tag_redraw_all
 from ..lib.fsm import FSM
 from ..lib.functools import find_fns
 from ..lib.drawing import DrawCallbacks, Cursors
@@ -334,10 +333,6 @@ class RQTool:
     def _draw_pre3d(self):   self._draw.pre3d()
     def _draw_post3d(self):  self._draw.post3d()
     def _draw_post2d(self):  self._draw.post2d()
-
-    @classproperty
-    def icon_id(cls):
-        return BlenderIcon.icon_id(cls.icon)
 
     def clear_widget(self):
         self.set_widget(None)

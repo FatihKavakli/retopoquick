@@ -187,19 +187,16 @@ def keymap_conflicts():
 
 
 def icon_problems():
-    '''Tool icons and BlenderIcon references point to existing images; tool icons share one size.'''
-    import struct
+    '''Every toolbar tool's icon file (assets/icons/<name>.dat, RetopoQuick's own) exists, and
+    assets/icons holds only those icon files.'''
     icons = RF / 'assets' / 'icons'
-    out, sizes = [], {}
-    for p in TOOL_FILES:
-        for m in re.finditer(r"^\s*icon\s*=\s*'([^']+)'", p.read_text(encoding='utf-8'), re.M):
-            f = icons / m.group(1)
-            if not f.exists(): out.append(f'{p.name}: missing icon {m.group(1)}'); continue
-            sizes[m.group(1)] = struct.unpack('>II', f.read_bytes()[16:24])
-    for p in (RF).rglob('*.py'):
-        for name in re.findall(r"BlenderIcon\.icon_id\('([^']+)'\)", p.read_text(encoding='utf-8')):
-            if not (icons / name).exists(): out.append(f'{p.name}: missing icon {name}')
-    if len(set(sizes.values())) > 1: out.append(f'tool icons differ in size: {sizes}')
+    out = []
+    names = re.findall(r"str\(_ICONS / '([^']+)'\)", (RF / 'ui' / 'interface.py').read_text(encoding='utf-8'))
+    if not names: out.append('no toolbar icons found in ui/interface.py')
+    for n in names:
+        if not (icons / f'{n}.dat').is_file(): out.append(f'missing toolbar icon {n}.dat')
+    extra = sorted(p.name for p in icons.iterdir() if p.suffix != '.dat')
+    if extra: out.append(f'files in assets/icons that no toolbar tool uses: {extra}')
     return out
 
 

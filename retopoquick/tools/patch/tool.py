@@ -46,7 +46,6 @@ class PatchTool(RQTool):
     name        = 'Patches'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
-    icon        = 'patch.png'
     help        = 'patches.md'
     shortcut    = 'patches tool'
     statusbar   = '{{fill}} Create patch\t{{increase count}} Density\t{{strategy next}} Strategy\t{{patch flow next}} Flow\t{{patch smooth more}} Smoothing\t{{increase width}} Transition\t{{action}} Drag a corner\t{{action alt1}} Toggle corner'

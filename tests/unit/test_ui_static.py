@@ -38,7 +38,7 @@ class TestUIStatic(unittest.TestCase):
         self.assertIn('ann[keymap_prop_name(action)] = _make_keymap_prop(action)', src)
 
     def test_icons(self):
-        """Every tool icon / BlenderIcon reference exists; the tool icons share one size."""
+        """Every toolbar tool has its own icon file (.dat); nothing else is in assets/icons."""
         self.assertEqual(A.icon_problems(), [])
 
     def test_audit_detects_problems(self):
