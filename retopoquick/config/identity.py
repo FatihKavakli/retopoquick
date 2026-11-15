@@ -31,7 +31,6 @@ TOOLS = {
     'Tweak':      ('Sculpt',  'Move and reshape topology with interactive brush controls'),
     'Relax':      ('Relax',   'Even out topology while preserving the surface shape'),
     'Knife':      ('Cut',     'Cut topology across the surface'),
-    'Select':     ('Select',  'Select geometry'),
 }
 
 # features that are not RFTools (status bar, panels, operators, help)

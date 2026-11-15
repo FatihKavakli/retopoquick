@@ -65,9 +65,6 @@ class Drawing:
     _error_limit = 10 # after this many check errors, no more will be reported to console
 
     @staticmethod
-    def get_custom_dpi_mult():
-        return Drawing._custom_dpi_mult
-    @staticmethod
     def set_custom_dpi_mult(v):
         Drawing._custom_dpi_mult = v
         Drawing.update_dpi()
@@ -133,12 +130,8 @@ class Drawing:
             except ReferenceError:
                 pass
         return (self.area.width, self.area.height)
-    def get_pixel_size(self): return self._pixel_size
     def line_width(self, width): gpustate.line_width(max(1, self.scale(width)))
     def point_size(self, size): gpustate.point_size(max(1, self.scale(size)))
-
-    def set_font_color(self, fontid, color):
-        fm.color(color, fontid=fontid)
 
     def set_font_size(self, fontsize, fontid=None, force=False):
         if fontid is None: fontid = fm._last_fontid
@@ -207,17 +200,9 @@ class Drawing:
         if fontsize: self.set_font_size(size_prev, fontid=fontid)
         return self.size_cache[key][item]
 
-    def get_text_width(self, text, fontsize=None, fontid=None):
-        return self.get_text_size_info(text, 'width', fontsize=fontsize, fontid=fontid)
     def get_text_height(self, text, fontsize=None, fontid=None):
         return self.get_text_size_info(text, 'height', fontsize=fontsize, fontid=fontid)
-    def get_line_height(self, text=None, fontsize=None, fontid=None):
-        return self.get_text_size_info(text, 'line height', fontsize=fontsize, fontid=fontid)
 
-    def set_clipping(self, xmin, ymin, xmax, ymax, fontid=None):
-        fm.clipping((xmin, ymin), (xmax, ymax), fontid=fontid)
-        # blf.clipping(self.font_id, xmin, ymin, xmax, ymax)
-        self.enable_clipping()
     def enable_clipping(self, fontid=None):
         fm.enable_clipping(fontid=fontid)
         # blf.enable(self.font_id, blf.CLIPPING)
@@ -246,45 +231,6 @@ class Drawing:
 
         if fontsize: self.set_font_size(size_prev, fontid=fontid)
 
-    def text_draw2D_simple(self, text, pos:Point2D):
-        l,t = round(pos[0]),round(pos[1])
-        lb = self.line_base
-        fm.draw_simple(text, xyz=(l, t - lb, 0))
-
-
-    def get_mvp_matrix(self, view3D=True):
-        '''
-        if view3D == True: returns MVP for 3D view
-        else: returns MVP for pixel view
-        TODO: compute separate M,V,P matrices
-        '''
-        if not self.r3d: return None
-        if view3D:
-            # 3D view
-            return self.r3d.perspective_matrix
-        else:
-            # pixel view
-            return self.get_pixel_matrix()
-
-        mat_model = Matrix()
-        mat_view = Matrix()
-        mat_proj = Matrix()
-
-        view_loc = self.r3d.view_location # vec
-        view_rot = self.r3d.view_rotation # quat
-        view_per = self.r3d.view_perspective # 'PERSP' or 'ORTHO'
-
-        return mat_model,mat_view,mat_proj
-
-    def get_pixel_matrix_list(self):
-        if not self.r3d: return None
-        x,y = self.rgn.x,self.rgn.y
-        w,h = self.rgn.width,self.rgn.height
-        ww,wh = self.window.width,self.window.height
-        return [[2/w,0,0,-1],  [0,2/h,0,-1],  [0,0,1,0],  [0,0,0,1]]
-
-    def load_pixel_matrix(self, m):
-        self._pixel_matrix = m
 
     @add_cache('_cache', {'w':-1, 'h':-1, 'm':None})
     def get_pixel_matrix(self):
@@ -306,9 +252,6 @@ class Drawing:
                 [  0,  0,  0,  1]
             ])
         return cache['m']
-
-    def get_view_matrix_list(self):
-        return list(self.get_view_matrix()) if self.r3d else None
 
     def get_view_matrix(self):
         return self.r3d.perspective_matrix if self.r3d else None
@@ -847,33 +790,6 @@ class CC_2D_TRIANGLE_FAN(CC_DRAW):
             cls._first_p = p
             cls._is_first = False
         else: cls._last_p = p
-
-class CC_3D_TRIANGLES(CC_DRAW):
-    @classmethod
-    def begin(cls):
-        shader_3D_triangle.bind()
-        ubos_3D_triangle.options.MVPMatrix = Drawing._instance.get_view_matrix()
-        cls._c = 0
-        cls._last_color = None
-        cls._last_p0 = None
-        cls._last_p1 = None
-
-    @classmethod
-    def color(cls, c:Color):
-        if c is None: return
-        ubos_3D_triangle.options.assign(f'color{cls._c}', c)
-        cls._last_color = c
-
-    @classmethod
-    def vertex(cls, p:Point):
-        if p: ubos_3D_triangle.options.assign(f'pos{cls._c}', p)
-        cls._c = (cls._c + 1) % 3
-        if cls._c == 0 and p and cls._last_p0 and cls._last_p1:
-            ubos_3D_triangle.update_shader()
-            batch_3D_triangle.draw(shader_3D_triangle)
-        cls.color(cls._last_color)
-        cls._last_p1 = cls._last_p0
-        cls._last_p0 = p
 
 
 class DrawCallbacks:

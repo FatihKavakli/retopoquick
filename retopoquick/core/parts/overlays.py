@@ -124,9 +124,6 @@ class RQContext_Overlays:
                 batches[a] = (shader, batch_for_shader(shader, 'TRIS', {'pos': tris.reshape(-1, 3).astype('float32')}))
         return {'mode': geometry['mode'], 'batches': batches}
 
-    def free_mirror_viz(self):
-        clear_mirror_display()
-
     def draw_mirror_viz(self):
         mb = _MV['batches']
         if not mb: return

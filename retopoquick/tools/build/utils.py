@@ -108,37 +108,6 @@ def process_stroke_source(stroke, raycast, is_point_on_mirrored_side):
     pts = [(pt, raycast(pt)[0]) for pt in stroke]
     return [pt for pt,p3d in pts if p3d and not is_point_on_mirrored_side(p3d)]
 
-def process_stroke_split_at_crossings(stroke):
-    strokes = []
-    stroke = list(stroke)
-    l = len(stroke)
-    cstroke = [stroke.pop()]
-    while stroke:
-        if not stroke[-1]:
-            strokes.append(cstroke)
-            stroke.pop()
-            cstroke = [stroke.pop()]
-            continue
-        p0,p1 = cstroke[-1],stroke[-1]
-        # see if p0-p1 segment crosses any other segment
-        for i in range(len(stroke)-3):
-            q0,q1 = stroke[i+0],stroke[i+1]
-            if q0 is None or q1 is None: continue
-            p = intersect_line_line_2d(p0,p1, q0,q1)
-            if not p: continue
-            if (p-p0).length < 0.000001 or (p-p1).length < 0.000001: continue
-            # intersection!
-            strokes.append(cstroke + [p])
-            cstroke = [p]
-            # note: inserting None to indicate broken stroke
-            stroke = stroke[:i+1] + [p,None,p] + stroke[i+1:]
-            break
-        else:
-            # no intersections!
-            cstroke.append(stroke.pop())
-    if cstroke: strokes.append(cstroke)
-    return strokes
-
 def process_stroke_get_next(stroke, from_edge, edges2D):
     # returns the next chunk of stroke to be processed
     # stops at...

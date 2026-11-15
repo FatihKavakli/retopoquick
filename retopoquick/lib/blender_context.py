@@ -25,7 +25,6 @@ import bpy
 
 from .blender import region_label_to_data, create_simple_context, StoreRestore, BlenderSettings
 from .decorators import blender_version_wrapper, ignore_exceptions
-from .functools import find_fns, self_wrapper
 from .debug import debugger
 from .blender_cursors import Cursors
 from .utils import iter_head
@@ -33,34 +32,8 @@ from .utils import iter_head
 
 
 class BlenderContext(BlenderSettings):
-    def _cc_blenderui_init(self):
-        self.storerestore_init()
-        # bind viewport/workspace/object state to where the session starts, then capture
-        # every setting before anything is changed
-        self.bind_session(self.context)
-        for _,fn in find_fns(self, '_blender_change_callback'):
-            self.register_blender_change_callback(self_wrapper(self, fn))
-        self._storerestore.store_all()
 
-    @staticmethod
-    def blender_change_callback(fn):
-        fn._blender_change_callback = True
-        return fn
     def register_blender_change_callback(self, fn):
         self._storerestore.register_storage_change_callback(fn)
-    def blender_change_init(self, storage):
-        self._storerestore.init_storage(storage)
-
-    def _cc_blenderui_end(self, ignore=None):
-        # never raises: every step is independent so one failure cannot leave the rest unrestored
-        report = self._storerestore.restore_all(ignore=ignore)
-        for label, fn in (('header text', self.header_text_restore),
-                          ('status bar text', self.statusbar_text_restore),
-                          ('cursor', self.cursor_restore)):
-            try:
-                fn()
-            except Exception as e:
-                report['failed'][label] = f'{type(e).__name__}: {e}'
-        return report
 
 

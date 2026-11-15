@@ -194,15 +194,6 @@ class RQContext_Sources:
         self._detected_bad_normals = False
         self._warned_bad_normals = False
 
-    def done_sources(self):
-        if hasattr(self, 'snapper'): del self.snapper
-        if hasattr(self, 'source_index'): del self.source_index
-        for rfs in self.rfsources:
-            rfs.obj.to_mesh_clear()
-        del self.sources_bbox
-        del self.rfsources_draw
-        del self.rfsources
-
     @profiler.function
     def setup_sources_symmetry(self):
         # (computed on first use: only symmetry snapping with a Mirror modifier needs them)
@@ -212,10 +203,6 @@ class RQContext_Sources:
     # snap settings
 
     snap_sources = {}
-
-    @staticmethod
-    def get_source_snap(name):
-        return RQContext_Sources.snap_sources.get(name, True)
 
     @staticmethod
     def set_source_snap(name, val):

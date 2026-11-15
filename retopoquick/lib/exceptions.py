@@ -17,7 +17,6 @@ import contextlib
 
 from .fsm import FSM
 from .debug import debugger, ExceptionHandler
-from .functools import find_fns
 
 class ContextExceptions:
     @staticmethod
@@ -58,15 +57,3 @@ class ContextExceptions:
             except Exception as e2:
                 print(f'CookieCutter caught exception while calling back exception callbacks: {fn.__name__}')
                 debugger.print_exception()
-
-    def _cc_exception_init(self):
-        self._exception_callbacks = [fn.__name__ for (_,fn) in find_fns(self, '_cc_exception_callback')]
-        self._exceptionhandler = ExceptionHandler(self)
-        #self._exceptionhandler.add_callback(self._callback_exception_callbacks, universal=True)
-        ContextExceptions._instance = self
-
-    def _cc_exception_done(self):
-        del self._exceptionhandler
-        del ContextExceptions._instance
-        self._exceptionhandler = None
-        ExceptionHandler.clear_universal_callbacks()

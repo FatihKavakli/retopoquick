@@ -53,7 +53,7 @@ from ...geometry import patch_solver
 from ...geometry import topology_check
 from ...geometry import mesh_ops
 
-TOOLS = {'PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Select'}     # brushes, Patches (own preview), Knife (click inserts): off
+TOOLS = {'PolyPen', 'PolyStrips', 'Strokes', 'Contours'}     # brushes, Patches (own preview), Knife (click inserts): off
 
 
 class RQContext_Regional:

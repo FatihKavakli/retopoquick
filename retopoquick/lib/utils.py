@@ -21,9 +21,7 @@ Created by Jonathan Denning, Jonathan Williamson
 
 import os
 import re
-import sys
 import glob
-import time
 import inspect
 import operator
 import itertools
@@ -92,15 +90,6 @@ def still_registered(self, oplist):
     return False
 
 registered_objects = {}
-def registered_object_add(self):
-    global registered_objects
-    opid = self.operator_id
-    print('Registering bpy.ops.%s' % opid)
-    registered_objects[opid] = (self, opid.split('.'))
-
-def registered_check():
-    global registered_objects
-    return all(still_registered(s, o) for (s, o) in registered_objects.values())
 
 
 #################################################
@@ -245,64 +234,8 @@ def delay_exec(action, f_globals=None, f_locals=None, ordered_parameters=None, p
 
 
 
-def kwargopts(kwargs, defvals=None, **mykwargs):
-    opts = defvals.copy() if defvals else {}
-    opts.update(mykwargs)
-    opts.update(kwargs)
-    if 'opts' in kwargs: opts.update(opts['opts'])
-    def factory():
-        class Opts():
-            ''' pretend to be a dictionary, but also add . access fns '''
-            def __init__(self):
-                self.touched = set()
-            def __getattr__(self, opt):
-                self.touched.add(opt)
-                return opts[opt]
-            def __getitem__(self, opt):
-                self.touched.add(opt)
-                return opts[opt]
-            def __len__(self): return len(opts)
-            def has_key(self, opt): return opt in opts
-            def keys(self): return opts.keys()
-            def values(self): return opts.values()
-            def items(self): return opts.items()
-            def __contains__(self, opt): return opt in opts
-            def __iter__(self): return iter(opts)
-            def print_untouched(self):
-                print('untouched: %s' % str(set(opts.keys()) - self.touched))
-            def pass_through(self, *args):
-                return {key:self[key] for key in args}
-        return Opts()
-    return factory()
 
 
-
-def kwargs_translate(key_from, key_to, kwargs):
-    if key_from in kwargs:
-        kwargs[key_to] = kwargs[key_from]
-        del kwargs[key_from]
-
-def kwargs_splitter(kwargs, *, keys=None, fn=None):
-    if keys is not None:
-        if type(keys) is str: keys = [keys]
-        kw = {k:v for (k,v) in kwargs.items() if k in keys}
-    elif fn is not None:
-        kw = {k:v for (k,v) in kwargs.items() if fn(k, v)}
-    else:
-        assert False, f'Must specify either keys or fn'
-    for k in kw.keys():
-        del kwargs[k]
-    return kw
-
-
-def any_args(*args):
-    return any(bool(a) for a in args)
-
-def get_and_discard(d, k, default=None):
-    if k not in d: return default
-    v = d[k]
-    del d[k]
-    return v
 
 
 
@@ -319,10 +252,6 @@ def abspath(*args, frame_depth=1, **kwargs):
 
 
 #################################################
-
-def strshort(s, l=50):
-    s = str(s)
-    return s[:l] + ('...' if len(s) > l else '')
 
 
 def join(sep, iterable, preSep='', postSep='', toStr=str):
@@ -345,10 +274,6 @@ def accumulate_last(iterable, *args, **kwargs):
         final = step
     return final
 
-def selection_mouse():
-    select_type = get_preferences().inputs.select_mouse
-    return ['%sMOUSE' % select_type, 'SHIFT+%sMOUSE' % select_type]
-
 def get_settings():
     if not hasattr(get_settings, 'cache'):
         addons = get_preferences().addons
@@ -367,9 +292,6 @@ def get_dpi():
     system_preferences = get_preferences().system
     factor = getattr(system_preferences, "pixel_size", 1)
     return int(system_preferences.dpi * factor)
-
-def get_dpi_factor():
-    return get_dpi() / 72
 
 def blender_version():
     major,minor,rev = bpy.app.version
@@ -421,22 +343,6 @@ def shorten_floats(s):
     return s
 
 
-def get_matrices(ob):
-    ''' obtain blender object matrices '''
-    mx = ob.matrix_world
-    imx = mx.inverted_safe()
-    return (mx, imx)
-
-
-class AddonLocator(object):
-    def __init__(self, f=None):
-        self.fullInitPath = f if f else __file__
-        self.FolderPath = os.path.dirname(self.fullInitPath)
-        self.FolderName = os.path.basename(self.FolderPath)
-
-    def AppendPath(self):
-        sys.path.append(self.FolderPath)
-        print("Addon path has been registered into system path for this session")
 
 
 
@@ -520,29 +426,3 @@ def deduplicate_list(l):
         nl.append(i)
     return nl
 
-class StopWatch:
-    def __init__(self):
-        self._start = time.time()
-        self._last = time.time()
-    def elapsed(self):
-        self._last, prev = time.time(), self._last
-        return self._last - prev
-    def total_elapsed(self):
-        return time.time() - self._start
-
-
-def run_isolated(label, steps):
-    '''
-    Run (name, fn) steps in order; a failing step is reported and the rest still run.
-    Used for teardown, where one error must not leave later state unrestored.
-    Returns {name: 'ExceptionType: message'} for the steps that failed.
-    '''
-    failures = {}
-    for name, fn in steps:
-        try:
-            fn()
-        except Exception as e:
-            failures[name] = f'{type(e).__name__}: {e}'
-    if failures:
-        print(f'{label}: {len(failures)} step(s) failed: {failures}')
-    return failures

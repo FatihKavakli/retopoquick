@@ -84,7 +84,4 @@ class Cursors:
     @staticmethod
     def cursor(cursor): Cursors.set(cursor)
 
-    @staticmethod
-    def warp(x, y): bpy.context.window.cursor_warp(x, y)
-
 Globals.set(Cursors())

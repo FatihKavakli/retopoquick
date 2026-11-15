@@ -170,9 +170,6 @@ class RQTool:
             ret.append(fn(self, *args, **kwargs))
         return ret
 
-    def call_with_self_in_context(self, fn, *args, **kwargs):
-        return fn(*args, **kwargs)
-
 
     def __init__(self, rfcontext, start='main', reset_state=None):
         RQTool.rfcontext = rfcontext
@@ -338,11 +335,6 @@ class RQTool:
 
         fns = list(self._callback_next_frame.values())
         self._callback_next_frame.clear()
-        for fn in fns: fn()
-
-    def _done_navigating(self):
-        fns = list(self._callback_after_navigating.values())
-        self._callback_after_navigating.clear()
         for fn in fns: fn()
 
     def _draw_pre3d(self):   self._draw.pre3d()

@@ -21,7 +21,6 @@ Donated to CGCookie and the world
 
 import bpy
 
-from .blender import show_blender_popup, show_blender_text
 
 from .globals import Globals
 
@@ -32,10 +31,6 @@ class Logger:
     @staticmethod
     def set_log_filename(path):
         Logger._log_filename = path
-
-    @staticmethod
-    def get_log_filename():
-        return Logger._log_filename
 
     @staticmethod
     def get_log(create=True):
@@ -65,13 +60,6 @@ class Logger:
             print(f'Logger: Caught exception while trying to write to log')
             print(f'  {line=}"')
             print(f'  {e}')
-
-    @staticmethod
-    def open_log():
-        if Logger.has_log():
-            show_blender_text(Logger._log_filename)
-        else:
-            show_blender_popup(f'Log file ({Logger._log_filename}) not found')
 
 logger = Logger()
 Globals.set(logger)

@@ -38,10 +38,6 @@ class FontManager:
     _prefs = get_preferences()
 
     @staticmethod
-    @property
-    def last_fontid(): return FontManager._last_fontid
-
-    @staticmethod
     def get_dpi():
         ui_scale = FontManager._prefs.view.ui_scale
         pixel_size = FontManager._prefs.system.pixel_size
@@ -64,17 +60,6 @@ class FontManager:
             fontid = FontManager._cache[val]
         FontManager._last_fontid = fontid
         return fontid
-
-    @staticmethod
-    def unload_fontids():
-        unloaded = []
-        for name,fontid in FontManager._cache.items():
-            if type(name) is str:
-                blf.unload(name)
-                unloaded += [name]
-        for name in unloaded:
-            del FontManager._cache[name]
-        FontManager._last_fontid = 0
 
     @staticmethod
     def unload(filename):
@@ -111,20 +96,8 @@ class FontManager:
         return blf.disable(FontManager.load(fontid), option)
 
     @staticmethod
-    def disable_rotation(fontid=None):
-        return blf.disable(FontManager.load(fontid), blf.ROTATION)
-
-    @staticmethod
     def disable_clipping(fontid=None):
         return blf.disable(FontManager.load(fontid), blf.CLIPPING)
-
-    @staticmethod
-    def disable_shadow(fontid=None):
-        return blf.disable(FontManager.load(fontid), blf.SHADOW)
-
-    @staticmethod
-    def disable_word_wrap(fontid=None):
-        return blf.disable(FontManager.load(fontid), blf.WORD_WRAP)
 
     @staticmethod
     def draw(text, xyz=None, fontsize=None, fontid=None):
@@ -147,21 +120,8 @@ class FontManager:
         return blf.enable(FontManager.load(fontid), option)
 
     @staticmethod
-    def enable_rotation(fontid=None):
-        return blf.enable(FontManager.load(fontid), blf.ROTATION)
-
-    @staticmethod
     def enable_clipping(fontid=None):
         return blf.enable(FontManager.load(fontid), blf.CLIPPING)
-
-    @staticmethod
-    def enable_shadow(fontid=None):
-        return blf.enable(FontManager.load(fontid), blf.SHADOW)
-
-    @staticmethod
-    def enable_word_wrap(fontid=None):
-        # note: not a listed option in docs for `blf.enable`, but see `blf.word_wrap`
-        return blf.enable(FontManager.load(fontid), blf.WORD_WRAP)
 
     @staticmethod
     def position(xyz, fontid=None):

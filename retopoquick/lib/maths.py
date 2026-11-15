@@ -21,12 +21,12 @@ Created by Jonathan Denning, Jonathan Williamson
 
 import re
 import random
-from math import sqrt, acos, cos, sin, floor, ceil, isinf, sqrt, pi, isnan
+from math import sqrt, acos, cos, sin, sqrt, pi, isnan
 from typing import List
 from itertools import chain
 
 import gpu
-from mathutils import Matrix, Vector, Quaternion
+from mathutils import Matrix, Vector
 from bmesh.types import BMVert
 from mathutils.geometry import intersect_line_plane, intersect_point_tri
 
@@ -77,12 +77,6 @@ class VecUtils(Vector):
 
     def from_vector(self, v):
         self.x, self.y, self.z = v
-
-    def perpendicular_direction(self):
-        q0 = Quaternion(Vector((42, 1.618034, 2.71828)), 1.5707963)
-        q1 = Quaternion(Vector((1.41421, 2, 1.73205)), -1.5707963)
-        v = q1 * q0 * self
-        return Direction(self.cross(v))
 
     def cross(self, other):
         t = type(other)
@@ -142,26 +136,6 @@ class Vec(VecUtils, Entity3D):
             ax,ay,az,ac = ax+vx,ay+vy,az+vz,ac+1
         return Vec((ax / ac, ay / ac, az / ac)) if ac else Vec((0, 0, 0))
 
-
-class Index2D:
-    def __init__(self, i, j):
-        self._i = i
-        self._j = j
-    def __iter__(self): yield from (self._i, self._j)
-    @property
-    def i(self): return self._i
-    @i.setter
-    def i(self, i): self._i = i
-    @property
-    def j(self): return self._j
-    @j.setter
-    def j(self, j): self._j = j
-    def update(self, i=None, j=None, i_off=None, j_off=None):
-        if i is not None: self._i = i
-        if j is not None: self._j = j
-        if i_off is not None: self._i += i_off
-        if j_off is not None: self._j += j_off
-    def to_tuple(self): return (self._i, self._j)
 
 
 class Point2D(Vector, Entity2D):
@@ -442,9 +416,6 @@ class Direction(VecUtils, Entity3D):
         self.z *= -1
         return self
 
-    def angleBetween(self, other):
-        return acos(mid(-1, 1, self.dot(other.normalized())))
-
     def from_vector(self, v):
         super().from_vector(v)
         self.normalize()
@@ -649,22 +620,8 @@ class Ray(Entity3D):
         v = self.d * clamp(t, 0.0, self.max)
         return self.o + v
 
-    @classmethod
-    def from_screenspace(cls, pos: Vector):
-        # convert pos in screenspace to ray
-        pass
-
 
 class Plane(Entity3D):
-    @classmethod
-    def from_points(cls, p0: Point, p1: Point, p2: Point):
-        o = Point((
-            (p0.x + p1.x + p2.x) / 3,
-            (p0.y + p1.y + p2.y) / 3,
-            (p0.z + p1.z + p2.z) / 3
-        ))
-        n = Normal((p1 - p0).cross(p2 - p0)).normalize()
-        return cls(o, n)
 
     def __init__(self, o: Point, n: Normal):
         self.o = o
@@ -694,9 +651,6 @@ class Plane(Entity3D):
 
     def project(self, p: Point):
         return p + self.n * (self.o - p).dot(self.n)
-
-    def polygon_intersects(self, points: List[Point]):
-        return abs(sum(self.side(p) for p in points)) != len(points)
 
     @stats_wrapper
     def triangle_intersect(self, points: List[Point]):
@@ -787,15 +741,6 @@ class Plane(Entity3D):
         # points on opposite sides of plane, might be parallel to plane...
         return self.line_intersection(p0, p1)
 
-    def edge_crosses(self, points):
-        p0, p1 = points
-        s0, s1 = self.side(p0), self.side(p1)
-        return (s0 == 0 and s1 == 0) or s0 != s1
-
-    def edge_coplanar(self, points):
-        p0, p1 = points
-        return self.side(p0) == 0 and self.side(p1) == 0
-
 
 class Frame:
     @staticmethod
@@ -874,9 +819,6 @@ class Frame:
             s % (self.z.x, self.z.y, self.z.z)
         )
 
-    def _dot_fns(self):
-        return self.x.dot, self.y.dot, self.z.dot
-
     def _dots(self, v):
         return (self.x.dot(v), self.y.dot(v), self.z.dot(v))
 
@@ -922,26 +864,6 @@ class Frame:
 
     def l2w_normal(self, n: Normal) -> Normal:
         return Normal(self._mults(n)).normalize()
-
-    def w2l_frame(self, f):
-        o = self.w2l_point(f.o)
-        x = self.w2l_direction(f.x)
-        y = self.w2l_direction(f.y)
-        z = self.w2l_direction(f.z)
-        return Frame(o=o, x=x, y=y, z=z)
-
-    def l2w_frame(self, f):
-        o = self.l2w_point(f.o)
-        x = self.l2w_direction(f.x)
-        y = self.l2w_direction(f.y)
-        z = self.l2w_direction(f.z)
-        return Frame(o=o, x=x, y=y, z=z)
-
-    def rotate_about_z(self, radians: float):
-        c, s = cos(radians), sin(radians)
-        x, y = self.x, self.y
-        self.x = x * c + y * s
-        self.y = -x * s + y * c
 
 
 class XForm:
@@ -1206,13 +1128,6 @@ class BBox:
     def __repr__(self):
         return self.__str__()
 
-    def Point_within(self, point: Point, margin=0):
-        if not self.min or not self.max: return False
-        return all(
-            m - margin <= v and v <= M + margin
-            for (v, m, M) in zip(point, self.min, self.max)
-        )
-
     def closest_Point(self, point:Point):
         return Point((
             clamp(point.x, self.mx, self.Mx),
@@ -1286,14 +1201,6 @@ class BBox2D:
             Point2D((self.Mx, self.my)),
         ]
 
-    def Point2D_within(self, point: Point2D, *, margin=0):
-        if self._count == 0: return False
-        (x, y) = point
-        return (
-            self.mx - margin <= x <= self.Mx + margin and
-            self.my - margin <= y <= self.My + margin
-        )
-
     def closest_Point(self, point:Point2D):
         if self._count == 0: Point2D((float('nan'), float('nan')))
         x, y = point
@@ -1312,33 +1219,6 @@ class BBox2D:
         ))
 
 
-
-class Size1D:
-    def __init__(self, **kwargs):
-        self._length = kwargs.get('length', kwargs.get('l', None))
-        self._min = kwargs.get('min', None)
-        self._max = kwargs.get('max', None)
-
-    @property
-    def length(self):
-        if self._length is None: return None
-        v = self._length
-        if self._min is not None: v = max(v, self._min)
-        if self._max is not None: v = min(v, self._max)
-        return v
-    @length.setter
-    def length(self, l):
-        self._length = l
-
-    @property
-    def _min(self): return self.__min
-    @_min.setter
-    def _min(self, v): self.__min = v
-
-    @property
-    def max(self): return self._max
-    @max.setter
-    def max(self, v): self._max = v
 
 
 class Size2D:
@@ -1375,12 +1255,6 @@ class Size2D:
         if self._max_height != other._max_height: return False
         return True
 
-    def clone(self):
-        return Size2D(
-            width=self._width,   min_width=self._min_width,   max_width=self._max_width,
-            height=self._height, min_height=self._min_height, max_height=self._max_height,
-        )
-
     def clamp_width(self, w):
         if w is None: return None
         if self._min_width is not None: w = max(w, self._min_width)
@@ -1392,9 +1266,6 @@ class Size2D:
         if self._min_height is not None: h = max(h, self._min_height)
         if self._max_height is not None: h = min(h, self._max_height)
         return h
-
-    def clamp_size(self, w, h):
-        return self.clamp_width(w), self.clamp_height(h)
 
     @property
     def width(self): return self.clamp_width(self._width)
@@ -1429,68 +1300,12 @@ class Size2D:
     @max_height.setter
     def max_height(self, v): self._max_height = v
 
-    def biggest_width(self):
-        if self._max_width is not None: return self._max_width
-        if self._width is not None: return self._width
-        return self._min_width
-    def biggest_height(self):
-        if self._max_height is not None: return self._max_height
-        if self._height is not None: return self._height
-        return self._min_height
 
-    def smallest_width(self):
-        if self._min_width is not None: return self._min_width
-        if self._width is not None: return self._width
-        return self._max_width
-    def smallest_height(self):
-        if self._min_height is not None: return self._min_height
-        if self._height is not None: return self._height
-        return self._max_height
 
-    def get_width_midmaxmin(self):
-        if self._width is not None: return self._width
-        if self._max_width is not None: return self._max_width
-        return self._min_width
-    def get_height_midmaxmin(self):
-        if self._height is not None: return self._height
-        if self._max_height is not None: return self._max_height
-        return self._min_height
 
-    def set_all_widths(self, v):
-        self._width = self._min_width = self._max_width = v
-    def set_all_heights(self, v):
-        self._height = self._min_height = self._max_height = v
 
-    def update_min_width(self, v):
-        self._min_width = v if self._min_width is None else min(self._min_width, v)
-    def update_min_height(self, v):
-        self._min_height = v if self._min_height is None else min(self._min_height, v)
-    def update_max_width(self, v):
-        self._max_width = v if self._max_width is None else max(self._max_width, v)
-    def update_max_height(self, v):
-        self._max_height = v if self._max_height is None else max(self._max_height, v)
 
-    def add_width(self, v):
-        self._width = v if self._width is None else self._width + v
-    def add_height(self, v):
-        self._height = v if self._height is None else self._height + v
-    def add_min_width(self, v):
-        self._min_width = v if self._min_width is None else self._min_width + v
-    def add_min_height(self, v):
-        self._min_height = v if self._min_height is None else self._min_height + v
-    def add_max_width(self, v):
-        self._max_width = v if self._max_width is None else self._max_width + v
-    def add_max_height(self, v):
-        self._max_height = v if self._max_height is None else self._max_height + v
 
-    def sub_all_widths(self, v):
-        if self._width is not None:     self._width     = max(0, self._width - v)
-        if self._min_width is not None: self._min_width = max(0, self._min_width - v)
-        if self._max_width is not None: self._max_width = max(0, self._max_width - v)
-    def sub_all_heights(self, v):
-        if self._height is not None:     self._height     = max(0, self._height - v)
-        if self._min_height is not None: self._min_height = max(0, self._min_height - v)
-        if self._max_height is not None: self._max_height = max(0, self._max_height - v)
 
 
 class Box2D:
@@ -1648,28 +1463,6 @@ class Box2D:
         if that._bottom > self._top: return False
         return True
 
-    def point_inside(self, point:Point2D):
-        ''' is given point inside self? '''
-        x,y = point
-        if x < self._left or x > self._right: return False
-        if y < self._bottom or y > self._top: return False
-        return True
-
-    def new_neighbor(self, rellocation, padding=0, **kwargs):
-        ''' create new Box2D that neighbors self '''
-        box = Box2D(**kwargs)
-        if rellocation in {'above'}:
-            box.move_bottom(self._top + padding + 1)
-        elif rellocation in {'below'}:
-            box.move_top(self._bottom - padding - 1)
-        elif rellocation in {'left', 'toleft'}:
-            box.move_right(self._left - padding - 1)
-        elif rellocation in {'right', 'toright'}:
-            box.move_left(self._right + padding + 1)
-        else:
-            assert False, 'Unhandled relative location: %s' % rellocation
-        return box
-
     # (bbox) intersect, union, difference
     # copy
 
@@ -1724,10 +1517,6 @@ NumberUnit.zero = NumberUnit(0, 'px')
 
 
 
-def floor_if_finite(v):
-    return v if v is None or isinf(v) else floor(v)
-def ceil_if_finite(v):
-    return v if v is None or isinf(v) else ceil(v)
 
 
 
@@ -1788,169 +1577,13 @@ def rotate2D(point:Point2D, theta:float, *, origin:Point2D=None):
     ))
 
 
-def get_path_length(verts):
-    '''
-    sum up the length of a string of vertices
-    '''
-    if len(verts) < 2:
-        return 0
-    l_tot = 0
-    for i in range(0,len(verts)-1):
-        d = verts[i+1] - verts[i]
-        l_tot += d.length
-    return l_tot
 
-def space_evenly_on_path(verts, edges, segments, shift = 0, debug = False):  #prev deved for Open Dental CAD
-    '''
-    Gives evenly spaced location along a string of verts
-    Assumes that nverts > nsegments
-    Assumes verts are ORDERED along path
-    Assumes edges are ordered coherently
-    Yes these are lazy assumptions, but the way I build my data
-    guarantees these assumptions so deal with it.
-
-    args:
-        verts - list of vert locations type Mathutils.Vector
-        eds - list of index pairs type tuple(integer) eg (3,5).
-              should look like this though [(0,1),(1,2),(2,3),(3,4),(4,0)]
-        segments - number of segments to divide path into
-        shift - for cyclic verts chains, shifting the verts along
-                the loop can provide better alignment with previous
-                loops.  This should be -1 to 1 representing a percentage of segment length.
-                Eg, a shift of .5 with 8 segments will shift the verts 1/16th of the loop length
-
-    return
-        new_verts - list of new Vert Locations type list[Mathutils.Vector]
-    '''
-
-    if len(verts) < 2:
-        print('this is crazy, there are not enough verts to do anything!')
-        return verts
-
-    if segments >= len(verts):
-        print('more segments requested than original verts')
-
-
-    #determine if cyclic or not, first vert same as last vert
-    if 0 in edges[-1]:
-        cyclic = True
-
-    else:
-        cyclic = False
-        #zero out the shift in case the vert chain insn't cyclic
-        if shift != 0: #not PEP but it shows that we want shift = 0
-            print('not shifting because this is not a cyclic vert chain')
-            shift = 0
-
-    #calc_length
-    arch_len = 0
-    cumulative_lengths = [0]#TODO, make this the right size and dont append
-    for i in range(0,len(verts)-1):
-        v0 = verts[i]
-        v1 = verts[i+1]
-        V = v1-v0
-        arch_len += V.length
-        cumulative_lengths.append(arch_len)
-
-    if cyclic:
-        v0 = verts[-1]
-        v1 = verts[0]
-        V = v1-v0
-        arch_len += V.length
-        cumulative_lengths.append(arch_len)
-        #print(cumulative_lengths)
-
-    #identify vert indicies of import
-    #this will be the largest vert which lies at
-    #no further than the desired fraction of the curve
-
-    #initialze new vert array and seal the end points
-    if cyclic:
-        new_verts = [[None]]*(segments)
-        #new_verts[0] = verts[0]
-
-    else:
-        new_verts = [[None]]*(segments + 1)
-        new_verts[0] = verts[0]
-        new_verts[-1] = verts[-1]
-
-
-    n = 0 #index to save some looping through the cumulative lengths list
-          #now we are leaving it 0 becase we may end up needing the beginning of the loop last
-          #and if we are subdividing, we may hit the same cumulative lenght several times.
-          #for now, use the slow and generic way, later developsomething smarter.
-    for i in range(0,segments- 1 + cyclic * 1):
-        desired_length_raw = (i + 1 + cyclic * -1)/segments * arch_len + shift * arch_len / segments
-        #print('the length we desire for the %i segment is %f compared to the total length which is %f' % (i, desired_length_raw, arch_len))
-        #like a mod function, but for non integers?
-        if desired_length_raw > arch_len:
-            desired_length = desired_length_raw - arch_len
-        elif desired_length_raw < 0:
-            desired_length = arch_len + desired_length_raw #this is the end, + a negative number
-        else:
-            desired_length = desired_length_raw
-
-        #find the original vert with the largets legnth
-        #not greater than the desired length
-        #I used to set n = J after each iteration
-        for j in range(n, len(verts)+1):
-
-            if cumulative_lengths[j] > desired_length:
-                #print('found a greater length at vert %i' % j)
-                #this was supposed to save us some iterations so that
-                #we don't have to start at the beginning each time....
-                #if j >= 1:
-                    #n = j - 1 #going one back allows us to space multiple verts on one edge
-                #else:
-                    #n = 0
-                break
-
-        extra = desired_length - cumulative_lengths[j-1]
-        if j == len(verts):
-            new_verts[i + 1 + cyclic * -1] = verts[j-1] + extra * (verts[0]-verts[j-1]).normalized()
-        else:
-            new_verts[i + 1 + cyclic * -1] = verts[j-1] + extra * (verts[j]-verts[j-1]).normalized()
-
-    eds = []
-
-    for i in range(0,len(new_verts)-1):
-        eds.append((i,i+1))
-    if cyclic:
-        #close the loop
-        eds.append((i+1,0))
-    if debug:
-        print(cumulative_lengths)
-        print(arch_len)
-        print(eds)
-
-    return new_verts, eds
-
-
-
-def delta_angles(vec_about, l_vecs):
-    '''
-    will find the difference betwen each element and the next element in the list
-    this is a foward difference.  Eg delta[n] = item[n+1] - item[n]
-
-    deltas should add up to 2*pi
-    '''
-
-    v0 = l_vecs[0]
-    l_angles = [0] + [vector_angle_between(v0,v1,vec_about) for v1 in l_vecs[1:]]
-
-    L = len(l_angles)
-
-    deltas = [l_angles[n + 1] - l_angles[n] for n in range(0, L-1)] + [2*math.pi - l_angles[-1]]
-    return deltas
 
 
 # https://rosettacode.org/wiki/Determine_if_two_triangles_overlap#C.2B.2B
 def triangle2D_det(p0, p1, p2):
     return p0.x * (p1.y - p2.y) + p1.x * (p2.y - p0.y) + p2.x * (p0.y - p1.y)
 
-
-def triangle2D_boundary_collision_check(p0, p1, p2, eps):
-    return triangle2D_det(p0, p1, p2) < eps
 
 
 def triangle2D_collision_check(p0, p1, p2, eps):
@@ -2023,12 +1656,6 @@ def intersection2d_line_line(p0, p1, p2, p3):
     t = tn / td
     return (x0 + t * (x1 - x0), y0 + t * (y1 - y0))
 
-
-def closest2d_point_line(pt:Point2D, p0:Point2D, p1:Point2D):
-    d = Direction2D(p1 - p0)
-    v = Vec2D(pt - p0)
-    u = d * d.dot(v)
-    return Point2D(p0 + u)
 
 def closest2d_point_segment(pt:Point2D, p0:Point2D, p1:Point2D):
     dv = Vec2D(p1 - p0)

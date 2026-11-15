@@ -580,7 +580,6 @@ class PatchTool(RQTool):
 
     def next_solution(self, d=1): self.var_solution = (self.ps_params['solution'] + d) % max(1, len(self.ps_solutions))
     def next_offset(self, d=1): self.var_offset = self.ps_params['offset'] + d
-    def next_twist(self, d=1): self.var_twist = self.ps_params['twist'] + d
 
     def toggle_interpolation(self):
         self.ps_params['interpolation'] = 'LINEAR' if self.ps_params['interpolation'] == 'COONS' else 'COONS'

@@ -20,7 +20,6 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
 '''
 
 # the order of these tools dictates the order tools show in UI
-from ...tools.select.tool         import SelectTool
 from ...tools.contour.tool     import ContourTool
 from ...tools.build.tool import BuildTool
 from ...tools.trace.tool       import TraceTool
@@ -30,27 +29,12 @@ from ...tools.knife.tool           import KnifeTool
 from ...tools.sculpt.tool           import SculptTool
 from ...tools.relax.tool           import RelaxTool
 
-from ..tool import RQTool
 
 from ...config.options import options
 from ...config import identity
 from ...lib.blender import tag_redraw_all
 
 class RQContext_Tools:
-
-    def setup_rftools(self):
-        self.rftool = None
-
-        # Set class-level flag before creating any tools
-        RQTool.defer_recomputing = True
-
-        # Init tools
-        self.rftools = [rftool(self) for rftool in RQTool.registry]
-
-        self._rftool_return = None
-
-        # Now allow computations
-        RQTool.defer_recomputing = False
 
         # Force update on the tool that will be active
         # starting_tool = next((t for t in self.rftools if t.name == options['starting tool']), self.rftools[0])

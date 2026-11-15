@@ -661,15 +661,3 @@ def merge_sides(bme, verts, tol, to_world):
 
 
 # ----------------------------------------------------------------------------- quality
-
-def row_quality(rows, to_world):
-    '''Even distribution check for rows of verts: spacing CV along each row and between rows.'''
-    def cv(xs):
-        m = sum(xs) / len(xs)
-        return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs)) / m if m else 0.0
-    along = []
-    for row in rows:
-        ws = [Vector(to_world(v.co)) for v in row]
-        d = [(b - a).length for a, b in zip(ws, ws[1:])]
-        if d: along.append(cv(d))
-    return {'along_cv_max': max(along) if along else 0.0}

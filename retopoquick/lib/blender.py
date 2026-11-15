@@ -560,12 +560,6 @@ class BlenderSettings:
             if val == current[label]: continue
             fn_toggle = region_label_to_data[label].fn_toggle
             if fn_toggle: fn_toggle(ctx)
-    @staticmethod
-    def panels_hide(*, ignore=None):
-        ignore = ignore or set()
-        BlenderSettings.panels_set({
-            label: False for label in region_label_to_data if label not in ignore
-        })
 
 
 
@@ -625,11 +619,6 @@ class BlenderSettings:
     def shading_outline_set(v): BlenderSettings._space().shading.show_object_outline = v
 
     @staticmethod
-    def shading_restore():
-        for k in ['type','light','matcap','colortype','color','backface','shadows','xray','cavity','outline']:
-            BlenderSettings._storerestore.restore(f'shading {k}')
-
-    @staticmethod
     def quadview_get(): return bool(BlenderSettings._space().region_quadviews)
     @staticmethod
     def quadview_toggle():
@@ -639,15 +628,7 @@ class BlenderSettings:
     @staticmethod
     def quadview_set(v):
         if BlenderSettings.quadview_get() != v: BlenderSettings.quadview_toggle()
-    @staticmethod
-    def quadview_hide(): BlenderSettings.quadview_set(False)
-    @staticmethod
-    def quadview_show(): BlenderSettings.quadview_set(True)
 
-    @staticmethod
-    def viewaa_get(): return bpy.context.preferences.system.viewport_aa
-    @staticmethod
-    def viewaa_set(v): bpy.context.preferences.system.viewport_aa = v
     @staticmethod
     def viewaa_simplify():
         # Viewport anti-aliasing is a user preference (Preferences > Viewport). Changing it,
@@ -674,8 +655,6 @@ class BlenderSettings:
     def overlays_set(v): BlenderSettings._space().overlay.show_overlays = v
     @staticmethod
     def overlays_hide(): BlenderSettings.overlays_set(False)
-    @staticmethod
-    def overlays_show(): BlenderSettings.overlays_set(True)
 
     @staticmethod
     def overlays_restore(): BlenderSettings._storerestore.restore('overlays')
@@ -703,10 +682,6 @@ class BlenderSettings:
         else:
             for k,v_ in v.items():
                 setattr(spc, k, v_)
-    @staticmethod
-    def gizmo_hide(): BlenderSettings.gizmo_set(False)
-    @staticmethod
-    def gizmo_show(): BlenderSettings.gizmo_set(True)
 
 
     #########################################
@@ -764,32 +739,6 @@ class BlenderSettings:
         BlenderSettings._storerestore.restore_all(*args, **kwargs)
 
 
-
-def workspace_duplicate(*, context=None, name=None, use=True):
-    # unfortunately, there isn't an elegant way to get a newly created workspace.
-    # but, each workspace has a unique name, so we can use their names to determine
-    # which workspace is new.
-    context = context or bpy.context
-    cur_name = context.window.workspace.name
-    prev_workspaces = {workspace.name for workspace in bpy.data.workspaces}
-    bpy.ops.workspace.duplicate()
-    new_workspace = next((workspace for workspace in bpy.data.workspaces if workspace.name not in prev_workspaces))
-    if name: new_workspace.name = name
-    context.window.workspace = new_workspace if use else bpy.data.workspaces[cur_name]
-    return new_workspace
-
-def scene_duplicate(*, context=None, type='LINK_COPY', name=None, use=True):
-    # unfortunately, there isn't an elegant way to get a newly created scene.
-    # but, each scene has a unique name, so we can use their names to determine
-    # which scene is new.
-    context = context or bpy.context
-    cur_name = context.window.scene.name
-    prev_scenes = {scene.name for scene in bpy.data.scenes}
-    bpy.ops.scene.new(type=type)
-    new_scene = next((scene for scene in bpy.data.scenes if scene.name not in prev_scenes))
-    if name: new_scene.name = name
-    context.window.scene = new_scene if use else bpy.data.scenes[cur_name]
-    return new_scene
 
 
 
@@ -1063,9 +1012,6 @@ def mode_set(mode):
 
 #############################################################
 
-def index_of_area_space(area, space):
-    return next(iter(i for (i,s) in enumerate(area.spaces) if s == space))
-
 
 #############################################################
 
@@ -1117,11 +1063,6 @@ class ModifierWrapper_Mirror:
     '''
     normalize the mirror modifier API across 2.79 and 2.80
     '''
-    @staticmethod
-    def create_new(obj: bpy.types.Object):
-        mod = ModifierWrapper_Mirror(obj, obj.modifiers.new("Mirror", type='MIRROR'))
-        mod.set_defaults()
-        return mod
 
     @staticmethod
     def get_from_object(obj):
@@ -1289,14 +1230,12 @@ class ModifierWrapper_Mirror:
 # TODO: generalize these functions to be add_object, etc.
 
 def set_object_selection(o, sel): o.select_set(sel)
-def link_object(o):       bpy.context.scene.collection.objects.link(o)
 def set_active_object(o): bpy.context.view_layer.objects.active = o
 
 # use this, because bpy.context might not Screen context!
 # see https://docs.blender.org/api/current/bpy.context.html
 def get_active_object(): return bpy.context.view_layer.objects.active
 
-def get_from_dict_or_object(o, k): return o[k] if type(o) is dict else getattr(o, k)
 def toggle_property(o, k): setattr(o, k, not getattr(o, k))
 
 def toggle_screen_header(ctx):
@@ -1417,27 +1356,6 @@ def show_blender_popup(message, *, title="Message", icon="INFO", wrap=80):
                 line.draw(self.layout)
     bpy.context.window_manager.popup_menu(draw, title=title, icon=icon)
     return
-
-def show_error_message(message, **kwargs):
-    kwargs.setdefault('title', 'Error')
-    kwargs.setdefault('icon', 'ERROR')
-    show_blender_popup(message, **kwargs)
-
-def get_text_block(name, create=True, error_on_fail=True):
-    name = str(name)
-    if name in bpy.data.texts: return bpy.data.texts[name]
-    if not create: return None
-    old = { t.name for t in bpy.data.texts }
-    bpy.ops.text.new()
-    new = { t.name for t in bpy.data.texts if t.name not in old }
-    if error_on_fail:
-        assert len(new) != 0, f'Could not create new text block ({name=})'
-        assert len(new) == 1, f'Creating new text block added two text blocks? ({name=})'
-    elif len(new) != 1:
-        return None
-    textblock = bpy.data.texts[new.pop()]
-    textblock.name = name
-    return textblock
 
 def show_blender_text(textblock_name, hide_header=True, goto_top=True):
     if textblock_name not in bpy.data.texts:

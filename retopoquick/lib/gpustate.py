@@ -128,12 +128,6 @@ def depth_test(mode, *, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
             bgl.glDepthFunc(map_mode_bgl[mode])
     if use_gpu:
         gpu.state.depth_test_set(mode)
-def get_depth_test(*, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
-    assert use_gpu or use_bgl
-    if use_bgl:
-        return bgl_get_integerv('GL_DEPTH_FUNC')
-    if use_gpu:
-        return gpu.state.depth_test_get()
 
 def depth_mask(enable, *, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
     assert use_gpu or use_bgl
@@ -142,18 +136,10 @@ def depth_mask(enable, *, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
         bgl.glDepthMask(bgl.GL_TRUE if enable else bgl.GL_FALSE)
     if use_gpu:
         gpu.state.depth_mask_set(enable)
-def get_depth_mask(*, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
-    assert use_gpu or use_bgl
-    if use_bgl:
-        return bgl_get_integerv('GL_DEPTH_WRITEMASK')
-    if use_gpu:
-        return gpu.state.depth_mask_get()
 
 def line_width(width): gpu.state.line_width_set(width)
-def get_line_width(): return gpu.state.line_width_get()
 
 def point_size(size): gpu.state.point_size_set(size)
-def get_point_size(): return gpu.state.point_size_get()
 
 def scissor(left, bottom, width, height, *, use_gpu=use_gpu_default, use_bgl=use_bgl_default):
     assert use_gpu or use_bgl
@@ -669,8 +655,6 @@ class FrameBuffer:
         )
 
     @property
-    def color_texture(self): return self._tex_color
-    @property
     def width(self): return self._width
     @property
     def height(self): return self._height
@@ -840,25 +824,9 @@ class ScissorStack:
         return (l, t, w, h)
 
     @staticmethod
-    def print_view_stack():
-        for i,st in enumerate(ScissorStack.stack):
-            l, t, w, h = st
-            #r, b = l + (w - 1), t - (h - 1)
-            print(('  '*i) + str((l,t,w,h)) + ' ' + ScissorStack.msg_stack[i])
-
-    @staticmethod
     def is_visible():
         vl,vt,vw,vh = ScissorStack.get_current_view()
         return vw > 0 and vh > 0
-
-    @staticmethod
-    def is_box_visible(l, t, w, h):
-        if w <= 0 or h <= 0: return False
-        vl, vt, vw, vh = ScissorStack.get_current_view()
-        if vw <= 0 or vh <= 0: return False
-        vr, vb = vl + (vw - 1), vt - (vh - 1)
-        r, b = l + (w - 1), t - (h - 1)
-        return not (l > vr or r < vl or t < vb or b > vt)
 
 
 

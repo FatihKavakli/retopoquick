@@ -34,11 +34,6 @@ def mouse_drag():
     # number of pixels to drag before tweak/drag event is triggered
     return bpy.context.preferences.inputs.drag_threshold_mouse
 
-def mouse_move():
-    # number of pixels to move before the cursor is considered to have moved
-    # (used for cycling selected items on successive clicks)
-    return bpy.context.preferences.inputs.move_threshold
-
 def mouse_select():
     # returns 'LEFT' if LMB is used for selection or 'RIGHT' if RMB is used for selection
 

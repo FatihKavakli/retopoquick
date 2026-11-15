@@ -418,9 +418,6 @@ class ContourTool(RQTool, Contour_Ops, Contour_Props, Contour_Utils):
 
         return self.rfcontext.setup_action()
 
-    def action_callback(self, val):
-        pass
-
 
 
     @FSM.on_state('grab', 'can enter')

@@ -368,12 +368,6 @@ class CubicBezier:
         ds = [0] + [fn_dist(p, q) for p, q in zip(ps[:-1], ps[1:])]
         return [(t, p, d) for t, p, d in zip(ts, ps, ds)]
 
-    def tessellate_uniform_points(self, segments=None):
-        segments = segments or self.segments_default
-        ts = [i/(segments-1) for i in range(segments)]
-        ps = [self.eval(t) for t in ts]
-        return ps
-
     #########################################
     #                                       #
     # the following code **requires** that  #
@@ -490,9 +484,6 @@ class CubicBezierSpline:
             t = t - idx
         return self.cbs[idx].eval_derivative(t)
 
-    def approximate_totlength_uniform(self, fn_dist, split=None):
-        return sum(self.approximate_lengths_uniform(fn_dist, split=split))
-
     def approximate_lengths_uniform(self, fn_dist, split=None):
         return [
             cb.approximate_length_uniform(fn_dist, split=split)
@@ -550,47 +541,6 @@ class CubicBezierSpline:
 
     def approximate_lengths_tessellation(self):
         return [sum(d for _, _, d in cb_tess) for cb_tess in self.tessellation]
-
-    def approximate_ts_at_intervals_tessellation(self, intervals):
-        lengths = self.approximate_lengths_tessellation()
-        totlength = sum(lengths)
-        ts = []
-        for interval in intervals:
-            if interval < 0:
-                ts.append(0)
-                continue
-            if interval >= totlength:
-                ts.append(len(self.cbs))
-                continue
-            for i, length in enumerate(lengths):
-                if interval > length:
-                    interval -= length
-                    continue
-                cb_tess = self.tessellation[i]
-                for t, p, d in cb_tess:
-                    if interval > d:
-                        interval -= d
-                        continue
-                    ts.append(i+t)
-                    break
-                else:
-                    assert False
-                break
-            else:
-                assert False
-        return ts
-
-    def approximate_ts_at_points_tessellation(self, points, fn_dist):
-        ts = []
-        for p in points:
-            bd, bt = None, None
-            for i, cb_tess in enumerate(self.tessellation):
-                for t, q, _ in cb_tess:
-                    d = fn_dist(p, q)
-                    if bd is None or d < bd:
-                        bd, bt = d, i+t
-            ts.append(bt)
-        return ts
 
     def approximate_t_at_point_tessellation(self, point, fn_dist):
         bd, bt = None, None

@@ -54,10 +54,6 @@ class Debugger:
         Debugger._error_level = max(0, min(5, int(l)))
 
     @staticmethod
-    def get_error_level():
-        return Debugger._error_level
-
-    @staticmethod
     def dprint(*objects, sep=' ', end='\n', file=sys.stdout, flush=True, l=2):
         if Debugger._error_level < l: return
         sobjects = sep.join(str(o) for o in objects)
@@ -73,10 +69,6 @@ class Debugger:
         for i, entry in enumerate(inspect.stack()):
             if i > 0:
                 Debugger.dprint('  %s' % str(entry), l=l)
-
-    @staticmethod
-    def call_stack():
-        return traceback.format_stack()
 
 
     # http://stackoverflow.com/questions/14519177/python-exception-handling-line-number
@@ -200,10 +192,6 @@ class ExceptionHandler:
         if not obj: return
         for (_, fn) in find_fns(obj, '_exceptionhandler_on_exception'):
             self.add_callback(fn)
-
-    @staticmethod
-    def add_universal_callback(fn):
-        ExceptionHandler._universal += [fn]
 
     @staticmethod
     def remove_universal_callback(fn):

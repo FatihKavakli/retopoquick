@@ -35,13 +35,6 @@ class DeepDebug:
     _needs_restart = False
 
     @staticmethod
-    def can_be_enabled():
-        # we were having problems with windows, but we might have a better approach.
-        # see init below.
-        # if platform.system() == 'Windows': return False
-        return True
-
-    @staticmethod
     def path_debug():
         if DeepDebug._path_debug is None:
             DeepDebug._path_debug = Path(__file__).parent.parent / DeepDebug._fn_debug
@@ -64,10 +57,6 @@ class DeepDebug:
         if not path_debug.exists(): return False
         with path_debug.open() as f:
             return len(f.read()) != 0
-
-    @staticmethod
-    def needs_restart():
-        return DeepDebug._needs_restart
 
     @staticmethod
     def enable():

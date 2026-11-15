@@ -348,9 +348,6 @@ def delete_verts(bme, verts, *, skip_hidden=True):
 
 # ----------------------------------------------------------------------------- boundaries
 
-def is_boundary_edge(edge):
-    return len(unwrap(edge).link_faces) == 1
-
 
 def boundary_edges(bme, edges=None):
     edges = alive(edges) if edges is not None else bme.edges

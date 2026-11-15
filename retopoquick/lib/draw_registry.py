@@ -78,12 +78,6 @@ def remove(token):
     return None
 
 
-def forget_timer(token):
-    '''A timer that finished by itself (returned None) is no longer registered.'''
-    entry = _LIVE.get(token)
-    if entry and entry['kind'] == 'timer':
-        del _LIVE[token]
-
 
 def remove_owner(owner, *, kind=None):
     '''Remove everything `owner` installed (optionally only 'draw' or 'timer'). Returns failures.'''

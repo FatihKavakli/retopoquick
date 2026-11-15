@@ -156,10 +156,6 @@ class ToolLifecycle:
         scopes = SCOPES if scope is None else (scope,)
         return sum(len(self._resources[s]) for s in scopes)
 
-    def live_names(self, scope=None):
-        scopes = SCOPES if scope is None else (scope,)
-        return [r.name for s in scopes for r in self._resources[s]]
-
 
 class _Resource:
     __slots__ = ('lifecycle', 'scope', 'name', '_release', 'released')

@@ -48,7 +48,7 @@ from . import gpustate
 from .debug import dprint
 from .decorators import blender_version_wrapper, add_cache, only_in_blender_version
 from .drawing import Drawing
-from .maths import (Point, Direction, Frame, XForm, invert_matrix, matrix_normal)
+from .maths import Point, Direction, XForm, invert_matrix, matrix_normal
 from .profiler import profiler
 from .utils import shorten_floats
 
@@ -59,21 +59,6 @@ def glSetDefaultOptions():
     gpustate.blend('ALPHA')
     gpustate.depth_test('LESS_EQUAL')
 
-
-def glSetMirror(symmetry=None, view=None, effect=0.0, frame: Frame=None):
-    mirroring = (0, 0, 0)
-    if symmetry and frame:
-        mx = 1.0 if 'x' in symmetry else 0.0
-        my = 1.0 if 'y' in symmetry else 0.0
-        mz = 1.0 if 'z' in symmetry else 0.0
-        mirroring = (mx, my, mz)
-        bmeshShader.assign('mirror_o', frame.o)
-        bmeshShader.assign('mirror_x', frame.x)
-        bmeshShader.assign('mirror_y', frame.y)
-        bmeshShader.assign('mirror_z', frame.z)
-    bmeshShader.assign('mirror_view', {'Edge': 1, 'Face': 2}.get(view, 0))
-    bmeshShader.assign('mirror_effect', effect)
-    bmeshShader.assign('mirroring', mirroring)
 
 def triangulateFace(verts):
     l = len(verts)

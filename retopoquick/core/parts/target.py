@@ -27,19 +27,18 @@ from itertools import chain
 import bpy
 
 from mathutils import Matrix, Vector
-from mathutils.geometry import intersect_line_line_2d as intersect_segment_segment_2d
 
 from ...config.options import visualization, options, datablock_names
 from ...lib.debug import dprint, Debugger
 from ...lib.decorators import timed_call
 from ...lib.profiler import profiler, time_it
 from ...lib.utils import iter_pairs, Dict
-from ...lib.maths import Point, Vec, Direction, Normal, Ray, XForm, BBox
-from ...lib.maths import Point2D, Vec2D, Direction2D
+from ...lib.maths import Point, Vec, Normal, Ray, XForm, BBox
+from ...lib.maths import Point2D, Direction2D
 from ...lib.maths_accel import Accel2D
 from ...lib.text import fix_string
 
-from ...geometry.mesh import RQMesh, RQVert, RQEdge, RQFace
+from ...geometry.mesh import RQMesh, RQVert
 from ...geometry.mesh import RQSource, RQTarget
 from ...geometry.mesh_render import RQMeshRender
 from ...geometry.snapping import SnapKind, SnapSettings, FeatureSettings, PRIORITY_PRESETS
@@ -77,33 +76,15 @@ class RQContext_Target:
     @property
     def accel_vis_faces(self): return self.accel_data_all.faces
     @property
-    def accel_vis_accel(self): return self.accel_data_all.accel
-    @property
     def accel_vis_recompute(self): return self.accel_data_all.recompute
     @accel_vis_recompute.setter
     def accel_vis_recompute(self, v): self.accel_data_all.recompute = v
 
     @property
-    def accel_sel_verts(self): return self.accel_data_sel.verts
-    @property
-    def accel_sel_edges(self): return self.accel_data_sel.edges
-    @property
-    def accel_sel_faces(self): return self.accel_data_sel.faces
-    @property
-    def accel_sel_accel(self): return self.accel_data_sel.accel
-    @property
     def accel_sel_recompute(self): return self.accel_data_sel.recompute
     @accel_sel_recompute.setter
     def accel_sel_recompute(self, v): self.accel_data_sel.recompute = v
 
-    @property
-    def accel_unsel_verts(self): return self.accel_data_unsel.verts
-    @property
-    def accel_unsel_edges(self): return self.accel_data_unsel.edges
-    @property
-    def accel_unsel_faces(self): return self.accel_data_unsel.faces
-    @property
-    def accel_unsel_accel(self): return self.accel_data_unsel.accel
     @property
     def accel_unsel_recompute(self): return self.accel_data_unsel.recompute
     @accel_unsel_recompute.setter
@@ -148,16 +129,6 @@ class RQContext_Target:
         self.deselect_all()
         self.rftarget.select_bad_symmetry()
 
-    def teardown_target(self):
-        # IMPORTANT: changes here should also go in rf_blender_save.backup_recover()
-        self.rftarget.obj_viewport_unhide()
-        self.rftarget.obj_render_unhide()
-
-    def done_target(self):
-        del self.rftarget_draw
-        del self.rftarget
-        self.get_target().to_mesh_clear()
-
 
     #########################################
     # split target visualization
@@ -173,13 +144,6 @@ class RQContext_Target:
             verts=self.get_selected_verts(),
             edges=self.get_selected_edges(),
             faces=self.get_selected_faces(),
-        )
-
-    def split_target_visualization_visible(self):
-        self.rftarget_draw.split_visualization(
-            verts=self.accel_vis_verts,
-            edges=self.accel_vis_edges,
-            faces=self.accel_vis_faces,
         )
 
 
@@ -569,9 +533,6 @@ class RQContext_Target:
         if xyz is None: return None
         return self.rftarget.nearest_bmvert_Point(xyz, verts=verts)
 
-    def nearest_vert_mouse(self, verts=None):
-        return self.nearest_vert_point(self.actions.mouse, verts=verts)
-
     def nearest_verts_point(self, point, max_dist:float, bmverts=None):
         xyz = self.get_point3D(point)
         if xyz is None: return None
@@ -579,13 +540,6 @@ class RQContext_Target:
 
     def nearest_verts_mouse(self, max_dist:float):
         return self.nearest_verts_point(self.actions.mouse, max_dist)
-
-    def nearest_edges_Point(self, point, max_dist:float):
-        max_dist = self.drawing.scale(max_dist)
-        return self.rftarget.nearest_bmedges_Point(point, max_dist)
-
-    def nearest_edge_Point(self, point:Point, edges=None):
-        return self.rftarget.nearest_bmedge_Point(point, edges=edges)
 
 
     #######################################
@@ -672,9 +626,6 @@ class RQContext_Target:
                 npl[-1].z = 0
             pointloop = npl
         pointloop = [l2w_point(pt) for pt in pointloop]
-        return (pointloop, connected)
-
-    def clamp_pointloop(self, pointloop, connected):
         return (pointloop, connected)
 
     def is_point_on_mirrored_side(self, point):
@@ -809,14 +760,6 @@ class RQContext_Target:
         vert.co = xyz
         vert.normal = norm
 
-    def offset2D_vert(self, vert:RQVert, delta_xy:Vec2D):
-        if not vert or  not vert.is_valid: return
-        xy = self.Point_to_Point2D(vert.co) + delta_xy
-        xyz,norm,_,_ = self.raycast_sources_Point2D(xy)
-        if xyz is None: return
-        vert.co = xyz
-        vert.normal = norm
-
     ##########################################
     # feature / source-vertex snapping (optional, see Options > Snapping)
 
@@ -870,16 +813,6 @@ class RQContext_Target:
         vert.co = xyz
         vert.normal = norm
         return xyz
-
-    def set2D_crawl_vert(self, vert:RQVert, xy:Point2D):
-        if not vert or  not vert.is_valid: return
-        hits = self.raycast_sources_Point2D_all(xy)
-        if not hits: return
-        # find closest
-        co = vert.co
-        p,n,_,_ = min(hits, key=lambda hit:(hit[0]-co).length)
-        vert.co = p
-        vert.normal = n
 
 
     def new_vert_point(self, xyz:Point, *, ignore_backface=None):
@@ -975,34 +908,7 @@ class RQContext_Target:
     def get_target_version(self, selection=True):
         return self.rftarget.get_version(selection=selection)
 
-    def get_target_geometry_counts(self):
-        return self.rftarget.get_geometry_counts()
-
     ###################################################
-
-    # determines if any of the edges cross
-    # uses face normal to compute 2D projection
-    # returns None if any of the points cannot project
-    def is_face_twisted(self, bmverts, Point_to_Point2D=None):
-        if not Point_to_Point2D:
-            # estimate a normal
-            v0, v1, v2 = bmverts[:3]
-            n = (v1.co-v0.co).cross(v2.co-v0.co)
-            t = Direction.uniform()
-            y = Direction(t.cross(n))
-            x = Direction(y.cross(n))
-            Point_to_Point2D = lambda point: Vec2D((x.dot(point), y.dot(point)))
-        pts = [Point_to_Point2D(bmv.co) for bmv in bmverts]
-        if not all(pts): return None
-        l = len(pts)
-        for i0 in range(l):
-            i1 = (i0 + 1) % l
-            p0, p1 = pts[i0], pts[i1]
-            for j0 in range(i1 + 1, l):
-                j1 = (j0 + 1) % l
-                p2, p3 = pts[j0], pts[j1]
-                if intersect_segment_segment_2d(p0, p1, p2, p3): return True
-        return False
 
 
     ###################################################
@@ -1158,18 +1064,6 @@ class RQContext_Target:
 
     #######################################################
 
-    def get_verts_link_edges(self, verts):
-        return RQVert.get_link_edges(verts)
-
-    def get_verts_link_faces(self, verts):
-        return RQVert.get_link_faces(verts)
-
-    def get_edges_verts(self, edges):
-        return RQEdge.get_verts(edges)
-
-    def get_faces_verts(self, faces):
-        return RQFace.get_verts(faces)
-
     #######################################################
     def smooth_edge_flow(self, iterations=10):
         self.undo_push(f'smooth edge flow')
@@ -1303,17 +1197,6 @@ class RQContext_Target:
 
     #######################################################
     # delete / dissolve
-
-    def delete_dissolve_collapse_option(self, opt):
-        actions = {
-            'Dissolve': self.dissolve_option,
-            'Delete':   self.delete_option,
-            'Collapse': self.collapse_option,
-            'Merge':    self.merge_option,
-        }
-        if opt is None or opt[0] not in actions: return
-        action = actions[opt[0]]
-        action(opt[1])
 
     def dissolve_option(self, opt):
         sel_verts = self.rftarget.get_selected_verts()

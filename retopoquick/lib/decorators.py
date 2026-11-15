@@ -39,18 +39,6 @@ def run(*args, **kwargs):
 
 
 debug_run_test_calls = False
-def debug_test_call(*args, **kwargs):
-    def wrapper(fn):
-        if debug_run_test_calls:
-            ret = str(fn(*args,*kwargs))
-            print('TEST: %s()' % fn.__name__)
-            if args:
-                print('  arg:', args)
-            if kwargs:
-                print('  kwa:', kwargs)
-            print('  ret:', ret)
-        return fn
-    return wrapper
 
 
 def ignore_exceptions(*exceptions, default=None, warn=False):
@@ -177,24 +165,6 @@ class classproperty:
     def __get__(self, instance, owner=None):
         return self.fget(owner if owner is not None else type(instance))
 
-
-class LimitRecursion:
-    def __init__(self, count, def_ret):
-        self.count = count
-        self.def_ret = def_ret
-        self.calls = 0
-
-    def __call__(self, fn):
-        def wrapped(*args, **kwargs):
-            ret = self.def_ret
-            if self.calls < self.count:
-                try:
-                    self.calls += 1
-                    ret = fn(*args, **kwargs)
-                finally:
-                    self.calls -= 1
-            return ret
-        return wrapped
 
 
 @add_cache('data', {'nested':0, 'last':None})

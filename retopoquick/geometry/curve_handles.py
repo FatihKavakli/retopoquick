@@ -311,16 +311,6 @@ class CurveHandleSet:
         self.ctrl[k].scale = max(0.05, self.ctrl[k].scale * factor)
         self.version += 1
 
-    def nearest_segment(self, p, per_segment=16):
-        '''(segment, t, distance) of the curve point nearest to p (world).'''
-        best = None
-        for s in range(self.segments()):
-            for j in range(per_segment + 1):
-                t = j / per_segment
-                d = (self.eval_param(s, t) - p).length
-                if best is None or d < best[2]: best = (s, t, d)
-        return best
-
     # --- deformation -------------------------------------------------------------------------
     def displacements(self):
         return [self.eval_param(*pr) - b for pr, b in zip(self.params, self.base)]

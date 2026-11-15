@@ -556,19 +556,6 @@ class Trace_Insert():
         # TODO: find vert-connected-edge-island that has the edge closest to stroke
         return edges
 
-    def get_vert_connected_edges(self, edges):
-        edges = set(edges)
-        while edges:
-            island = set()
-            working = { next(iter(edges)) }
-            while working:
-                edge = working.pop()
-                if edge not in edges: continue
-                edges.remove(edge)
-                island.add(edge)
-                working |= { e for v in edge.verts for e in v.link_edges }
-            yield island
-
     def get_edge_connected_faces(self, edges):
         edges = set(edges)
         while edges:

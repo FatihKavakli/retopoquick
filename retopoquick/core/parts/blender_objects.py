@@ -24,8 +24,7 @@ import bpy
 import json
 import time
 from datetime import datetime
-from mathutils import Matrix, Vector
-from bpy_extras.object_utils import object_data_add
+from mathutils import Matrix
 
 from ...config.options import (
     options,
@@ -103,47 +102,6 @@ class RQContext_Blender_Objects:
         return True
 
     @staticmethod
-    def has_valid_source():
-        return any(RQContext_Blender_Objects.is_valid_source(o) for o in bpy.context.scene.objects)
-
-    @staticmethod
-    def has_valid_target():
-        return RQContext_Blender_Objects.get_target() is not None
-
-    @staticmethod
-    def is_in_valid_mode():
-        for area in bpy.context.screen.areas:
-            if area.type != 'VIEW_3D': continue
-            if area.spaces[0].local_view:
-                # currently in local view
-                return False
-        return True
-
-    @staticmethod
-    def mark_sources_target():
-        for obj in bpy.data.objects:
-            # linked (library) objects cannot store ID properties; they are never the target
-            # and are recognized as sources without a mark
-            if obj.library is not None or not obj.is_editable: continue
-            if RQContext_Blender_Objects.is_valid_source(obj, ignore_unused_mark=True):
-                # set as source
-                obj['RetopoQuick'] = 'source'
-            elif RQContext_Blender_Objects.is_valid_target(obj):
-                obj['RetopoQuick'] = 'target'
-            else:
-                obj['RetopoQuick'] = 'unused'
-
-    @staticmethod
-    def unmark_sources_target():
-        for obj in bpy.data.objects:
-            if obj.library is not None or 'RetopoQuick' not in obj: continue
-            del obj['RetopoQuick']
-
-    @staticmethod
-    def any_marked_sources_target():
-        return any('RetopoQuick' in obj for obj in bpy.data.objects)
-
-    @staticmethod
     def get_sources_target_mark(obj):
         if 'RetopoQuick' not in obj: return None
         return obj['RetopoQuick']
@@ -160,46 +118,9 @@ class RQContext_Blender_Objects:
         is_valid = RQContext_Blender_Objects.is_valid_target
         return next(( o for o in bpy.data.objects if is_valid(o) ), None)
 
-    @staticmethod
-    def create_new_target(context, *, matrix_world=None):
-        auto_edit_mode = bpy.context.preferences.edit.use_enter_edit_mode # working around blender bug, see https://github.com/CGCookie/retopoflow/issues/786
-        bpy.context.preferences.edit.use_enter_edit_mode = False
-
-        for o in bpy.data.objects: o.select_set(False)
-
-        mesh = bpy.data.meshes.new('RetopoQuick')
-        obj = object_data_add(context, mesh, name='RetopoQuick')
-
-        obj.select_set(True)
-        context.view_layer.objects.active = obj
-
-        if matrix_world:
-            obj.matrix_world = matrix_world
-
-        bpy.ops.object.mode_set(mode='EDIT')
-
-        bpy.context.preferences.edit.use_enter_edit_mode = auto_edit_mode
-
 
     ####################################################
     # methods for rotating about selection
-
-    def setup_rotate_about_active(self):
-        # phase 3a: with the target in Edit Mode its selection is Blender's, so Blender's own Orbit
-        # Around Selection works; the helper object would also make it the active object (Object Mode)
-        if getattr(getattr(self, 'rftarget', None), 'edit_backed', False): return
-        self.end_rotate_about_active()      # clear out previous rotate-about object
-        auto_edit_mode = bpy.context.preferences.edit.use_enter_edit_mode # working around blender bug, see https://github.com/CGCookie/retopoflow/issues/786
-        bpy.context.preferences.edit.use_enter_edit_mode = False
-        try:
-            o = object_data_add(bpy.context, None, name=datablock_names['rotate object'])
-        finally:
-            # this user preference must never stay changed, even if adding the object fails
-            bpy.context.preferences.edit.use_enter_edit_mode = auto_edit_mode
-        o.select_set(True)
-        o.scale = Vector((0.01, 0.01, 0.01))
-        bpy.context.view_layer.objects.active = o
-        self.update_rot_object()
 
     @staticmethod
     def end_rotate_about_active(*, reset_active=True):

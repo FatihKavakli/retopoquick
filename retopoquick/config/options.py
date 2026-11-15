@@ -168,15 +168,6 @@ def set_build_info():
         print('An exception occurred while getting build info')
         print(e)
 
-# @run(git=None, cgcookie_built=True, blendermarket=True)
-def override_version_settings(**kwargs):
-    # use kwargs defined below to override product info for testing purposes
-    global product_info
-    if 'git'            in kwargs: product_info['git version']    = kwargs['git']
-    if 'cgcookie_built' in kwargs: product_info['cgcookie built'] = kwargs['cgcookie_built']
-    if 'github'         in kwargs: product_info['github']         = kwargs['github']
-    if 'blendermarket'  in kwargs: product_info['blender market'] = kwargs['blendermarket']
-
 print(f'RetopoQuick git: {product_info["git version"]}')
 
 
@@ -593,8 +584,6 @@ class Options:
 
     def add_callback(self, callback):
         self._callbacks += [callback]
-    def remove_callback(self, callback):
-        self._callbacks = [cb for cb in self._callbacks if cb != callback]
     def clear_callbacks(self):
         self._callbacks = []
     def call_callbacks(self):
@@ -607,15 +596,6 @@ class Options:
             return bpy.utils.user_resource("DATAFILES", path=addon_files[key], create=False)
         else:
             return get_path_from_addon_root(addon_files[key])
-
-    def get_path_incremented(self, key):
-        p = self.get_path(key)
-        if os.path.exists(p):
-            i = 0
-            p0,p1 = os.path.splitext(p)
-            while os.path.exists('%s.%03d.%s' % (p0, i, p1)): i += 1
-            p = '%s.%03d.%s' % (p0, i, p1)
-        return p
 
     def update_external_vars(self):
         Debugger.set_error_level(self['debug level'])
@@ -713,23 +693,6 @@ class Options:
 
     def gettersetter(self, key, getwrap=None, setwrap=None, setcallback=None):
         return (self.getter(key, getwrap=getwrap), self.setter(key, setwrap=setwrap, setcallback=setcallback))
-
-    def get_auto_save_filepath(self, *, suffix=None, emergency=False):
-        suffix = f'_{suffix}' if suffix else ''
-
-        if emergency or not getattr(bpy.data, 'filepath', None):
-            # not working on a saved .blend file, yet!
-            path = os.path.expanduser('~')
-            # path = bpy.context.preferences.filepaths.temporary_directory
-            # if not path: path = tempfile.gettempdir()
-            filename = addon_files['backup filename']
-        else:
-            fullpath = os.path.abspath(bpy.data.filepath)
-            path, filename = os.path.split(fullpath)
-            suffix = f'_RetopoQuick_AutoSave{suffix}'
-
-        base, ext = os.path.splitext(filename)
-        return os.path.join(path, f'{base}{suffix}{ext}')
 
 
 class Themes:
@@ -1021,16 +984,6 @@ class SessionOptions:
         cls.set('disabled', False)
 
     @classmethod
-    def has_active_session_data(cls, *, use_cache: bool = True) -> bool:
-        '''Check if session data exists in the text datablock and is not disabled.
-        Returns:
-            True if session data exists in the text datablock and is not disabled, False otherwise.
-        '''
-        if not cls.has_session_data(use_cache=use_cache): return False
-        data = cls._get_data(use_cache=use_cache)
-        return data['disabled'] if 'disabled' in data else True
-
-    @classmethod
     def has_session_data(cls, *, use_cache: bool = True) -> bool:
         '''Check if session data exists in the text datablock.
         Args:
@@ -1222,14 +1175,6 @@ class SessionOptions:
     @classmethod
     def get(cls, *keys):
         data = cls._get_data()
-        if len(keys) == 1 and type(keys[0]) is not str:
-            keys = keys[0]
-        for key in keys: data = data[key]
-        return data
-
-    @classmethod
-    def _get_default(cls, *keys):
-        data = cls.default
         if len(keys) == 1 and type(keys[0]) is not str:
             keys = keys[0]
         for key in keys: data = data[key]

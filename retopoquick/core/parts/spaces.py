@@ -91,10 +91,6 @@ class RQContext_Spaces:
         view_cam = Point(view_loc + (view_rot @ Vector((0,0,view_dist))))
         return view_cam
 
-    def get_view_direction(self):
-        view_rot = self.actions.r3d.view_rotation
-        return Direction(view_rot @ Vector((0, 0, -1)))
-
     def Point2D_to_Vec(self, xy:Point2D):
         if xy is None: return None
         v = region_2d_to_vector_3d(self.actions.region, self.actions.r3d, xy)
@@ -189,9 +185,6 @@ class RQContext_Spaces:
         pt2D = self.Point_to_Point2D(xyz - self.Vec_up() * size)
         if not pt2D: return None
         return abs(xy.y - pt2D.y)
-
-    def Point2D_in_area(self, p2D):
-        return p2D and (0 <= p2D.x <= self.actions.size.x) and (0 <= p2D.y <= self.actions.size.y)
 
 
     #############################################

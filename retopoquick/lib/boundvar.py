@@ -20,7 +20,6 @@ Created by Jonathan Denning, Jonathan Williamson
 '''
 
 import re
-import copy
 import math
 import inspect
 
@@ -59,16 +58,6 @@ class BoundVar:
         self._post_wrap = wrap if wrap is not None else post_wrap if post_wrap is not None else ''
         if on_change: self.on_change(on_change)
 
-    def clone_with_overrides(self, **overrides):
-        # perform SHALLOW copy (shared attribs, such as _callbacks!) and override attribs as given
-        other = copy.copy(self)
-        for k, v in overiddes.iteritems():
-            try:
-                setattr(other, k, v)
-            except AttributeError:
-                setattr(other, f'_{k}', v)
-        return other
-
     def _boundvar_interface(self, v): self._v = v
     def _call_callbacks(self):
         for cb in self._callbacks: cb()
@@ -104,8 +93,6 @@ class BoundVar:
     def value(self):        return self.get_value()
     @value.setter
     def value(self, value): self.set_value(value)
-    @property
-    def value_as_str(self): return str(self)
 
     @property
     def is_bounded(self): return False

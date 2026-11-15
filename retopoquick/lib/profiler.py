@@ -25,7 +25,6 @@ import time
 import inspect
 import contextlib
 
-from .blender import get_path_from_addon_root
 from .globals import Globals
 
 def clamp(v, m, M):
@@ -115,16 +114,8 @@ class Profiler:
         Profiler._enabled = v
 
     @staticmethod
-    def get_profiler_enabled():
-        return Profiler._enabled
-
-    @staticmethod
     def set_profiler_filename(path):
         Profiler._filename = path
-
-    @staticmethod
-    def get_profiler_filename():
-        return Profiler._filename
 
     def __init__(self):
         self.clear_handler(force=True)
@@ -294,21 +285,6 @@ class Profiler:
         if not Profiler._enabled:
             return
         print('%s\n\n\n' % self.strout())
-
-    def printfile(self, interval=0.25):
-        # $ # to watch the file from terminal (bash) use:
-        # $ watch --interval 0.1 cat filename
-
-        if not Profiler._enabled:
-            return
-
-        if time.time() < self.last_profile_out + interval:
-            return
-        self.last_profile_out = time.time()
-
-        # .. back to retopoflow root
-        filename = get_path_from_addon_root(Profiler._filename)
-        open(filename, 'wt').write(self.strout())
 
 profiler = Profiler()
 Globals.set(profiler)

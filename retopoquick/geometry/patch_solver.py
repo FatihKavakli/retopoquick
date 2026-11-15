@@ -1035,9 +1035,6 @@ def score(q):
             + q.get('flow', 0.0) * 2.0)
 
 
-def _faces_world(B, faces):
-    return [[B.pos(i) for i in f] for f in faces]
-
 
 def orient_like_neighbours(B):
     '''One winding for the solution, matching existing faces across boundary edges.'''

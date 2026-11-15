@@ -23,22 +23,14 @@ import math
 
 import bmesh
 from bmesh.types import BMesh, BMVert, BMEdge, BMFace
-from bmesh.utils import (
-    edge_split, vert_splice, face_split,
-    vert_collapse_edge, vert_dissolve, face_join,
-    face_vert_separate,
-)
+from bmesh.utils import edge_split, vert_splice, face_split, vert_collapse_edge, vert_dissolve, face_join
 from bmesh.ops import dissolve_verts, dissolve_edges, dissolve_faces
 from mathutils import Vector
 
 from ..lib.utils import iter_pairs
 from ..lib.debug import dprint
 from ..lib.profiler import profiler
-from ..lib.maths import (
-    triangle2D_det, triangle2D_area,
-    segment2D_intersection,
-    Vec2D, Point, Point2D, Vec, Direction, Normal,
-)
+from ..lib.maths import Vec2D, Point, Point2D, Vec, Direction, Normal
 
 from ..config.options import options
 
@@ -231,14 +223,6 @@ class RQVert(BMElemWrapper):
         if mm.z and abs(z) <= th: return True
         return False
 
-    def is_on_boundary(self, symmetry_as_boundary=False):
-        '''
-        similar to is_boundary property, but optionally discard symmetry boundaries
-        '''
-        if not symmetry_as_boundary:
-            if self.is_on_symmetry_plane(): return False
-        return self.bmelem.is_boundary
-
     #############################################
 
     def share_edge(self, other):
@@ -265,13 +249,6 @@ class RQVert(BMElemWrapper):
         bmv0 = BMElemWrapper._unwrap(self)
         bmv1 = BMElemWrapper._unwrap(other)
         return [RQFace(bmf) for bmf in bmv0.link_faces if bmf.is_valid and bmv1 in bmf.verts]
-
-    def face_separate(self, f):
-        if not (self.is_valid and f and f.is_valid): return None
-        bmv = BMElemWrapper._unwrap(self)
-        bmf = BMElemWrapper._unwrap(f)
-        new_bmv = face_vert_separate(bmf, bmv)
-        return RQVert(new_bmv)
 
     def merge(self, other):
         if not (self.is_valid and other.is_valid):
@@ -355,9 +332,6 @@ class RQEdge(BMElemWrapper):
     def smooth(self, v):
         self.bmelem.smooth = v
 
-    def first_vert(self):
-        return RQVert(self.bmelem.verts[0])
-
     def other_vert(self, bmv):
         bmv = self._unwrap(bmv)
         o = self.bmelem.other_vert(bmv)
@@ -375,14 +349,6 @@ class RQEdge(BMElemWrapper):
         bme = self._unwrap(bme)
         verts = [v for v in self.bmelem.verts if v.is_valid and v in bme.verts]
         if not verts:
-            return None
-        return RQVert(verts[0])
-
-    def nonshared_vert(self, bme):
-        if not self.is_valid or not bme.is_valid: return None
-        bme = self._unwrap(bme)
-        verts = [v for v in self.bmelem.verts if v.is_valid and v not in bme.verts]
-        if len(verts) != 1:
             return None
         return RQVert(verts[0])
 
@@ -446,10 +412,6 @@ class RQEdge(BMElemWrapper):
     def length(self):
         return self.calc_length()
 
-    def calc_center(self):
-        v0, v1 = self.bmelem.verts
-        return self.l2w_point((v0.co + v1.co) / 2)
-
     def vector(self, from_vert=None, to_vert=None):
         v0, v1 = self.verts
         if from_vert:
@@ -477,11 +439,6 @@ class RQEdge(BMElemWrapper):
         d = self.vector()
         n = self.normal()
         return Direction(d.cross(n))
-
-    @staticmethod
-    def get_direction(bme):
-        v0, v1 = bme.verts
-        return Direction(v1.co - v0.co)
 
     #############################################
 
@@ -636,17 +593,8 @@ class RQFace(BMElemWrapper):
     def verts(self):
         return [RQVert(bmv) for bmv in self.bmelem.verts]
 
-    def get_vert_co(self):
-        return [self.l2w_point(bmv.co) for bmv in self.bmelem.verts]
-
-    def get_vert_normal(self):
-        return [self.l2w_normal(bmv.normal) for bmv in self.bmelem.verts]
-
     def is_quad(self):
         return len(self.bmelem.verts) == 4
-
-    def is_triangle(self):
-        return len(self.bmelem.verts) == 3
 
     def center(self):
         return Point.average(self.l2w_point(bmv.co) for bmv in self.bmelem.verts)
@@ -666,14 +614,6 @@ class RQFace(BMElemWrapper):
             an = an + v0.cross(v1)
         return self.l2w_normal(Normal(an))
 
-    def is_flipped(self):
-        fn = self.w2l_normal(self.compute_normal())
-        vs = list(self.bmelem.verts)
-        return any(v.normal.dot(fn) <= 0 for v in vs)
-
-    def overlap2D(self, other, Point_to_Point2D):
-        return self.overlap2D_center(other, Point_to_Point2D)
-
     def overlap2D_center(self, other, Point_to_Point2D):
         verts0 = list(map(Point_to_Point2D, [v.co for v in self.bmelem.verts]))
         verts1 = list(
@@ -684,55 +624,6 @@ class RQFace(BMElemWrapper):
         radius1 = sum((v - center1).length for v in verts1) / len(verts1)
         ratio = 1 - (center0 - center1).length / (radius0 + radius1)
         return max(0, ratio)
-
-    def overlap2D_Sutherland_Hodgman(self, other, Point_to_Point2D):
-        '''
-        computes area in image space of overlap between self and other
-        this is done by clipping other to self by iterating through all of
-        edges in self and clipping to the "inside" half-space.
-        Sutherland-Hodgman Algorithm:
-          https://en.wikipedia.org/wiki/Sutherland%E2%80%93Hodgman_algorithm
-        '''
-
-        # NOTE: assumes self and other are convex! (not a terrible assumption)
-
-        verts0 = list(map(Point_to_Point2D, [v.co for v in self.bmelem.verts]))
-        verts1 = list(
-            map(Point_to_Point2D, [v.co for v in self._unwrap(other).verts]))
-
-        for v00, v01 in zip(verts0, verts0[1:] + verts0[:1]):
-            # other polygon (verts1) by line v00-v01
-            len1 = len(verts1)
-            sides = [triangle2D_det(v00, v01, v1) <= 0 for v1 in verts1]
-            intersections = [
-                segment2D_intersection(v00, v01, v10, v11)
-                for v10, v11 in zip(verts1, verts1[1:] + verts1[:1])
-            ]
-            nverts1 = []
-            for i0 in range(len1):
-                i1 = (i0 + 1) % len1
-                v10, v11 = verts1[i0], verts1[i1]
-                s10, s11 = sides[i0], sides[i1]
-
-                if s10 and s11:
-                    # both outside. might intersect
-                    if intersections[i0]:
-                        nverts1 += [intersections[i0]]
-                elif not s11:
-                    if s10:
-                        # v10 is outside, v11 is inside
-                        if intersections[i0]:
-                            nverts1 += [intersections[i0]]
-                    nverts1 += [v11]
-            verts1 = nverts1
-
-        if len(verts1) < 3:
-            return 0
-        v0 = verts1[0]
-        return sum(
-            triangle2D_area(v0, v1, v2)
-            for v1, v2 in zip(verts1[1:-1], verts1[2:])
-        )
 
     def merge(self, other):
         # find vert of other that is closest to self's v0
@@ -862,9 +753,3 @@ class RQEdgeSequence:
 
     def is_loop(self):
         return self.loop
-
-    def iter_vert_pairs(self):
-        return iter_pairs(self.get_verts(), self.loop)
-
-    def iter_edge_pairs(self):
-        return iter_pairs(self.get_edges(), self.loop)
