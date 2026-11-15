@@ -1,7 +1,7 @@
 # RetopoQuick — Superhive product page texts
 
 English first (the store is in English), Turkish after it. Each block is ready to paste.
-Picture names refer to `docs/how-to-use/media/` (the same files can be used on the store).
+Picture names refer to `retopoquick/help/media/` (the same files can be used on the store).
 
 ## Before you publish
 

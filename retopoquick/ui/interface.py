@@ -454,6 +454,8 @@ class VIEW3D_PT_retopoquick(RQPanel, bpy.types.Panel):
         topology_diagnostics.draw_toggle(col, context)
         if _active_tool_name(context) is None:
             col.label(text='Choose a RetopoQuick tool in the toolbar', icon='TOOL_SETTINGS')
+        col.separator()
+        col.operator('retopoquick.how_to_use', text='How to Use', icon='HELP').page = ''
 
 
 def _active_tool_name(context):
@@ -485,7 +487,9 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
         if not name:
             layout.label(text='No RetopoQuick tool is active')
             return
-        layout.label(text=identity.tool_label(name), icon='TOOL_SETTINGS')
+        row = layout.row()
+        row.label(text=identity.tool_label(name), icon='TOOL_SETTINGS')
+        row.operator('retopoquick.how_to_use', text='', icon='HELP').page = identity.tool_label(name)   # (the guide at this tool)
         s = context.window_manager.retopoquick
         if session_tool(name) is not None and (SESSION_VALUES.get(name) or SESSION_ACTIONS.get(name)):
             box = layout.box()
@@ -642,7 +646,8 @@ class VIEW3D_PT_retopoquick_keymap(RQPanel, bpy.types.Panel):
         self.layout.operator(RETOPOQUICK_OT_keymap_reset.bl_idname, text='Reset All', icon='LOOP_BACK').action = ''
 
 
-OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_tool_action]
+from .help import CLASSES as _HELP_CLASSES
+OPERATORS = [RETOPOQUICK_OT_keymap_reset, RETOPOQUICK_OT_symmetry_add, RETOPOQUICK_OT_tool_action] + _HELP_CLASSES
 PANELS = [VIEW3D_PT_retopoquick, VIEW3D_PT_retopoquick_tool, VIEW3D_PT_retopoquick_symmetry,
           VIEW3D_PT_retopoquick_smartfill, VIEW3D_PT_retopoquick_repair, VIEW3D_PT_retopoquick_advanced,
           VIEW3D_PT_retopoquick_keymap]

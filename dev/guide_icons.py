@@ -1,6 +1,6 @@
 """The toolbar icons (retopoquick/assets/icons/*.dat) as transparent PNGs for the guide (4x supersampled):
 
-    blender -b --factory-startup --python dev/guide_icons.py -- retopoquick/assets/icons docs/how-to-use/icons
+    blender -b --factory-startup --python dev/guide_icons.py -- retopoquick/assets/icons retopoquick/help/icons
 """
 import bpy, numpy as np, sys, os
 src_dir, dst_dir = sys.argv[-2], sys.argv[-1]
