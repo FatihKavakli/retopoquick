@@ -12,6 +12,14 @@ from ..config import identity
 
 HOLD = 0.22                      # seconds: shorter is a tap (Rotate)
 _keymaps = []
+_icons = {}                      # .dat path -> icon value (the toolbar's own icons)
+
+
+def _icon(path):
+    if path not in _icons:
+        try: _icons[path] = bpy.app.icons.new_triangles_from_file(path + '.dat')
+        except Exception: _icons[path] = 0
+    return _icons[path]
 
 
 class RETOPOQUICK_MT_tool_pie(bpy.types.Menu):
@@ -23,9 +31,10 @@ class RETOPOQUICK_MT_tool_pie(bpy.types.Menu):
         from .interface import TOOLS, active_tool_idname
         pie = self.layout.menu_pie()
         cur = active_tool_idname(context)
-        for idname, name, _ in TOOLS:          # (pie order: W, E, S, N, NW, NE, SW)
-            op = pie.operator('wm.tool_set_by_id', text=identity.tool_label(name),
-                              icon='CHECKMARK' if idname == cur else 'TOOL_SETTINGS', depress=idname == cur)
+        for idname, name, icon in TOOLS:       # (pie order: W, E, S, N, NW, NE, SW)
+            v = _icon(icon)
+            kw = {'icon_value': v} if v else {'icon': 'TOOL_SETTINGS'}
+            op = pie.operator('wm.tool_set_by_id', text=identity.tool_label(name), depress=idname == cur, **kw)
             op.name = idname
         pie.operator('wm.tool_set_by_id', text='Select Box', icon='RESTRICT_SELECT_OFF').name = 'builtin.select_box'
 
