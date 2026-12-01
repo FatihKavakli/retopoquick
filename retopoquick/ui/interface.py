@@ -786,12 +786,16 @@ def register():
         bpy.utils.register_tool(cls, after={prev or 'builtin.poly_build'} if prev else None, separator=(i == 0), group=False)
         prev = cls.bl_idname
     presets.register()
+    from . import tool_pie
+    tool_pie.register()                 # (R held in Edit Mode: the tools pie)
     if not bpy.app.timers.is_registered(watch_tools):
         bpy.app.timers.register(watch_tools, first_interval=0.5, persistent=True)
 
 
 def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
+    from . import tool_pie
+    tool_pie.unregister()
     from ..core import context as native_core
     native_core.unregister()
     from . import retopology_view
