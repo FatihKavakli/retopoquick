@@ -12,6 +12,7 @@ are the toolbar's own (assets/icons/*.dat, Blender's triangle icon format).
 '''
 
 import math
+import time
 
 import blf
 import bpy
@@ -67,36 +68,65 @@ def _sector(cx, cy, r0, r1, a0, a1, steps=12):
     return tris
 
 
+OPEN_T, STAGGER, CLOSE_T = 0.26, 0.022, 0.20       # seconds: the open pop (per slice, one after another), the close
+
+
+def _clamp(x): return 0.0 if x < 0 else 1.0 if x > 1 else x
+def _out_back(k, o=1.9): k -= 1; return 1 + k * k * ((o + 1) * k + o)       # (overshoots, then settles)
+def _out_cubic(k): return 1 - (1 - k) ** 3
+def _mix(a, b, k): return tuple(x + (y - x) * k for x, y in zip(a, b))
+
+
 def _draw(op):
     items, n, s = op.items, len(op.items), op.scale
     span = 360 / n
     cx, cy = op.center
+    now = time.perf_counter()
+    closing = op.closed_at is not None
+    kc = _clamp((now - op.closed_at) / CLOSE_T) if closing else 0.0
+    accent = _accent()
     gpu.state.blend_set('ALPHA')
     flat = gpu.shader.from_builtin('UNIFORM_COLOR')
     smooth = gpu.shader.from_builtin('SMOOTH_COLOR')
     font = 0
-    blf.size(font, FONT * s)
     for i, (idname, label, icon) in enumerate(items):
-        mid = 90 - i * span                                   # (the first tool at the top, then clockwise)
-        hot = i == op.hover
-        off = POP * s if hot else 0
+        ko = _clamp((now - op.opened_at - i * STAGGER) / OPEN_T)
+        grow = _out_back(ko)                                  # (0 -> a little over 1 -> 1)
+        fade = _out_cubic(ko)
+        hot = op.pop[i]                                       # (eased 0..1 toward the hover)
+        picked = closing and i == op.picked
+        if closing:
+            if picked: grow *= 1 + 0.18 * _out_cubic(kc); fade *= 1 - kc ** 2
+            else: grow *= 1 - 0.35 * _out_cubic(kc); fade *= 1 - _out_cubic(kc)
+        if fade <= 0.01: continue
+        mid = 90 - i * span - 18 * (1 - _out_cubic(ko))       # (first tool at the top, clockwise; a small swirl in)
+        off = (POP * hot + (6 if picked else 0)) * s
         ox, oy = off * math.cos(math.radians(mid)), off * math.sin(math.radians(mid))
-        color = _accent() if hot else (CURRENT if idname == op.current else BASE)
-        tris = _sector(cx + ox, cy + oy, INNER * s, (OUTER + (4 if hot else 0)) * s, mid - span / 2 + GAP, mid + span / 2 - GAP)
+        r0 = INNER * s * (0.55 + 0.45 * grow)
+        r1 = (OUTER + 5 * hot) * s * grow
+        base = CURRENT if idname == op.current else BASE
+        color = _mix(base, accent, 1.0 if picked else hot)
+        color = (*color[:3], color[3] * fade)
         flat.uniform_float('color', color)
-        batch_for_shader(flat, 'TRIS', {'pos': tris}).draw(flat)
+        batch_for_shader(flat, 'TRIS', {'pos': _sector(cx + ox, cy + oy, r0, r1, mid - span / 2 + GAP, mid + span / 2 - GAP)}).draw(flat)
+        if hot > 0.01 and not closing:                         # (a soft glow just outside the hot slice)
+            glow = (*accent[:3], 0.28 * hot * fade)
+            flat.uniform_float('color', glow)
+            batch_for_shader(flat, 'TRIS', {'pos': _sector(cx + ox, cy + oy, r1 + 2 * s, r1 + 7 * s, mid - span / 2 + GAP, mid + span / 2 - GAP)}).draw(flat)
         # the icon and the name, in the middle of the slice
-        rm = (INNER + OUTER) / 2 * s
+        rm = (r0 + r1) / 2
         px, py = cx + ox + rm * math.cos(math.radians(mid)), cy + oy + rm * math.sin(math.radians(mid))
-        isz = ICON * s
+        isz = ICON * s * grow * (1 + 0.12 * hot)
         tri = _icon_tris(icon) if icon else []
+        dark = max(hot, 1.0 if picked else 0.0)
         if tri:
             pos = [(px + (x - 0.5) * isz, py + 5 * s + (y - 0.5) * isz) for x, y, *_ in tri]
-            cols = [(0.08, 0.08, 0.08, a) if hot else (r, g, b, a) for *_, r, g, b, a in tri]   # (dark on the accent)
+            cols = [(*_mix((r, g, b), (0.08, 0.08, 0.08), dark), a * fade) for *_, r, g, b, a in tri]   # (dark on the accent)
             batch_for_shader(smooth, 'TRIS', {'pos': pos, 'color': cols}).draw(smooth)
+        blf.size(font, FONT * s * max(grow, 0.01))
         tw, th = blf.dimensions(font, label)
         ty = py - isz / 2 - 2 * s - th if tri else py - th / 2
-        blf.color(font, *((0.08, 0.08, 0.08, 1) if hot else (0.92, 0.92, 0.92, 1)))
+        blf.color(font, *_mix((0.92, 0.92, 0.92), (0.08, 0.08, 0.08), dark), fade)
         blf.position(font, px - tw / 2, ty, 0)
         blf.draw(font, label)
     gpu.state.blend_set('NONE')
@@ -113,25 +143,30 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
 
     def invoke(self, context, event):
         self.key = event.type
-        self.timer = context.window_manager.event_timer_add(0.02, window=context.window)
+        self.timer = context.window_manager.event_timer_add(1 / 60, window=context.window)
         self.t, self.ring, self.handle, self.hover = 0.0, False, None, None
+        self.closed_at = self.picked = None
+        self.started = self.last = time.perf_counter()
         self.center = (event.mouse_region_x, event.mouse_region_y)
+        self.area = context.area
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
 
     def _open(self, context):
         from .interface import active_tool_idname
         self.items = _items()
+        self.pop = [0.0] * len(self.items)
         self.current = active_tool_idname(context)
         self.scale = context.preferences.system.ui_scale
         self.ring = True
+        self.opened_at = time.perf_counter()
         self.handle = bpy.types.SpaceView3D.draw_handler_add(_draw, (self,), 'WINDOW', 'POST_PIXEL')
-        context.area.tag_redraw()
+        self.area.tag_redraw()
 
     def _end(self, context):
         if self.timer: context.window_manager.event_timer_remove(self.timer); self.timer = None
         if self.handle: bpy.types.SpaceView3D.draw_handler_remove(self.handle, 'WINDOW'); self.handle = None
-        context.area.tag_redraw()
+        self.area.tag_redraw()
 
     def _hover(self, event):
         dx, dy = event.mouse_region_x - self.center[0], event.mouse_region_y - self.center[1]
@@ -139,11 +174,22 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
         span = 360 / len(self.items)
         return round((90 - math.degrees(math.atan2(dy, dx))) / span) % len(self.items)
 
+    def _close(self, picked=None):
+        self.closed_at, self.picked, self.hover = time.perf_counter(), picked, None
+
     def _pick(self, context):
-        idname = self.items[self.hover][0]
-        self._end(context)
-        bpy.ops.wm.tool_set_by_id(name=idname)
-        return {'FINISHED'}
+        i = self.hover
+        bpy.ops.wm.tool_set_by_id(name=self.items[i][0])          # (at once; the ring only animates away)
+        self._close(i)
+        return {'RUNNING_MODAL'}
+
+    def _tick(self):
+        now = time.perf_counter()
+        dt, self.last = now - self.last, now
+        k = 1 - math.exp(-dt * 22)                                   # (frame-rate independent easing)
+        for i in range(len(self.pop)):
+            self.pop[i] += ((1.0 if i == self.hover else 0.0) - self.pop[i]) * k
+        self.area.tag_redraw()
 
     def modal(self, context, event):
         if not self.ring:
@@ -151,20 +197,26 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
                 self._end(context)
                 bpy.ops.transform.rotate('INVOKE_DEFAULT')
                 return {'FINISHED'}
-            if event.type == 'TIMER':
-                self.t += 0.02
-                if self.t >= HOLD: self._open(context)
+            if event.type == 'TIMER' and time.perf_counter() - self.started >= HOLD: self._open(context)
             return {'RUNNING_MODAL'}                                      # (key repeats and the rest wait)
+        if self.closed_at is not None:                                    # (closing: only the animation, the rest is Blender's)
+            if event.type == 'TIMER':
+                self._tick()
+                if time.perf_counter() - self.closed_at >= CLOSE_T:
+                    self._end(context); return {'FINISHED'}
+                return {'RUNNING_MODAL'}
+            return {'PASS_THROUGH'}
+        if event.type == 'TIMER':
+            self._tick(); return {'RUNNING_MODAL'}
         if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
-            h = self._hover(event)
-            if h != self.hover: self.hover = h; context.area.tag_redraw()
+            self.hover = self._hover(event)
             return {'RUNNING_MODAL'}
         if event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
-            self._end(context); return {'CANCELLED'}
+            self._close(); return {'RUNNING_MODAL'}
         if (event.type == self.key and event.value == 'RELEASE') or (event.type == 'LEFTMOUSE' and event.value == 'PRESS'):
             self.hover = self._hover(event)
             if self.hover is not None: return self._pick(context)
-            if event.type == 'LEFTMOUSE': self._end(context); return {'CANCELLED'}
+            if event.type == 'LEFTMOUSE': self._close(); return {'RUNNING_MODAL'}
             # (R released in the middle: the ring stays open for a click)
         return {'RUNNING_MODAL'}
 
