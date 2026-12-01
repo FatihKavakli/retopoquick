@@ -397,6 +397,30 @@ def orient_face(face, reference_normal):
     return face
 
 
+def winding_vote(face):
+    '''Neighbors' say on `face`'s winding: (agree, disagree) over the edges it shares with other
+    faces (a consistent neighbor walks a shared edge the other way).'''
+    face = unwrap(face)
+    agree = disagree = 0
+    for l in face.loops:
+        for o in l.link_loops:
+            if o.face is face: continue
+            if o.vert is l.vert: disagree += 1
+            else: agree += 1
+    return agree, disagree
+
+
+def orient_face_to_neighbors(face, reference_normal):
+    '''Wind `face` as the faces around it are (a quad that closes a hole between faces); with no
+    neighbors, or a tie, by `reference_normal` (orient_face).'''
+    agree, disagree = winding_vote(face)
+    if agree == disagree: return orient_face(face, reference_normal)
+    face = unwrap(face)
+    if disagree > agree: face.normal_flip()
+    face.normal_update()
+    return face
+
+
 def update_normals(bme, *, faces=None, verts=None):
     '''Recompute normals of the given faces/verts and of everything touching them.'''
     faces = set(alive(faces or []))

@@ -1786,7 +1786,8 @@ class RQTarget(RQMesh):
         existed = bool(mesh_ops.faces_with_verts(verts))
         bmf = mesh_ops.create_face(self.bme, verts, covering_face='return')
         if not existed:
-            self.update_face_normal(bmf)
+            # as its neighbors are wound (closing a U / O between faces), else by the vertex normals
+            mesh_ops.orient_face_to_neighbors(bmf, sum((v.normal for v in bmf.verts), Vector()))
         return self._wrap_bmface(bmf)
 
     def merge_vertices(self, vert1, vert2, merge_point: str = 'CENTER'):
