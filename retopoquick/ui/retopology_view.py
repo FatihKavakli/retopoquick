@@ -7,7 +7,7 @@ Retopology View: one toggle for a view made for retopology.
 - the 3D Views: Solid shading with object colors, no specular highlights (the sources reflected
   too much), no floor grid, no X / Y / Z axes (as in Sculpt Mode), no extras, 3D cursor or object
   origins, Blender's Retopology overlay on
-- the sources (the other visible meshes): dark
+- the other visible objects (the model): dark
 - the retopology meshes (the objects in Edit Mode): the color theme's color (Orange: RetopoQuick's main
   color), always in front
 
@@ -48,12 +48,13 @@ def _view_spaces(window):
     return out
 
 
+GEOMETRY = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
+
+
 def _sources(targets):
-    from ..core.parts.blender_objects import RQContext_Blender_Objects
-    try:
-        return [o for o in RQContext_Blender_Objects.get_sources(ignore_unused_mark=True) if o not in targets]
-    except Exception:
-        return [o for o in bpy.context.visible_objects if o.type == 'MESH' and o not in targets]
+    '''Every other visible object with a surface (not only the snapping sources: a target made with
+    Add > Mesh > RetopoQuick snaps to one object, but the whole model is darkened).'''
+    return [o for o in bpy.context.visible_objects if o.type in GEOMETRY and o not in targets]
 
 
 def _targets(context):
