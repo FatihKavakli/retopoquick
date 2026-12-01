@@ -8,7 +8,7 @@ Retopology View: one toggle for a view made for retopology.
   too much), no floor grid, no X / Y / Z axes (as in Sculpt Mode), no extras, 3D cursor or object
   origins, Blender's Retopology overlay on
 - the sources (the other visible meshes): dark
-- the retopology mesh (the edit object): the color theme's color (Orange: RetopoQuick's main
+- the retopology meshes (the objects in Edit Mode): the color theme's color (Orange: RetopoQuick's main
   color), always in front
 
 Turning it off puts back what it changed. What it changed is kept in the scene (so it can be
@@ -48,12 +48,18 @@ def _view_spaces(window):
     return out
 
 
-def _sources(target):
+def _sources(targets):
     from ..core.parts.blender_objects import RQContext_Blender_Objects
     try:
-        return [o for o in RQContext_Blender_Objects.get_sources(ignore_unused_mark=True) if o is not target]
+        return [o for o in RQContext_Blender_Objects.get_sources(ignore_unused_mark=True) if o not in targets]
     except Exception:
-        return [o for o in bpy.context.visible_objects if o.type == 'MESH' and o is not target]
+        return [o for o in bpy.context.visible_objects if o.type == 'MESH' and o not in targets]
+
+
+def _targets(context):
+    '''The retopology meshes: every mesh in Edit Mode (multi-object editing), else the active one.'''
+    objs = list(getattr(context, 'objects_in_mode', None) or []) or [context.edit_object or context.active_object]
+    return [o for o in objs if o is not None and o.type == 'MESH']
 
 
 # what is changed: (attribute, value) per kind
@@ -89,7 +95,7 @@ def _plain(v):
 
 def turn_on(context):
     scene, window = context.scene, context.window
-    target = context.edit_object or context.active_object
+    targets = _targets(context)
     saved = {'objects': {}, 'spaces': {}}
     for key, sp in _view_spaces(window):
         before = {}
@@ -100,9 +106,8 @@ def turn_on(context):
             except AttributeError:
                 pass            # (an older Blender without the Retopology overlay)
         saved['spaces'][key] = before
-    objs = []
-    if target is not None and target.type == 'MESH': objs.append((target, {'color': target_color(), 'show_in_front': True}))
-    objs += [(o, {'color': DARK}) for o in _sources(target)]
+    objs = [(o, {'color': target_color(), 'show_in_front': True}) for o in targets]
+    objs += [(o, {'color': DARK}) for o in _sources(targets)]
     for o, values in objs:
         before = {}
         for attr, value in values.items():
