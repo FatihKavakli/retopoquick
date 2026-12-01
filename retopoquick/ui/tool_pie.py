@@ -21,7 +21,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..config import identity
 
-HOLD = 0.22                      # seconds: shorter is a tap (Rotate)
+HOLD = 0.15                      # seconds: shorter is a tap (Rotate)
 INNER, OUTER, POP, GAP = 46, 132, 10, 1.5           # px (times the UI scale); GAP: degrees between slices
 ICON, FONT = 34, 11
 BASE = (0.10, 0.10, 0.11, 0.88)
@@ -68,7 +68,7 @@ def _sector(cx, cy, r0, r1, a0, a1, steps=12):
     return tris
 
 
-OPEN_T, STAGGER, CLOSE_T = 0.26, 0.022, 0.20       # seconds: the open pop (per slice, one after another), the close
+OPEN_T, STAGGER, CLOSE_T = 0.14, 0.008, 0.12       # seconds: the open pop (per slice, one after another), the close
 
 
 def _clamp(x): return 0.0 if x < 0 else 1.0 if x > 1 else x
@@ -99,7 +99,7 @@ def _draw(op):
             if picked: grow *= 1 + 0.18 * _out_cubic(kc); fade *= 1 - kc ** 2
             else: grow *= 1 - 0.35 * _out_cubic(kc); fade *= 1 - _out_cubic(kc)
         if fade <= 0.01: continue
-        mid = 90 - i * span - 18 * (1 - _out_cubic(ko))       # (first tool at the top, clockwise; a small swirl in)
+        mid = 90 - i * span - 10 * (1 - _out_cubic(ko))       # (first tool at the top, clockwise; a small swirl in)
         off = (POP * hot + (6 if picked else 0)) * s
         ox, oy = off * math.cos(math.radians(mid)), off * math.sin(math.radians(mid))
         r0 = INNER * s * (0.55 + 0.45 * grow)
@@ -186,7 +186,7 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
     def _tick(self):
         now = time.perf_counter()
         dt, self.last = now - self.last, now
-        k = 1 - math.exp(-dt * 22)                                   # (frame-rate independent easing)
+        k = 1 - math.exp(-dt * 40)                                   # (frame-rate independent easing)
         for i in range(len(self.pop)):
             self.pop[i] += ((1.0 if i == self.hover else 0.0) - self.pop[i]) * k
         self.area.tag_redraw()
