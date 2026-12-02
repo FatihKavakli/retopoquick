@@ -18,6 +18,7 @@ vertex colors stay the theme's.
 '''
 
 import bpy
+from bpy.app.handlers import persistent
 
 KEY = 'retopoquick_view'
 ORANGE = (1.0, 0.42, 0.02, 1.0)
@@ -39,12 +40,16 @@ def _same(a, b):
 
 
 def _view_spaces(window):
+    if window is None: return []            # (background mode: no views)
+    return _screen_spaces(window.screen)
+
+
+def _screen_spaces(screen):
     out = []
-    if window is None: return out           # (background mode: no views)
-    for i, area in enumerate(window.screen.areas):
+    for i, area in enumerate(screen.areas):
         if area.type != 'VIEW_3D': continue
         for sp in area.spaces:
-            if sp.type == 'VIEW_3D': out.append((f'{window.screen.name}/{i}', sp))
+            if sp.type == 'VIEW_3D': out.append((f'{screen.name}/{i}', sp))
     return out
 
 
@@ -59,7 +64,8 @@ def _sources(targets):
 
 def _targets(context):
     '''The retopology meshes: every mesh in Edit Mode (multi-object editing), else the active one.'''
-    objs = list(getattr(context, 'objects_in_mode', None) or []) or [context.edit_object or context.active_object]
+    objs = list(getattr(context, 'objects_in_mode', None) or [])
+    objs = objs or [o for o in context.view_layer.objects if o.mode == 'EDIT'] or [context.edit_object or context.active_object]
     return [o for o in objs if o is not None and o.type == 'MESH']
 
 
@@ -124,7 +130,8 @@ def turn_off(context):
     saved = scene.get(KEY)
     if saved is None: return
     saved = saved.to_dict() if hasattr(saved, 'to_dict') else dict(saved)
-    for key, sp in _view_spaces(context.window):
+    # (every screen: the user may have switched workspaces while the view was on)
+    for key, sp in (s for scr in bpy.data.screens for s in _screen_spaces(scr)):
         before = saved.get('spaces', {}).get(key)
         if not before: continue
         for path, value in SPACE_SET:
@@ -160,13 +167,52 @@ class RETOPOQUICK_OT_retopology_view(bpy.types.Operator):
         return context.scene is not None
 
     def execute(self, context):
-        if is_on(context.scene): turn_off(context)
-        else: turn_on(context)
+        scene = context.scene
+        if is_on(scene) or PAUSED in scene:
+            turn_off(context)
+            if PAUSED in scene: del scene[PAUSED]
+        elif context.mode == 'EDIT_MESH': turn_on(context)
+        else: scene[PAUSED] = True              # (outside Edit Mode: it turns on in Edit Mode)
         return {'FINISHED'}
 
 
+# Only in Edit Mode: leaving it puts the view back (paused), entering it again turns the view on.
+PAUSED = 'retopoquick_view_paused'
+
+
+def _watch():
+    try:
+        ctx = bpy.context
+        scene, wins = ctx.scene, ctx.window_manager.windows
+        if scene is None or not wins: return 0.2
+        editing = ctx.mode == 'EDIT_MESH'
+        if editing == is_on(scene) or (editing and PAUSED not in scene): return 0.2
+        with ctx.temp_override(window=wins[0]):
+            if editing:
+                turn_on(bpy.context); del scene[PAUSED]
+            else:
+                turn_off(bpy.context); scene[PAUSED] = True
+    except Exception as e:
+        print(f'RetopoQuick Retopology View: {e}')
+    return 0.2
+
+
+_OWNER = object()
+
+
+def _subscribe():
+    '''At once on a mode change (Tab), not at the next timer tick.'''
+    bpy.msgbus.clear_by_owner(_OWNER)
+    bpy.msgbus.subscribe_rna(key=(bpy.types.Object, 'mode'), owner=_OWNER, args=(), notify=_watch)
+
+
+@persistent
+def _on_load(*_):
+    _subscribe()                    # (loading a file clears the subscriptions)
+
+
 def draw_button(layout, context):
-    on = is_on(context.scene)
+    on = is_on(context.scene) or PAUSED in context.scene
     layout.operator(RETOPOQUICK_OT_retopology_view.bl_idname, text='Retopology View', icon='SHADING_SOLID', depress=on)
 
 
@@ -182,9 +228,16 @@ CLASSES = [RETOPOQUICK_OT_retopology_view]
 def register():
     for cls in CLASSES: bpy.utils.register_class(cls)
     bpy.types.VIEW3D_HT_header.append(draw_header)
+    if bpy.app.background: return
+    bpy.app.timers.register(_watch, first_interval=0.2, persistent=True)      # (a fallback: msgbus misses some changes)
+    _subscribe()
+    if _on_load not in bpy.app.handlers.load_post: bpy.app.handlers.load_post.append(_on_load)
 
 
 def unregister():
+    if bpy.app.timers.is_registered(_watch): bpy.app.timers.unregister(_watch)
+    bpy.msgbus.clear_by_owner(_OWNER)
+    if _on_load in bpy.app.handlers.load_post: bpy.app.handlers.load_post.remove(_on_load)
     try: bpy.types.VIEW3D_HT_header.remove(draw_header)
     except Exception: pass
     for cls in reversed(CLASSES):
