@@ -710,6 +710,14 @@ def _native_tool_name(context):
     return name if name in NATIVE_TOOLS else None
 
 
+def _keep_vertex_select(context):
+    '''With a RetopoQuick tool, Vertex select stays on beside the user's mode (2: vertex + edge):
+    Blender draws the vertex dots only then, and a click near a vertex picks the vertex.'''
+    ts = context.tool_settings
+    if not ts.mesh_select_mode[0]:
+        ts.mesh_select_mode = (True, *ts.mesh_select_mode[1:])
+
+
 class RETOPOQUICK_OT_hover(bpy.types.Operator):
     '''Updates the RetopoQuick tool under the mouse (nearest geometry, previews)'''
     bl_idname = 'retopoquick.hover'
@@ -723,6 +731,7 @@ class RETOPOQUICK_OT_hover(bpy.types.Operator):
     def invoke(self, context, event):
         name = _native_tool_name(context)
         if name is None: return {'PASS_THROUGH'}
+        _keep_vertex_select(context)
         if RQToolContext.instance is not None and RQToolContext.instance._operating: return {'PASS_THROUGH'}
         rq = RQToolContext.get(context, name)
         if rq is None: return {'PASS_THROUGH'}
