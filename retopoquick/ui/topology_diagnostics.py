@@ -25,8 +25,10 @@ _dirty = [True]
 
 
 def enabled(context):
+    '''On, and only while Retopology View is on.'''
+    from .retopology_view import is_on
     scene = getattr(context, 'scene', None)
-    return bool(scene is not None and getattr(scene, PROP, False))
+    return bool(scene is not None and getattr(scene, PROP, False) and is_on(scene))
 
 
 def _build(obj):
@@ -121,6 +123,9 @@ def _toggled(self, context):
 
 
 def draw_toggle(layout, context):
+    from .retopology_view import is_on
+    layout = layout.row(align=True)
+    layout.active = is_on(context.scene)                # (greyed: it shows only with Retopology View)
     layout.prop(context.scene, PROP, text='Diagnostics', icon='MESH_DATA', toggle=True)
 
 
@@ -132,7 +137,7 @@ def register():
     global _handle
     bpy.types.Scene.retopoquick_diagnostics = bpy.props.BoolProperty(
         name='Topology Diagnostics', default=True, update=_toggled,
-        description='In Edit Mode, tint the n-gons red and the triangles yellow')
+        description='In Edit Mode with Retopology View on, tint the n-gons red and the triangles yellow')
     for lst, fn in HANDLERS:
         if fn not in lst: lst.append(fn)
     if not bpy.app.background and _handle is None:

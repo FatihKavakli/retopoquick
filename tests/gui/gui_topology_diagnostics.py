@@ -67,6 +67,11 @@ def driver():
     r3d = area.spaces.active.region_3d
     r3d.view_perspective = 'ORTHO'; r3d.view_rotation = Quaternion((1, 0, 0, 0)); r3d.view_location = (0, 0, 0); r3d.view_distance = 5.0
     area.tag_redraw(); yield 0.4
+    record('off while Retopology View is off', not D().enabled(bpy.context), {})
+    with bpy.context.temp_override(window=win, area=area, region=region):
+        bpy.ops.retopoquick.retopology_view()
+    record('on with Retopology View', D().enabled(bpy.context), {})
+    area.tag_redraw(); yield 0.2
     batch, counts = D().current(bpy.context)
     record('n-gons and triangles are found in the edit mesh (on by default)', bpy.context.scene.retopoquick_diagnostics and counts == (1, 2) and batch is not None,
            {'n-gons, triangles': counts})
