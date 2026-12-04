@@ -49,7 +49,8 @@ def edit_space(context, obj):
     M = obj.matrix_world.copy()
     Mi = M.inverted_safe()
     mirror = next((m for m in obj.modifiers if m.type == 'MIRROR' and m.show_viewport), None)
-    axes = tuple(a for a, on in zip('xyz', mirror.use_axis) if on) if mirror else ()
+    from .lib.blender import mirror_axis_is_own        # (about another object's plane: Blender's, not clamped here)
+    axes = tuple(a for i, (a, on) in enumerate(zip('xyz', mirror.use_axis)) if on and mirror_axis_is_own(obj, mirror, i)) if mirror else ()
     clip = bool(mirror and mirror.use_clip)
     side = {'x': (0, -1.0), 'y': (1, 1.0), 'z': (2, -1.0)}       # RetopoFlow's mirrored sides
     def to_world(co): return M @ Vector(co)

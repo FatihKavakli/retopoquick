@@ -1041,6 +1041,16 @@ def get_path_shortened_from_addon_root(path):
 
 #############################################################
 
+def mirror_axis_is_own(obj, mod, i):
+    '''Whether the Mirror modifier mirrors axis i about the object's own plane (no Mirror Object, or
+    one whose plane is the same); else it mirrors about another object's plane.'''
+    mo = getattr(mod, 'mirror_object', None)
+    if mo is None or mo is obj: return True
+    mt, mm = obj.matrix_world, mo.matrix_world
+    nt, nm = mt.col[i].xyz.normalized(), mm.col[i].xyz.normalized()
+    return nt.cross(nm).length < 1e-4 and abs((mt.translation - mm.translation).dot(nm)) < 1e-5
+
+
 class ModifierWrapper_Mirror:
     '''
     normalize the mirror modifier API across 2.79 and 2.80
@@ -1179,12 +1189,17 @@ class ModifierWrapper_Mirror:
             self.show_viewport = True
             self._reading = False
             return
-        if self.mod.use_axis[0]: self._symmetry.add('x')
-        if self.mod.use_axis[1]: self._symmetry.add('y')
-        if self.mod.use_axis[2]: self._symmetry.add('z')
+        # an axis mirrored about another object's plane (Mirror Object) that is not this object's own
+        # plane: RetopoQuick's symmetry (input mirroring, clamping to the plane) would use the wrong
+        # plane and put points on the far side, so it leaves that axis to Blender (kept as it is)
+        self._foreign = set()
+        for i, a in enumerate('xyz'):
+            if self.mod.use_axis[i]: (self._symmetry if self._own_plane(i) else self._foreign).add(a)
         self._symmetry_threshold = self.mod.merge_threshold
         self.show_viewport = self.mod.show_viewport
         self._reading = False
+
+    def _own_plane(self, i): return mirror_axis_is_own(self.obj, self.mod, i)
 
     @blender_version_wrapper('<', '2.80')
     def write(self):
@@ -1199,9 +1214,10 @@ class ModifierWrapper_Mirror:
         if self._reading: return
         if self._ensure_mod(create=bool(self._symmetry)) is None:
             return      # no symmetry and no modifier: nothing to write, nothing to create
-        self.mod.use_axis[0] = self.x
-        self.mod.use_axis[1] = self.y
-        self.mod.use_axis[2] = self.z
+        foreign = getattr(self, '_foreign', set())
+        self.mod.use_axis[0] = self.x or 'x' in foreign
+        self.mod.use_axis[1] = self.y or 'y' in foreign
+        self.mod.use_axis[2] = self.z or 'z' in foreign
         self.mod.merge_threshold = self._symmetry_threshold
         self.mod.show_viewport = self.show_viewport
 
