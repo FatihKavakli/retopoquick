@@ -71,12 +71,22 @@ class TestRetopologyView(unittest.TestCase):
     def test_the_operator_toggles(self):
         R = rv()
         R.register() if not hasattr(bpy.types, 'RETOPOQUICK_OT_retopology_view') else None
+        scene = bpy.context.scene
         try:
+            # outside Edit Mode it only arms (it shows in Edit Mode); pressed again it is off
             bpy.ops.retopoquick.retopology_view()
-            self.assertTrue(R.is_on(bpy.context.scene))
+            self.assertFalse(R.is_on(scene)); self.assertIn(R.PAUSED, scene)
             bpy.ops.retopoquick.retopology_view()
-            self.assertFalse(R.is_on(bpy.context.scene))
+            self.assertFalse(R.is_on(scene)); self.assertNotIn(R.PAUSED, scene)
+            # in Edit Mode it turns on and off at once
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.retopoquick.retopology_view()
+            self.assertTrue(R.is_on(scene))
+            bpy.ops.retopoquick.retopology_view()
+            self.assertFalse(R.is_on(scene))
         finally:
+            if bpy.context.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+            if R.PAUSED in scene: del scene[R.PAUSED]
             R.unregister()
 
 

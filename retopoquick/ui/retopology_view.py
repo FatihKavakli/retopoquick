@@ -125,6 +125,19 @@ def turn_on(context):
     _redraw()
 
 
+# Blender's own values, for a record that kept nothing: "before" was already this view's (it was
+# turned on twice, e.g. after Ctrl Z undid the scene's record but not the views)
+SPACE_DEFAULTS = {'shading.type': 'SOLID', 'shading.color_type': 'MATERIAL', 'shading.show_specular_highlight': True,
+                  'overlay.show_floor': True, 'overlay.show_axis_x': True, 'overlay.show_axis_y': True,
+                  'overlay.show_axis_z': False, 'overlay.show_extras': True, 'overlay.show_cursor': True,
+                  'overlay.show_object_origins': True, 'overlay.show_retopology': False}
+OBJECT_DEFAULTS = {'color': [1.0, 1.0, 1.0, 1.0], 'show_in_front': False}
+
+
+def _stuck(before, values):
+    return bool(values) and all(k in before and _same(before[k], v) for k, v in values.items())
+
+
 def turn_off(context):
     scene = context.scene
     saved = scene.get(KEY)
@@ -134,6 +147,7 @@ def turn_off(context):
     for key, sp in (s for scr in bpy.data.screens for s in _screen_spaces(scr)):
         before = saved.get('spaces', {}).get(key)
         if not before: continue
+        if _stuck(before, dict(SPACE_SET)): before = SPACE_DEFAULTS
         for path, value in SPACE_SET:
             if path not in before: continue
             try:
@@ -143,6 +157,7 @@ def turn_off(context):
     for name, rec in saved.get('objects', {}).items():
         o = bpy.data.objects.get(name)
         if o is None: continue
+        if _stuck(rec['before'], rec.get('set', {})): rec['before'] = OBJECT_DEFAULTS
         for attr, value in rec.get('set', {}).items():
             # only what is still as this view set it (the user may have changed it since)
             if _same(getattr(o, attr), value): setattr(o, attr, tuple(rec['before'][attr]) if isinstance(rec['before'][attr], list) else rec['before'][attr])
