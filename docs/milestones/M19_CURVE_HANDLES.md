@@ -121,7 +121,7 @@ The 16 G scenarios in `gui_curve_handles.py`:
 
 ## 6. Known limitations
 
-- **Handle state is not part of RF's undo.** Undo restores the mesh; the handle set is then rebuilt from the selection with default types. A one-shot edit (type / insert / remove) is undone together with its mesh.
+- **Handle state is part of RF's undo** (since HOTFIX_CURVE_INSERT): every undo step stores the edited sets by vertex index, so handle types and inserted points come back on undo / redo (`gui_curve_handles`: "the handle type survives undo / redo"). A layout whose vertex indices no longer match is dropped and the set is rebuilt with default types.
 - **RF3 PolyStrips' own strip handles** remain in the code. They are switched off (hover and drawing) while the shared handles are shown in PolyStrips; with the shared handles hidden (Alt C), PolyStrips shows its RF3 handles as before. Removing them is a follow-up.
 - **Generated (not yet committed) stroke / strip previews have no handles.** Handles act on the topology a tool created: Strokes and PolyStrips select their result, and that selection gets handles.
 - **Edit as Curve:** points or splines added / removed in Blender's curve editor are refused on Apply (insert / remove with the RF handles instead). Blender's own handle types after editing are mapped FREE / VECTOR → CORNER, others → VECTOR.

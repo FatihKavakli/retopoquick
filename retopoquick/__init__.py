@@ -38,7 +38,7 @@ bl_info = {
     "description":  "A suite of retopology tools for Blender through a unified retopology mode",
     "author":       "Fatih Kavaklı (based on RetopoFlow by Orange Turbine)",
     "blender":      (3, 6, 0),
-    "version":      (1, 0, 0),
+    "version":      (1, 3, 0),
     "location":     "View 3D > Header",
     "category":     "3D View",
 }

@@ -21,30 +21,46 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 '''
 
 '''
-Draw: edge loop cut with Shift (the former Loops tool, moved into Draw).
+Edge loop cut with Ctrl R, as Blender's (the former Loops tool), in every tool but Contour.
 
-    hold Shift over an edge of a quad strip / loop -> preview of the new loop where it would go
-    Shift + LMB -> the loop is inserted at that spot, selected, and slides with the mouse while the
-    button is held; release confirms, Esc cancels (one undo step: the insert)
-    Shift over anything that has no quad strip (a vertex, a wire edge, empty space) -> nothing changes:
-    Shift + click keeps adding to the selection there
+    Ctrl R over an edge of a quad strip / loop -> preview of the new loop, following the mouse
+    LMB -> the loop is inserted at that spot, selected, and slides with the mouse while the button is
+    held; release confirms (one undo step: the insert). Esc / RMB before the click: nothing changes
+    Ctrl R over anything that has no quad strip -> Blender's own Ctrl R
 
 States 'loop cut' (preview) and 'loop cut slide'. The insertion / slide logic is the Loops tool's.
 '''
 
-from ...core.tool import RQTool
+from .tool import RQTool
 
-from ...lib import gpustate
-from ...lib.maths import Point, Point2D, Vec, Normal, Direction, Direction2D, clamp
-from ...lib.blender import tag_redraw_all
-from ...lib.drawing import CC_2D_LINE_STRIP, CC_2D_LINE_LOOP, CC_DRAW, DrawCallbacks
-from ...lib.fsm import FSM
-from ...lib.globals import Globals
+from ..lib import gpustate
+from ..lib.maths import Point, Point2D, Vec, Normal, Direction, Direction2D, clamp
+from ..lib.blender import tag_redraw_all
+from ..lib.drawing import DrawCallbacks
+from ..lib.fsm import FSM
+from ..lib.globals import Globals
 
-from ...config.options import options, themes
+from ..config.options import options, themes
+
+
+# the status bar of the loop cut states (each tool adds them to its statusbar_states)
+LC_STATUSBAR = {
+    'loop cut':       '{{quick insert}} Insert edge loop here, then drag to slide\t{{cancel}} Stop',
+    'loop cut slide': 'Sliding the new loop: release to confirm\t{{cancel}} Cancel (removes it)',
+}
 
 
 class Draw_LoopCut():
+
+    def lc_start(self):
+        '''Ctrl R: the 'loop cut' state; its preview follows the quad strip under the mouse, as Blender's.'''
+        if self.actions.pressed('draw loop cut'):
+            self.lc_compute()                               # (nothing under the mouse yet: the preview appears on hover, as Blender's)
+            return 'loop cut'
+
+    def lc_widget(self, *names):
+        '''The first of the tool's widgets named, else its default one (the tools have different sets).'''
+        return next((self.rfwidgets[n] for n in names if n in self.rfwidgets), self.rfwidgets['default'])
 
     # ------------------------------------------------------------------ preview
 
@@ -56,6 +72,8 @@ class Draw_LoopCut():
         mouse = self.actions.mouse
         if mouse is None: return False
         edge, _ = self.rfcontext.accel_nearest2D_edge(max_dist=options['action dist'])
+        if not edge or not edge.is_valid:
+            edge = self.lc_face_edge(mouse)                  # (inside a face, away from its edges: its nearest edge, as Blender's)
         if not edge or not edge.is_valid: return False
         edges, is_loop = self.rfcontext.get_face_loop(edge)
         if not edges: return False
@@ -76,6 +94,21 @@ class Draw_LoopCut():
         self.lc_edges_, self.lc_is_loop, self.lc_nearest = out, is_loop, edge
         return True
 
+    def lc_face_edge(self, mouse):
+        '''The edge of the face under the mouse nearest to it on screen, or None.'''
+        face, _ = self.rfcontext.accel_nearest2D_face(max_dist=options['action dist'])
+        if not face or not face.is_valid: return None
+        P2 = self.rfcontext.Point_to_Point2D
+        best, best_d = None, None
+        for e in face.edges:
+            p0, p1 = P2(e.verts[0].co), P2(e.verts[1].co)
+            if p0 is None or p1 is None: continue
+            a = p1 - p0
+            t = clamp(a.dot(mouse - p0) / a.dot(a), 0, 1) if a.dot(a) > 1e-7 else 0
+            d = (p0 + a * t - mouse).length
+            if best_d is None or d < best_d: best, best_d = e, d
+        return best
+
     @RQTool.on_events('mouse move', 'target change', 'view change')
     @RQTool.not_while_navigating
     @FSM.onlyinstate('loop cut')
@@ -85,17 +118,17 @@ class Draw_LoopCut():
 
     @FSM.on_state('loop cut', 'enter')
     def lc_enter(self):
-        self.set_widget('insert')
+        self.set_widget(self.lc_widget('insert', 'hover'))
         self.rfcontext.fast_update_timer.enable(True)
 
     @FSM.on_state('loop cut')
     def lc_main(self):
-        if not self.actions.using_onlymods('draw loop cut') or self.actions.pressed('cancel', ignoremods=True): return 'main'
-        if self.actions.pressed('draw loop cut', unpress=False):
-            if not self.lc_compute(): return 'main'         # (the click goes to the selection)
+        if self.actions.pressed({'cancel', 'draw loop cut'}, ignoremods=True): return 'main'
+        if self.actions.pressed('quick insert', unpress=False, ignoremods=True):
             self.actions.unpress()
+            if not self.lc_compute(): return                # (no quad strip under the click: keep looking)
             return self.lc_insert()
-        if self.actions.mousemove and not self.lc_compute(): return 'main'
+        if self.actions.mousemove: self.lc_compute()
 
     @FSM.on_state('loop cut', 'exit')
     def lc_exit(self):
@@ -232,17 +265,17 @@ class Draw_LoopCut():
     def lc_slide_enter(self):
         self.rfcontext.split_target_visualization_selected()
         self.rfcontext.set_accel_defer(True)
-        self.set_widget('hidden' if options['hide cursor on tweak'] else 'hover')
+        self.set_widget(self.lc_widget('hidden' if options['hide cursor on tweak'] else 'hover'))
         self.rfcontext.fast_update_timer.enable(True)
         tag_redraw_all('Draw loop slide')
 
     @FSM.on_state('loop cut slide')
     def lc_slide(self):
-        if self.actions.released('draw loop cut', ignoremods=True) or self.actions.pressed('confirm'):
+        if self.actions.released('quick insert', ignoremods=True) or self.actions.pressed('confirm'):
             return 'main'
-        if self.actions.pressed('cancel', ignoremods=True):        # (Shift is usually still held)
+        if self.actions.pressed('cancel', ignoremods=True):
             self.rfcontext.undo_cancel()                    # the inserted loop is removed too
-            self.actions.unuse('draw loop cut', ignoremods=True, ignoremulti=True)
+            self.actions.unuse('quick insert', ignoremods=True, ignoremulti=True)
             return 'main'
         if not self.actions.mousemove_stop: return
         a, b = self.lc_slide_vector, (self.actions.mouse - self.lc_mouse_down).project(self.lc_slide_direction)
@@ -269,15 +302,12 @@ class Draw_LoopCut():
     @FSM.onlyinstate('loop cut')
     def lc_draw(self):
         if not getattr(self, 'lc_edges_', None): return
-        P2 = self.rfcontext.Point_to_Point2D
-        CC_DRAW.stipple(pattern=[4, 4])
-        CC_DRAW.line_width(2)
+        P2, t = self.rfcontext.Point_to_Point2D, self.lc_percent
+        pts = [p for p in (P2(c0 + (c1 - c0) * t) for _, c0, c1 in self.lc_edges_) if p]
+        if self.lc_is_loop and pts: pts.append(pts[0])
+        if len(pts) < 2: return
         gpustate.blend('ALPHA')
-        with Globals.drawing.draw(CC_2D_LINE_LOOP if self.lc_is_loop else CC_2D_LINE_STRIP) as draw:
-            draw.color(themes['new'])
-            for _, c0, c1 in self.lc_edges_:
-                p = P2(c0 + (c1 - c0) * self.lc_percent)
-                if p: draw.vertex(p)
+        Globals.drawing.draw2D_linestrip(pts, themes['new'], width=2, stipple=[6, 3])
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('loop cut slide')

@@ -232,6 +232,51 @@ def phase_controls(rf):
     record('undo restores the exact state, redo re-creates the patch', u and s.state() == st1, {})
 
 
+def bridge(bm, curved):
+    """Two quad strips facing each other, 6 edges below and 4 above: a bridge with 3-to-1 poles."""
+    for n, y0 in ((6, -1.5), (4, 1.0)):
+        row = [[bm.verts.new((-1.5 + i * 3.0 / n, y0 + j * 0.5, 0.01)) for i in range(n + 1)] for j in range(2)]
+        for i in range(n): bm.faces.new((row[0][i], row[0][i + 1], row[1][i + 1], row[1][i]))
+
+
+def phase_pole_drag(rf):
+    s = S(rf)
+    tool = s.tool
+    T = rf.rftarget
+    edges = [e for e in T.bme.edges if len(e.link_faces) == 1 and all(abs(v.co.y - (-1.0)) < 1e-4 or abs(v.co.y - 1.0) < 1e-4 for v in e.verts)
+             and abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-4]
+    rf.deselect_all()
+    rf.select([T._wrap_bmedge(e) for e in edges], supparts=False, only=False)
+    rf._draw_count += 1
+    rf.get_accel_visible(force=True)
+    tool.ps_params['segments'] = 4
+    tool.update()
+    st0 = s.state()
+    poles = tool.ps_pole_points()
+    sol = tool.ps_current()
+    record('pole drag: the 6 / 4 bridge preview has poles', bool(poles) and sol is not None and sol.valid,
+           {'edges': len(edges), 'solution': sol.name if sol else None, 'poles': len(poles)})
+    if not poles: return
+    p = rf.Point_to_Point2D(M('retopoquick.lib.maths').Point(poles[0]))
+    hit = tool.ps_pole_at(P2D((p.x + 8, p.y)))
+    off0, k0 = tool.ps_params['offset'], s.sol_key()
+    tool._ps_hot_pole = hit
+    inspect.unwrap(type(tool).pole_drag_enter)(tool)
+    variants = tool._ps_pole_drag['variants']
+    target = next(((off, pts) for off, pts in variants if off != off0), None)
+    moved = target is not None and tool.ps_pole_drag_to(rf.Point_to_Point2D(M('retopoquick.lib.maths').Point(target[1][0])))
+    record('pole drag: 8 px off grabs the pole; dragged onto another pole spot, the transition (offset) and the fill change, mesh unchanged',
+           hit is not None and moved and tool.ps_params['offset'] != off0 and s.sol_key() != k0 and s.state() == st0,
+           {'variants': len(variants), 'offset': tool.ps_params['offset']})
+    acts = type(rf.actions)._actions
+    acts.pressed = lambda a, *x, **k: a == 'cancel'
+    try:
+        inspect.unwrap(type(tool).pole_drag_main)(tool)
+    finally:
+        del acts.pressed
+    record('pole drag Esc: the offset and the fill come back', tool.ps_params['offset'] == off0 and s.sol_key() == k0, {})
+
+
 def phase_cancel_and_switch(rf):
     s = S(rf)
     tool = s.tool
@@ -309,6 +354,7 @@ def session(make, body):
 def driver():
     hole = lambda bm, curved: grid(bm, curved, holes=HOLE_4x4)
     yield from session(lambda: scene(hole), phase_controls)
+    yield from session(lambda: scene(bridge), phase_pole_drag)
     yield from session(lambda: scene(hole), phase_cancel_and_switch)
     yield from session(lambda: scene(hole, curved=True), phase_curved)
     yield from session(lambda: scene(lambda bm, c: grid(bm, c, x0=0.0, holes={(i, j) for i in range(2, 6) for j in range(3, 7)}), mirror=True, loc=(2.5, 0, 0)), phase_mirror)

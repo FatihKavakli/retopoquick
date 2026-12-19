@@ -23,6 +23,7 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 from itertools import chain
 
 from ...core.tool import RQTool
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.hidden import RQWidget_Hidden_Factory
 
@@ -41,19 +42,22 @@ from ...geometry import mesh_ops
 from ...geometry import topology_check
 
 CORNER_DOT, CORNER_HOT, CORNER_HIT = 14, 18, 16      # screen px (UI scaled); the shader's radius is a diameter
+POLE_DOT, POLE_HOT = 10, 14
 from mathutils import Vector
 
-class PatchTool(RQTool):
+class PatchTool(RQTool, Draw_LoopCut):
     name        = 'Patches'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'patches.md'
     shortcut    = 'patches tool'
-    statusbar   = '{{fill}} Create patch\t{{increase count}} Density\t{{strategy next}} Strategy\t{{patch flow next}} Flow\t{{patch smooth more}} Smoothing\t{{increase width}} Transition\t{{action}} Drag a corner\t{{action alt1}} Toggle corner'
+    statusbar   = '{{fill}} Create patch\t{{increase count}} Density\t{{strategy next}} Strategy\t{{patch flow next}} Flow\t{{patch smooth more}} Smoothing\t{{increase width}} Transition\t{{action}} Drag a corner or pole\t{{action alt1}} Toggle corner'
     # the current solution in the status bar (not as text in the viewport)
     statusbar_states = {
         'main':        lambda tool: tool.ps_statusbar(),
         'corner drag': 'Moving corner along the boundary: release to place\t{{cancel}} Cancel',
+        'pole drag':   'Moving the transition: release to place\t{{cancel}} Cancel',
+        **LC_STATUSBAR,
     }
 
     RQWidget_Default = RQWidget_Default_Factory.create()
@@ -169,12 +173,20 @@ class PatchTool(RQTool):
 
         if self.handle_inactive_passthrough(): return
 
+        if (lc := self.lc_start()): return lc
+
         # a corner handle under the cursor: drag it along the boundary (before the edge move below)
         self._ps_hot_corner = self.ps_corner_at(self.actions.mouse)
         if self._ps_hot_corner is not None:
             self.set_widget('hover')
             if self.actions.pressed('action'):
                 return 'corner drag'
+        # a pole of the preview under the cursor: drag it to where the transition should sit
+        self._ps_hot_pole = self.ps_pole_at(self.actions.mouse) if self._ps_hot_corner is None else None
+        if self._ps_hot_pole is not None:
+            self.set_widget('hover')
+            if self.actions.pressed('action'):
+                return 'pole drag'
 
         if self.hovering_sel_edge or self.hovering_sel_face:
             if self.actions.pressed('action'):
@@ -310,6 +322,59 @@ class PatchTool(RQTool):
             d = (Vec2D(p) - Vec2D(xy)).length
             if d <= r and (best is None or d < best[0]): best = (d, (b, i))
         return best[1] if best else None
+
+    def ps_pole_points(self):
+        '''World points of the poles (3-to-1 transitions) of the current solution.'''
+        sol = self.ps_current()
+        if sol is None or not sol.quality: return []
+        return [sol.B.pos(i) for i in sol.quality.get('pole_points', [])]
+
+    def ps_pole_at(self, xy):
+        '''Index of the pole handle under xy (screen), or None.'''
+        if xy is None: return None
+        r = self.rfcontext.drawing.scale(max(options['action dist'], CORNER_HIT))
+        P2 = self.rfcontext.Point_to_Point2D
+        best = None
+        for k, w in enumerate(self.ps_pole_points()):
+            p = P2(Point(w))
+            if p is None: continue
+            d = (Vec2D(p) - Vec2D(xy)).length
+            if d <= r and (best is None or d < best[0]): best = (d, k)
+        return best[1] if best else None
+
+    @FSM.on_state('pole drag', 'enter')
+    def pole_drag_enter(self):
+        to_world, to_local, project, axes, th = self._ps_space()
+        variants = patch_solver.pole_variants(self.rfcontext.rftarget.bme, self.ps_input, self._ps_settings(),
+                                              to_world=to_world, to_local=to_local, project=project,
+                                              mirror_axes=axes, mirror_threshold=th)
+        self._ps_pole_drag = {'saved': self.ps_params['offset'], 'variants': variants}
+        self.set_widget('hover')
+
+    @FSM.on_state('pole drag')
+    def pole_drag_main(self):
+        if self.actions.pressed('cancel'):
+            self.var_offset = self._ps_pole_drag['saved']
+            return 'main'
+        if self.actions.released('action'):
+            return 'main'
+        if not self.actions.mousemove: return
+        self.ps_pole_drag_to(self.actions.mouse)
+
+    def ps_pole_drag_to(self, xy):
+        '''The Offset whose nearest pole lies closest to the cursor (screen space) wins; the preview
+        re-solves only when that Offset changes. Returns True when it changed.'''
+        P2 = self.rfcontext.Point_to_Point2D
+        best = None
+        for off, pts in self._ps_pole_drag['variants']:
+            for w in pts:
+                p = P2(Point(w))
+                if p is None: continue
+                d = (Vec2D(p) - Vec2D(xy)).length
+                if best is None or d < best[0]: best = (d, off)
+        if best is None or best[1] == self.ps_params['offset']: return False
+        self.var_offset = best[1]
+        return True
 
     @FSM.on_state('corner drag', 'enter')
     def corner_drag_enter(self):
@@ -627,7 +692,7 @@ class PatchTool(RQTool):
         self.draw_corner_handles()
 
     @DrawCallbacks.on_draw('post2d')
-    @FSM.onlyinstate('corner drag')
+    @FSM.onlyinstate({'corner drag', 'pole drag'})
     def draw_corner_drag(self):
         gpustate.blend('ALPHA')
         CC_DRAW.stipple(pattern=[4, 4])
@@ -667,6 +732,13 @@ class PatchTool(RQTool):
                 is_drag = drag is not None and drag['b'] is b and drag['i'] == i
                 color = (0.3, 1.0, 0.45, 1.0) if is_drag else ((1.0, 1.0, 0.45, 1.0) if is_hot else (1.0, 0.85, 0.1, 1.0))
                 d.draw2D_point(p, color, radius=CORNER_HOT if (is_hot or is_drag) else CORNER_DOT, border=2.5, borderColor=(0, 0, 0, 0.9))
+        state = self._fsm.state
+        hot_pole = getattr(self, '_ps_hot_pole', None) if state == 'main' else None
+        for k, w in enumerate(self.ps_pole_points()):
+            p = P2(Point(w))
+            if p is None: continue
+            big = state == 'pole drag' or k == hot_pole
+            d.draw2D_point(p, (1.0, 0.3, 1.0, 1.0), radius=POLE_HOT if big else POLE_DOT, border=2.5, borderColor=(0, 0, 0, 0.9))
 
     def _clear_shapes(self):
         self.shapes = {'corners': []}

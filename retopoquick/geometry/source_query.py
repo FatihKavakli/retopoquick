@@ -474,7 +474,7 @@ class SourceIndex:
 
     def _xf(self, obj):
         '''(M, M^-1, M^-1 3x3, normal matrix, is_similarity, uniform scale) for the CURRENT matrix.'''
-        m = obj.matrix_world
+        m = obj.matrix_world.copy()        # copy: the RNA matrix is a live view, a stored one always compares equal
         cached = self._xforms.get(obj.name)
         if cached is None or cached[0] != m:
             minv = m.inverted_safe()

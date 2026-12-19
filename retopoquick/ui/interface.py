@@ -49,7 +49,7 @@ IDNAME_TO_TOOL = {i: n for i, n, _ in TOOLS}
 TOOL_TO_IDNAME = {n: i for i, n, _ in TOOLS}
 FALLBACK_TOOL = 'builtin.select_box'
 
-# options panel files (the tool's existing settings UI); Draw also shows its Alt Cut settings
+# options panel files (the tool's existing settings UI); Draw also shows its K Cut settings
 ROOT = Path(__file__).resolve().parent.parent          # (the add-on root)
 PANEL_FILES = {
     'PolyPen':    ['tools/draw/options.html', 'tools/knife/options.html'],
@@ -167,7 +167,7 @@ def _num(rest, name, default):
 def tool_controls(name):
     '''[(heading, kind, key, label, tooltip, extra)] of a tool, radios merged into one enum.'''
     cs = parse_panels(PANEL_FILES.get(name, []), [list(b) for b in BRUSH.get(name, [])])
-    return [(('Cut', *c[1:3], 'Automerge Cuts', *c[4:]) if c[2] == 'knife automerge' else c) for c in cs]   # (Alt Cut's own)
+    return [(('Cut', *c[1:3], 'Automerge Cuts', *c[4:]) if c[2] == 'knife automerge' else c) for c in cs]   # (K Cut's own)
 
 
 def parse_panels(files, out, skip=()):

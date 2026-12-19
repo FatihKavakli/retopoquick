@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
 
 '''
-RetopoQuick: How to Use. The guide ships inside the add-on (help/index.html, with one small page per
-tool that opens the guide at that tool) and opens in the system's web browser; no website needed.
+RetopoQuick: How to Use. The guide ships inside the add-on (help/index.html is the overview, help/<tool>.html
+the full page of each tool, sharing style.css and guide.js) and opens in the system's web browser; no website needed.
 '''
 
 from pathlib import Path

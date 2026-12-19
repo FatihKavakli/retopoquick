@@ -58,9 +58,9 @@ def driver():
     with bpy.context.temp_override(window=win, area=area, region=region):
         r = bpy.ops.retopoquick.retopology_view()
     yield 0.3
-    record('Retopology View on: Solid with object colors, the Retopology overlay; sources dark, the retopology mesh orange and in front',
+    record('Retopology View on: Solid with object colors, the Retopology overlay; sources dark, the retopology mesh orange, not in front',
            'FINISHED' in r and sp.shading.type == 'SOLID' and sp.shading.color_type == 'OBJECT' and sp.overlay.show_retopology
-           and close(src.color, R.DARK) and close(tgt.color, R.target_color()) and tgt.show_in_front,
+           and close(src.color, R.DARK) and close(tgt.color, R.target_color()) and not tgt.show_in_front,
            {'shading': (sp.shading.type, sp.shading.color_type), 'retopology overlay': sp.overlay.show_retopology})
     # the header button shows it on (the operator's depress state reads the scene)
     record('the header / panel button shows the state', R.is_on(bpy.context.scene), {})

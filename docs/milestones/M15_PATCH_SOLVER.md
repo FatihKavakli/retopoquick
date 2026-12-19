@@ -273,7 +273,7 @@ Against `m14_baseline.json`, no other status changes; 26 B and 49 G tests were a
 
 ## 9. Unsupported / limitations
 
-- **Corners and poles are not draggable.** Ctrl LMB toggles corners (RF3 behaviour). Pole control points are drawn but cannot be dragged.
+- **Corners and poles are draggable.** A corner slides along the boundary; a pole drag picks the Offset whose 3-to-1 transition puts a pole nearest the cursor (`patch_solver.pole_variants`, one boundary period, at most 64 offsets). Poles of an inset ring are fixed at the corners.
 - **No inner n-gon solution is offered.** When all quads are impossible, the solver offers one triangle.
 - **No AutoFill on tapping F in other tools inside RF.** F in Patches fills. The AutoFill button and the Blender operator (Edge / Face menus, assignable to F by the user) exist; existing keymaps were not changed.
 - **No Blender redo panel inside a RetopoFlow session** (modal session, RF undo). The standalone operator has one.

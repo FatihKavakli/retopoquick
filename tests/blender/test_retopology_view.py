@@ -52,13 +52,27 @@ class TestRetopologyView(unittest.TestCase):
         R.turn_on(bpy.context)
         self.assertTrue(R.is_on(bpy.context.scene))
         self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.tgt.color, R.target_color())))
-        self.assertTrue(self.tgt.show_in_front)
+        self.assertFalse(self.tgt.show_in_front)
         self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.src.color, R.DARK)))
         R.turn_off(bpy.context)
         self.assertFalse(R.is_on(bpy.context.scene))
         self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.src.color, (0.3, 0.6, 0.9, 1.0))))
         self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(self.tgt.color, (0.2, 0.2, 0.2, 1.0))))
         self.assertFalse(self.tgt.show_in_front)
+
+    def test_surface_snapping_on_then_put_back(self):
+        R, ts = rv(), bpy.context.scene.tool_settings
+        ts.use_snap, ts.snap_elements, ts.use_snap_self, ts.use_snap_rotate = False, {'INCREMENT'}, True, False
+        R.turn_on(bpy.context)
+        self.assertTrue(ts.use_snap)
+        self.assertEqual(set(ts.snap_elements), {'FACE_NEAREST'})
+        self.assertFalse(ts.use_snap_self)
+        self.assertTrue(ts.use_snap_rotate)
+        R.turn_off(bpy.context)
+        self.assertFalse(ts.use_snap)
+        self.assertEqual(set(ts.snap_elements), {'INCREMENT'})
+        self.assertTrue(ts.use_snap_self)
+        self.assertFalse(ts.use_snap_rotate)
 
     def test_a_value_the_user_changed_meanwhile_is_kept(self):
         R = rv()

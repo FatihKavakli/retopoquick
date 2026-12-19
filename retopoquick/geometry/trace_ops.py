@@ -587,6 +587,73 @@ def extrude_t(bme, rail, start_index, points, *, spans, project, normal, to_worl
         return {'faces': faces, 'rows': vrows, 'connections': conn}
 
 
+def bridge_rows(rail0_world, a0, rail1_world, a1, points, *, spans, split_angle=60.0):
+    '''
+    World rows of a U / I bridge (row 0 = rail0, last row = rail1) and the bridged column range.
+    The stroke runs from rail0[a0] to rail1[a1]; rail1 runs the same way as rail0. Column c pairs
+    rail0[a0 + c] with rail1[a1 + c] over the columns both rails have; each row follows the stroke
+    and blends the two rails' shapes. Returns (rows, lo, hi) with columns c in lo..hi.
+    '''
+    r0 = [Vector(p) for p in rail0_world]
+    r1 = [Vector(p) for p in rail1_world]
+    lo = -min(a0, a1)
+    hi = min(len(r0) - 1 - a0, len(r1) - 1 - a1)
+    if hi - lo < 1: raise StrokeError('bridge: the strips share no edge to bridge')
+    pts = distribute([r0[a0]] + [Vector(p) for p in points] + [r1[a1]], spans, split_angle=split_angle)
+    pts[0], pts[-1] = r0[a0].copy(), r1[a1].copy()
+    cols = range(lo, hi + 1)
+    d0 = [r0[a0 + c] - r0[a0] for c in cols]
+    d1 = [r1[a1 + c] - r1[a1] for c in cols]
+    n = len(pts) - 1
+    rows = []
+    for k, q in enumerate(pts):
+        t = k / n
+        rows.append([q + a.lerp(b, t) for a, b in zip(d0, d1)])
+    return rows, lo, hi
+
+
+def extrude_bridge(bme, rail0, a0, rail1, a1, points, *, spans, project, normal, to_world, to_local,
+                   split_angle=60.0, shift=0):
+    '''
+    U / I strip: the stroke joins rail0[a0] to rail1[a1] (two separate selected edge strips) and
+    `spans` rows of quads bridge them. U: both anchors are strip ends; I: anywhere on the strips.
+    rail1 is reversed when it runs against rail0. `shift` slides rail1's anchor along it (Alt Scroll),
+    clamped so at least one column stays bridged. Returns {'faces', 'rows', 'anchor', 'shift'}, anchor:
+    the column index in the rows that the stroke runs along, shift: the shift used.
+    '''
+    rail0 = [mesh_ops.unwrap(v) for v in rail0]
+    rail1 = [mesh_ops.unwrap(v) for v in rail1]
+    if len(rail0) < 2 or len(rail1) < 2: raise StrokeError('bridge: select two edge strips')
+    if set(rail0) & set(rail1): raise StrokeError('bridge: the stroke must join two separate edge strips')
+    r0 = [Vector(to_world(v.co)) for v in rail0]
+    r1 = [Vector(to_world(v.co)) for v in rail1]
+    if a0 in (0, len(r0) - 1) and a1 in (0, len(r1) - 1):
+        same = (a0 == 0) == (a1 == 0)                     # U: both strips leave their anchors the same way
+    else:
+        same = (r0[-1] - r0[0]).dot(r1[-1] - r1[0]) >= 0
+    if not same:
+        rail1, r1, a1 = rail1[::-1], r1[::-1], len(rail1) - 1 - a1
+    def bridged(b): return 0 <= b < len(r1) and min(len(r0) - 1 - a0, len(r1) - 1 - b) + min(a0, b) >= 1
+    while shift and not bridged(a1 + shift): shift -= 1 if shift > 0 else -1
+    if shift:
+        # bend the stroke gradually towards the new anchor (a jump at its end would leave a kink)
+        delta, n = r1[a1 + shift] - r1[a1], len(points) + 1
+        points = [Vector(p) + delta * ((i + 1) / n) for i, p in enumerate(points)]
+        a1 += shift
+    rows, lo, hi = bridge_rows(r0, a0, r1, a1, points, spans=spans, split_angle=split_angle)
+    with mesh_ops.transaction(bme, 'Strokes bridge'):
+        vrows = [rail0[a0 + lo:a0 + hi + 1]]
+        vrows += [_place(bme, row, project=project, to_world=to_world, to_local=to_local, snap_tol=0.0)
+                  for row in rows[1:-1]]
+        vrows.append(rail1[a1 + lo:a1 + hi + 1])
+        faces = []
+        for j in range(len(vrows) - 1):
+            for i in range(hi - lo):
+                faces.append(_face(bme, [vrows[j][i], vrows[j][i + 1], vrows[j + 1][i + 1], vrows[j + 1][i]]))
+        _orient(faces, normal, to_world)
+        return {'faces': faces, 'rows': vrows, 'anchor': -lo, 'shift': shift}
+
+
 def extrude_loop(bme, loop, points, *, loops=1, project, normal, to_world, to_local, smoothing=0.0,
                  spacing=0.0, circle=0.0):
     '''

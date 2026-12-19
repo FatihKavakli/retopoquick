@@ -25,6 +25,7 @@ from mathutils import Vector, Matrix
 from mathutils.kdtree import KDTree
 
 from ...core.tool import RQTool
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.brush_falloff import RQWidget_BrushFalloff_Factory
 
@@ -40,14 +41,14 @@ from ...geometry import sculpt_brush as tweak_brush
 from ...geometry import relax_solver
 
 
-class RelaxTool(RQTool):
+class RelaxTool(RQTool, Draw_LoopCut):
     name        = 'Relax'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'relax.md'
     shortcut    = 'relax tool'
     quick_shortcut = 'relax quick'
-    statusbar_states = {'relax': 'Relaxing: release to finish\t{{cancel}} Cancel the stroke'}
+    statusbar_states = {'relax': 'Relaxing: release to finish\t{{cancel}} Cancel the stroke', **LC_STATUSBAR}
     statusbar   = '{{brush}} Relax\t{{brush alt}} Relax selection\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
 
     RQWidget_Default      = RQWidget_Default_Factory.create()
@@ -107,6 +108,8 @@ class RelaxTool(RQTool):
             self.set_widget('brushstroke')
         else:
             self.set_widget('default')
+
+        if (lc := self.lc_start()): return lc
 
         if self.rfcontext.actions.pressed(['brush', 'brush alt'], unpress=False):
             self.sel_only = self.rfcontext.actions.using('brush alt')

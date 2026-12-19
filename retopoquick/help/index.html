@@ -8,173 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
-<style>
-/* Layout: a Blender-like workspace. Sticky tool index on the left (desktop), steps on the right;
-   each tool is a panel with its picture slot first, then short steps, then its keys. */
-:root {
-  --bg: #f4f3f1;
-  --panel: #ffffff;
-  --ink: #1f2023;
-  --muted: #5d6068;
-  --line: #dcdad6;
-  --accent: #d9650b;          /* RetopoQuick orange */
-  --accent-ink: #ffffff;
-  --accent-soft: #fbe7d6;
-  --slot: #ecebe8;
-  --key: #f1f0ee;
-  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #1d1e21; --panel: #26272b; --ink: #e8e7e4; --muted: #a3a5ab; --line: #393b40;
-    --accent: #f08a2b; --accent-ink: #1d1e21; --accent-soft: #3a2a1c; --slot: #2e3034; --key: #34363b;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #1d1e21; --panel: #26272b; --ink: #e8e7e4; --muted: #a3a5ab; --line: #393b40;
-  --accent: #f08a2b; --accent-ink: #1d1e21; --accent-soft: #3a2a1c; --slot: #2e3034; --key: #34363b;
-  color-scheme: dark;
-}
-
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-img { max-width: 100%; }
-[hidden] { display: none !important; }
-body {
-  background: var(--bg); color: var(--ink);
-  font-family: var(--font-body); font-size: 16px; line-height: 1.6;
-}
-html[data-lang="en"] .tr, html[data-lang="tr"] .en { display: none !important; }
-
-.wrap {
-  max-width: 1180px; margin: 0 auto;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-}
-
-/* header */
-header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
-header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
-.brand img { height: 34px; width: auto; display: block; }
-.brand .logo-on-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand .logo-on-light { display: none; }
-  :root:not([data-theme="light"]) .brand .logo-on-dark { display: block; }
-}
-:root[data-theme="dark"] .brand .logo-on-light { display: none; }
-:root[data-theme="dark"] .brand .logo-on-dark { display: block; }
-.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.lang button {
-  font: 600 0.8rem var(--font-body); letter-spacing: 0.06em; padding: 7px 14px;
-  background: transparent; color: var(--muted); border: 0; cursor: pointer;
-}
-.lang button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.lang button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* intro */
-.intro { padding-block: 48px 32px; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; }
-.intro h1 { font-family: var(--font-display); font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 14px; text-wrap: balance; }
-.intro h1 em { font-style: normal; color: var(--accent); }
-.intro p { color: var(--muted); max-width: 52ch; margin: 0 0 10px; font-size: 1.05rem; }
-.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding: 0; list-style: none; }
-.facts li { font-size: 0.8rem; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); }
-
-/* body grid */
-.layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; padding-block: 8px 64px; }
-nav.index { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); align-self: start; }
-nav.index h2 { font: 600 0.72rem var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 8px; }
-nav.index ol { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 2px; }
-nav.index a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 0.92rem; }
-nav.index a:hover { background: var(--slot); }
-
-main { min-width: 0; display: grid; gap: 56px; }
-section > h2 { font-family: var(--font-display); font-size: 1.6rem; letter-spacing: -0.015em; margin: 0 0 6px; text-wrap: balance; }
-section > p.lead { color: var(--muted); margin: 0 0 22px; max-width: 65ch; }
-
-.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
-.steps > li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; }
-.steps > li::before {
-  content: counter(step); width: 30px; height: 30px; border-radius: 50%;
-  background: var(--accent); color: var(--accent-ink); font: 600 0.85rem var(--font-display);
-  display: grid; place-items: center;
-}
-.steps > li > div { padding-top: 3px; }
-
-/* tool panels */
-.tools { display: grid; gap: 28px; }
-.tool { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.tool-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 18px 22px 0; }
-.tool-head h3 { font-family: var(--font-display); font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
-.tool-head .what { color: var(--muted); margin: 0; }
-/* the tool's toolbar icon, on Blender's dark toolbar tile in both themes (it is orange and white) */
-.tool-icon { width: 44px; height: 44px; padding: 5px; border-radius: 8px; background: #2b2b2b; align-self: center; flex: none; }
-nav.index a .nav-icon { width: 22px; height: 22px; padding: 2px; border-radius: 5px; background: #2b2b2b; vertical-align: -6px; margin-right: 8px; }
-.mode { font: 600 0.7rem var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin: 14px 0 6px; }
-.tool-body h4 + .mode { margin-top: 0; }
-.tool-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; padding: 18px 22px 22px; }
-/* in a tool panel the recording runs the full width, the text sits under it */
-.tool .tool-body { grid-template-columns: minmax(0, 1fr); }
-.tool-body > div:empty { display: none; }
-.tool-body h4 { font: 600 0.72rem var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 10px; }
-.tool-body ul.do { margin: 0 0 18px; padding-left: 1.1em; display: grid; gap: 6px; }
-.tool-body ul.do li::marker { color: var(--accent); }
-
-/* keys */
-table.keys { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-table.keys td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
-table.keys td:first-child { white-space: nowrap; padding-right: 14px; width: 1%; }
-kbd {
-  font: 500 0.78rem var(--font-mono); padding: 2px 7px; border-radius: 5px;
-  background: var(--key); border: 1px solid var(--line); border-bottom-width: 2px; color: var(--ink); white-space: nowrap;
-}
-.plus { color: var(--muted); font-size: 0.75rem; margin: 0 2px; }
-
-/* media slots */
-figure.media { margin: 0; min-width: 0; }
-/* never stretched past its own pixels; click opens it large */
-figure.media img, figure.media video { display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
-dialog.zoom { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; }
-dialog.zoom::backdrop { background: rgba(0, 0, 0, 0.82); }
-dialog.zoom img, dialog.zoom video { display: block; max-width: 96vw; max-height: 96vh; width: auto; height: auto; border-radius: 8px; cursor: zoom-out; }
-.slot {
-  aspect-ratio: 16 / 10; max-width: 100%; border-radius: 8px; border: 2px dashed var(--line); background: var(--slot);
-  display: grid; place-content: center; gap: 6px; text-align: center; padding: 16px; color: var(--muted);
-}
-.slot code { font: 500 0.85rem var(--font-mono); color: var(--accent); word-break: break-all; }
-.slot span { font-size: 0.82rem; max-width: 36ch; }
-figure.media figcaption { font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
-.media-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 18px; }
-
-/* extras */
-.extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px; }
-.extra { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; align-content: start; }
-.extra h3 { font-family: var(--font-display); font-size: 1.12rem; margin: 0; }
-.extra p { margin: 0; color: var(--muted); }
-
-.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin-top: 18px; max-width: 70ch; }
-.faq { display: grid; gap: 10px; max-width: 75ch; }
-.faq details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
-.faq summary { cursor: pointer; font-weight: 600; }
-.faq details p { margin: 8px 0 0; color: var(--muted); }
-
-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
-footer .wrap { padding-block: 22px; }
-
-@media (max-width: 900px) {
-  .intro { grid-template-columns: 1fr; padding-block: 32px 20px; }
-  .layout { grid-template-columns: 1fr; gap: 24px; }
-  nav.index { position: static; }
-  nav.index ol { display: flex; flex-wrap: wrap; gap: 6px; }
-  nav.index a { background: var(--panel); border: 1px solid var(--line); }
-  .tool-body { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
@@ -220,16 +54,17 @@ footer .wrap { padding-block: 22px; }
     </ol>
     <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
     <ol>
-      <li><a href="#draw"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
-      <li><a href="#build"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
-      <li><a href="#trace"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
-      <li><a href="#contour"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
-      <li><a href="#patch"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
-      <li><a href="#sculpt"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
-      <li><a href="#relax"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
+      <li><a href="draw.html"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="build.html"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="trace.html"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="contour.html"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="patch.html"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="sculpt.html"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="relax.html"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
     </ol>
     <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
     <ol>
+      <li><a href="#cheatsheet"><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></a></li>
       <li><a href="#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
       <li><a href="#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
     </ol>
@@ -293,7 +128,6 @@ footer .wrap { padding-block: 22px; }
       <p class="lead tr">Her araç modelinin yüzeyinde çalışır. Çoğu araç <kbd>Ctrl</kbd> + tık ya da sürükleme ile oluşturur.</p>
 
       <div class="tools">
-        <!-- Draw -->
         <article class="tool" id="draw">
           <div class="tool-head"><img class="tool-icon" src="icons/draw.png" alt="" width="44" height="44"><h3>Draw</h3>
             <p class="what en">Place vertices one by one. Best for faces, details and small fixes.</p>
@@ -313,8 +147,12 @@ footer .wrap { padding-block: 22px; }
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
               <table class="keys"><tbody>
                 <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add a vertex</span><span class="tr">Vertex ekle</span></td></tr>
-                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Over quads: add an edge loop, drag to slide it</span><span class="tr">Dörtgenlerin üstünde: kenar halkası ekle, sürükleyip kaydır</span></td></tr>
-                <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Cut across faces</span><span class="tr">Yüzlerin içinden kes</span></td></tr>
+                <tr><td><kbd>Click</kbd></td><td><span class="en">Select</span><span class="tr">Seç</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection</span><span class="tr">Seçime ekle</span></td></tr>
+                <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender)</span><span class="tr">Kenar halkası seç (Blender)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge ring (Blender)</span><span class="tr">Kenar halkası şeridi (ring) seç (Blender)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
+                <tr><td><kbd>K</kbd></td><td><span class="en">Cut: clicks cut across faces; Esc, Enter or K goes back to Draw</span><span class="tr">Kesme: tıklamalar yüzleri keser; Esc, Enter ya da K ile Draw'a dön</span></td></tr>
                 <tr><td><kbd>Drag</kbd></td><td><span class="en">Move what is under the mouse</span><span class="tr">Farenin altındakini taşı</span></td></tr>
                 <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
               </tbody></table>
@@ -322,14 +160,14 @@ footer .wrap { padding-block: 22px; }
           </div>
           <div class="tool-body" style="padding-top:0">
             <figure class="media" data-file="media/11-draw-loop-cut.mp4" data-w="1280" data-h="686">
-              <span class="en" data-desc>Shift over quads: an edge loop is added. Alt: a cut.</span>
-              <span class="tr" data-desc>Dörtgenlerin üstünde Shift: kenar halkası eklenir. Alt: kesme.</span>
+              <span class="en" data-desc>Ctrl R over quads: an edge loop is added. K: a cut.</span>
+              <span class="tr" data-desc>Dörtgenlerin üstünde Ctrl R: kenar halkası eklenir. K: kesme.</span>
             </figure>
             <div></div>
           </div>
+          <p class="more"><a href="draw.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Build -->
         <article class="tool" id="build">
           <div class="tool-head"><img class="tool-icon" src="icons/build.png" alt="" width="44" height="44"><h3>Build</h3>
             <p class="what en">Draw a curve or a line and get a strip of quads. Fast for big shapes.</p>
@@ -369,6 +207,7 @@ footer .wrap { padding-block: 22px; }
                 <tr><td><kbd>F</kbd></td><td><span class="en">Strip width (Brush, or a pen strip that attaches to nothing)</span><span class="tr">Şerit genişliği (Brush ya da hiçbir şeye bağlanmayan kalem şeridi)</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Paint-select quads under the mouse</span><span class="tr">Farenin geçtiği dörtgenleri boyayarak seç</span></td></tr>
                 <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
               </tbody></table>
             </div>
           </div>
@@ -379,9 +218,9 @@ footer .wrap { padding-block: 22px; }
             </figure>
             <div></div>
           </div>
+          <p class="more"><a href="build.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Trace -->
         <article class="tool" id="trace">
           <div class="tool-head"><img class="tool-icon" src="icons/trace.png" alt="" width="44" height="44"><h3>Trace</h3>
             <p class="what en">Trace a path to make a row of edges. Bridge two rows into faces.</p>
@@ -401,12 +240,13 @@ footer .wrap { padding-block: 22px; }
               <table class="keys"><tbody>
                 <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Trace an edge strip</span><span class="tr">Kenar dizisi çiz</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az bölüm</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
               </tbody></table>
             </div>
           </div>
+          <p class="more"><a href="trace.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Contour -->
         <article class="tool" id="contour">
           <div class="tool-head"><img class="tool-icon" src="icons/contour.png" alt="" width="44" height="44"><h3>Contour</h3>
             <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
@@ -431,9 +271,9 @@ footer .wrap { padding-block: 22px; }
               </tbody></table>
             </div>
           </div>
+          <p class="more"><a href="contour.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Patch -->
         <article class="tool" id="patch">
           <div class="tool-head"><img class="tool-icon" src="icons/patch.png" alt="" width="44" height="44"><h3>Patch</h3>
             <p class="what en">Fill a closed hole with clean quads. You choose the layout before it is made.</p>
@@ -459,12 +299,13 @@ footer .wrap { padding-block: 22px; }
                 <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Flow direction</span><span class="tr">Akış yönü</span></td></tr>
                 <tr><td><kbd>Drag</kbd></td><td><span class="en">Move a corner along the border</span><span class="tr">Köşeyi sınır boyunca taşı</span></td></tr>
                 <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Make a point a corner, or not</span><span class="tr">Bir noktayı köşe yap ya da kaldır</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
               </tbody></table>
             </div>
           </div>
+          <p class="more"><a href="patch.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Sculpt -->
         <article class="tool" id="sculpt">
           <div class="tool-head"><img class="tool-icon" src="icons/sculpt.png" alt="" width="44" height="44"><h3>Sculpt</h3>
             <p class="what en">Push your new mesh around with a brush. It stays on the surface.</p>
@@ -488,12 +329,13 @@ footer .wrap { padding-block: 22px; }
                 <tr><td><kbd>F</kbd></td><td><span class="en">Brush size</span><span class="tr">Fırça boyutu</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Brush strength</span><span class="tr">Fırça gücü</span></td></tr>
                 <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Brush softness</span><span class="tr">Fırça yumuşaklığı</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
               </tbody></table>
             </div>
           </div>
+          <p class="more"><a href="sculpt.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
 
-        <!-- Relax -->
         <article class="tool" id="relax">
           <div class="tool-head"><img class="tool-icon" src="icons/relax.png" alt="" width="44" height="44"><h3>Relax</h3>
             <p class="what en">Brush over messy spots to even out the spacing. The shape stays on the model.</p>
@@ -514,11 +356,29 @@ footer .wrap { padding-block: 22px; }
                 <tr><td><kbd>Drag</kbd></td><td><span class="en">Relax</span><span class="tr">Gevşet</span></td></tr>
                 <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Relax the selection only</span><span class="tr">Sadece seçimi gevşet</span></td></tr>
                 <tr><td><kbd>F</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>F</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>F</kbd></td><td><span class="en">Size, strength, softness</span><span class="tr">Boyut, güç, yumuşaklık</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
               </tbody></table>
             </div>
           </div>
+          <p class="more"><a href="relax.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
         </article>
       </div>
+    </section>
+
+    <!-- ============================================================ cheat sheet -->
+    <section id="cheatsheet">
+      <h2><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></h2>
+      <p class="lead en">These keys work the same in most tools. Each tool page lists its own keys too.</p>
+      <p class="lead tr">Bu tuşlar çoğu araçta aynı çalışır. Her aracın sayfasında kendi tuşları da var.</p>
+      <table class="keys"><tbody>
+        <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd> / <kbd>Drag</kbd></td><td><span class="en">Create (vertex, strip, stroke, patch)</span><span class="tr">Oluştur (vertex, şerit, çizgi, yama)</span></td></tr>
+        <tr><td><kbd>Click</kbd></td><td><span class="en">Select</span><span class="tr">Seç</span></td></tr>
+        <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection</span><span class="tr">Seçime ekle</span></td></tr>
+        <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender)</span><span class="tr">Kenar halkası seç (Blender)</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Add an edge loop and slide it (all tools except Contour)</span><span class="tr">Kenar halkası ekle ve kaydır (Contour hariç tüm araçlar)</span></td></tr>
+        <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Z</kbd></td><td><span class="en">Undo (Blender)</span><span class="tr">Geri al (Blender)</span></td></tr>
+      </tbody></table>
     </section>
 
     <!-- ============================================================ helpers -->
@@ -622,79 +482,6 @@ footer .wrap { padding-block: 22px; }
   </div>
 </footer>
 
-<script>
-(function () {
-  // language: saved choice, else the browser's language
-  var root = document.documentElement;
-  var saved = null;
-  try { saved = localStorage.getItem('rq-guide-lang'); } catch (e) {}
-  var nav = (navigator.language || 'en').toLowerCase();
-  setLang(saved || (nav.indexOf('tr') === 0 ? 'tr' : 'en'));
-  function setLang(l) {
-    root.setAttribute('data-lang', l);
-    root.setAttribute('lang', l);
-    document.querySelectorAll('[data-set-lang]').forEach(function (b) {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-set-lang') === l));
-    });
-    try { localStorage.setItem('rq-guide-lang', l); } catch (e) {}
-  }
-  document.querySelectorAll('[data-set-lang]').forEach(function (b) {
-    b.addEventListener('click', function () { setLang(b.getAttribute('data-set-lang')); });
-  });
-
-  var zoom = document.createElement('dialog'), zoomImg = document.createElement('img');
-  var zoomVid = document.createElement('video');
-  zoomVid.muted = true; zoomVid.loop = true; zoomVid.autoplay = true; zoomVid.playsInline = true;
-  zoom.className = 'zoom';
-  zoom.appendChild(zoomImg);
-  zoom.appendChild(zoomVid);
-  zoom.addEventListener('click', function () { zoom.close(); });
-  zoom.addEventListener('close', function () { zoomVid.pause(); zoomVid.removeAttribute('src'); zoomVid.load(); });
-  document.body.appendChild(zoom);
-
-  // media: the picture if its file is there, otherwise a slot that names the file to add
-  document.querySelectorAll('figure.media').forEach(function (fig) {
-    var file = fig.getAttribute('data-file');
-    var descs = Array.prototype.slice.call(fig.querySelectorAll('[data-desc]'));
-    // a video (the animations: MP4, playing like a GIF) or a picture
-    var isVideo = /\.mp4$/i.test(file);
-    var img = document.createElement(isVideo ? 'video' : 'img');
-    if (isVideo) {
-      img.muted = true; img.loop = true; img.autoplay = true; img.playsInline = true;
-      img.setAttribute('muted', ''); img.setAttribute('playsinline', '');
-      img.preload = 'auto';
-      img.setAttribute('aria-label', descs.length ? descs[0].textContent : file);
-    } else {
-      img.loading = 'lazy';
-      img.alt = descs.length ? descs[0].textContent : file;
-    }
-    var cap = document.createElement('figcaption');
-    descs.forEach(function (d) { d.removeAttribute('data-desc'); cap.appendChild(d); });
-    function slot() {
-      if (fig.querySelector('.slot')) return;
-      img.remove();
-      var s = document.createElement('div');
-      s.className = 'slot';
-      var c = document.createElement('code'); c.textContent = file;
-      s.appendChild(c);
-      var kind = document.createElement('span');
-      kind.textContent = isVideo ? 'MP4' : /\.gif$/i.test(file) ? 'GIF' : 'PNG';
-      s.appendChild(kind);
-      fig.insertBefore(s, cap);
-    }
-    img.addEventListener('error', slot);
-    if (fig.dataset.w) { img.width = fig.dataset.w; img.height = fig.dataset.h; }
-    img.addEventListener('click', function () {
-      zoomImg.hidden = isVideo; zoomVid.hidden = !isVideo;
-      if (isVideo) { zoomVid.src = img.src; zoomVid.play(); }
-      else { zoomImg.src = img.src; zoomImg.alt = img.alt; }
-      zoom.showModal();
-    });
-    img.src = file;
-    fig.appendChild(img);
-    fig.appendChild(cap);
-  });
-})();
-</script>
+<script src="guide.js"></script>
 </body>
 </html>

@@ -278,6 +278,16 @@ class TestAcceptance(Base):
         self.assertTrue(any(x.valid for x in sols2))
         self.commit(bm, s, pin)
 
+    def test_15b_virtual_corners_terminate_for_every_offset(self):
+        vc = P()._virtual_corners
+        self.assertEqual(vc([2, 8, 15], 16, 4), [2, 8, 9, 15])    # froze Blender: offset pushed it onto 15
+        for m in range(4, 26):
+            for n in (1, 2, 3):
+                for start in range(m):
+                    corners = sorted({(start + k * (m // n)) % m for k in range(n)})
+                    for offset in range(12):
+                        self.assertEqual(len(set(vc(corners, m, offset))), 4, (m, corners, offset))
+
     def test_16_boundary_with_poles(self):
         bm, vs = grid(6, 6, holes={(i, j) for i in range(2, 4) for j in range(2, 4)})
         # a pole on the boundary: split a neighbouring quad into two (vertex with 5 edges)
@@ -503,6 +513,29 @@ class TestPatchControls(Base):
             self.assertTrue(all(v.co[k] * sign >= -1e-9 for f in new for v in f.verts), axis)
             self.assertEqual(T().check(bm, new, to_world=IDENT, mirror_axes=(axis,), mirror_threshold=1e-4), [], axis)
             bm.free()
+
+    def test_pole_variants_move_the_poles(self):
+        # 6 against 4 edges: a bridge with 3-to-1 poles; dragging a pole walks the Offset
+        bm, vs = grid(6, 1)
+        top = [bm.verts.new((i * 1.5, 5, 0)) for i in range(5)]
+        top2 = [bm.verts.new((i * 1.5, 6, 0)) for i in range(5)]
+        for i in range(4): bm.faces.new((top[i], top[i + 1], top2[i + 1], top2[i]))
+        bm.normal_update()
+        e0 = [O().edge_between(vs[(i, 1)], vs[(i + 1, 1)]) for i in range(6)]
+        e1 = [O().edge_between(top[i], top[i + 1]) for i in range(4)]
+        pin, sols, st = self.solve(bm, edges=e0 + e1, segments=4)
+        self.assertTrue(self.best(sols).quality['pole_points'])
+        before = (len(bm.verts), len(bm.faces), [tuple(v.co) for v in bm.verts])
+        vars_ = self.P.pole_variants(bm, pin, st, to_world=IDENT, to_local=IDENT, mirror_axes=(), mirror_threshold=1e-4)
+        self.assertEqual(before, (len(bm.verts), len(bm.faces), [tuple(v.co) for v in bm.verts]))
+        self.assertEqual(st.offset, 0)
+        self.assertGreaterEqual(len(vars_), 2, vars_)
+        self.assertEqual(len({off for off, _ in vars_}), len(vars_))
+        off, _ = vars_[1]
+        st.offset = off
+        s = self.best(self.P.solve(bm, pin, st, to_world=IDENT, to_local=IDENT))
+        self.commit(bm, s, pin)
+        bm.free()
 
 
 if __name__ == '__main__':

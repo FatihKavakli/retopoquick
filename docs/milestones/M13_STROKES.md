@@ -54,7 +54,7 @@ No defaults are given.
      - points are the world surface hits, optionally stabilized
      - connection vertices are kept for the replay
      - snap tolerance is ¼ span
-   - **U, L and C shapes keep RF3's code.**
+   - **U, L and C shapes:** originally kept RF3's code. Later ported: L / C route to `extrude_t` (the sweep from a strip end), U and I to `extrude_bridge` (a stroke between two selected strips; I bridges only the columns both have). `restroke` and RF3's `extrude_u` / `extrude_l` are removed.
    - **Counts after creation:** the existing Spans and Loops fields and count keys replay the operation with the new count (RF3's `undo_repush` pattern). Loop count is now computed from the stroke's distance (RF3: always 1).
    - **Equals strips** merge their sides into nearby boundary vertices when Automerge is on.
    - **The removed RF3 functions** (screen-space strip, cycle, cycle extrusion, Equals, and the T stub) are gone (RF3-015 fixed).
@@ -65,7 +65,7 @@ No defaults are given.
 
 ## Acceptance tests (actually executed)
 
-**B** (`test_stroke_ops.py`, 19 tests):
+**B** (`test_stroke_ops.py`, 22 tests, including U and I bridges and the bridge shift):
 
 | Scenario | Measured |
 |---|---|
@@ -118,7 +118,7 @@ Compared with M12: no regressions, no fixture or timing changes. The only status
 
 ## Limitations
 
-- **Not reimplemented:** U, L and C strips (RF3 code, screen-space spacing) and **I strip** (RF4's bridge with Alt+Scroll shift).
+- **Bridge shift direction** (Alt+Scroll after a U / I bridge, `extrude_bridge(shift=)`) follows the first strip's vertex order, so on some strips Alt+Wheel up slides the other way.
 - **Curve handles for Strokes are RF3's.** No Strokes-specific handle editing was added.
 - **Stabilize** is a moving average (window in spans); there is no time-based lazy mouse.
 - **Snapping to existing vertices** uses ¼ of the span as world tolerance. Very dense existing geometry under a stroke can be reused more often than intended.
@@ -134,4 +134,4 @@ Committed on `m13/strokes` and merged into `main` (fast-forward).
 
 ## Status: **COMPLETE**
 
-Every requested acceptance scenario is tested, including even distribution and snapping, at the B level and in a live session. Not implemented: the I/L/C/U strip shapes in world space, and Strokes-specific handle editing (see Limitations).
+Every requested acceptance scenario is tested, including even distribution and snapping, at the B level and in a live session. Not implemented: Strokes-specific handle editing (see Limitations).

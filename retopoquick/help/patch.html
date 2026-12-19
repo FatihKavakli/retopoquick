@@ -1,6 +1,187 @@
 <!doctype html>
-<!-- opens the guide at the Patch tool: a page of its own because some systems drop the "#patch" of a file address -->
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=index.html#patch">
-<title>RetopoQuick: Patch</title>
-<a href="index.html#patch">RetopoQuick: How to Use Patch</a>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RetopoQuick Guide: Patch</title>
+<meta name="description" content="How to use RetopoQuick, a retopology add-on for Blender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <img class="logo-on-light" src="brand/logo-dark-text.png" alt="RetopoQuick" width="147" height="34">
+      <img class="logo-on-dark" src="brand/logo-light-text.png" alt="RetopoQuick" width="147" height="34">
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" id="lang-tr" data-set-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="index" aria-label="Contents">
+    <h2><span class="en">Start</span><span class="tr">Başlangıç</span></h2>
+    <ol>
+      <li><a href="index.html#install"><span class="en">Install</span><span class="tr">Kurulum</span></a></li>
+      <li><a href="index.html#start"><span class="en">First steps</span><span class="tr">İlk adımlar</span></a></li>
+    </ol>
+    <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
+    <ol>
+      <li><a href="draw.html"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="build.html"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="trace.html"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="contour.html"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="patch.html" aria-current="page"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="sculpt.html"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="relax.html"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
+    </ol>
+    <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
+    <ol>
+      <li><a href="index.html#cheatsheet"><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></a></li>
+      <li><a href="index.html#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
+      <li><a href="index.html#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
+    </ol>
+  </nav>
+
+  <main>
+      <p class="crumb"><a href="index.html"><span class="en">‹ RetopoQuick Guide</span><span class="tr">‹ RetopoQuick Rehberi</span></a></p>
+      <div class="tools">
+        <!-- Patch -->
+        <article class="tool" id="patch">
+          <div class="tool-head"><img class="tool-icon" src="icons/patch.png" alt="" width="44" height="44"><h3>Patch</h3>
+            <p class="what en">Fill a closed hole with clean quads. You choose the layout before it is made.</p>
+            <p class="what tr">Kapalı bir deliği temiz dörtgenlerle doldur. Oluşmadan önce düzenini sen seçersin.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/16-patch.mp4" data-w="1280" data-h="686">
+              <span class="en" data-desc>Alt + click the hole's edge, see the preview, change it with the wheel, press F.</span>
+              <span class="tr" data-desc>Deliğin kenarına Alt + tık, önizlemeyi gör, tekerlekle değiştir, F'ye bas.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en"><kbd>Alt</kbd> + click an edge of the hole. Its border is selected.</li><li class="tr">Deliğin bir kenarına <kbd>Alt</kbd> + tıkla. Sınırı seçilir.</li>
+                <li class="en">A preview of the fill appears. Nothing is made yet.</li><li class="tr">Dolgunun önizlemesi görünür. Henüz hiçbir şey oluşmaz.</li>
+                <li class="en">Try other layouts, then press <kbd>F</kbd> to make it.</li><li class="tr">Başka düzenleri dene, sonra oluşturmak için <kbd>F</kbd>'ye bas.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>F</kbd> / <kbd>Enter</kbd></td><td><span class="en">Make the patch</span><span class="tr">Yamayı oluştur</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Next layout</span><span class="tr">Sonraki düzen</span></td></tr>
+                <tr><td><kbd>=</kbd> / <kbd>-</kbd></td><td><span class="en">More or fewer rings (density)</span><span class="tr">Daha çok ya da az halka (yoğunluk)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Smoothing</span><span class="tr">Yumuşatma</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Flow direction</span><span class="tr">Akış yönü</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move a corner along the border, or a magenta pole to move the transition</span><span class="tr">Köşeyi sınır boyunca, mor kutbu geçişi kaydırmak için taşı</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Make a point a corner, or not</span><span class="tr">Bir noktayı köşe yap ya da kaldır</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <section class="more-info">
+        <h2><span class="en">When to use it</span><span class="tr">Ne zaman kullanılır</span></h2>
+        <p class="en">Use Patch to close holes once the main loops are in place: the space between strips, the end of a finger, a cheek. It plans a clean quad layout and lets you pick before anything is made.</p><p class="tr">Ana halkalar yerleştikten sonra delikleri kapatmak için Patch'i kullan: şeritlerin arası, bir parmak ucu, bir yanak. Temiz bir dörtgen düzeni planlar ve bir şey oluşmadan önce seçmene izin verir.</p>
+        <h2><span class="en">Step by step</span><span class="tr">Adım adım</span></h2>
+        <ol class="steps">
+          <li><div class="en">Alt + click an edge of the hole: its whole border is selected and a preview appears.</div><div class="tr">Deliğin bir kenarına Alt + tıkla: tüm sınırı seçilir ve bir önizleme çıkar.</div></li>
+          <li><div class="en">Shift + wheel: try the next layout. = and -: more or fewer rings.</div><div class="tr">Shift + tekerlek: sonraki düzeni dene. = ve -: daha çok ya da daha az halka.</div></li>
+          <li><div class="en">Ctrl + wheel: smoothing. Ctrl + Alt + wheel: flow direction.</div><div class="tr">Ctrl + tekerlek: yumuşatma. Ctrl + Alt + tekerlek: akış yönü.</div></li>
+          <li><div class="en">Drag a corner along the border, or Ctrl + Shift + click a point to make it a corner or not. Drag a magenta pole to where the 3-to-1 transition should sit.</div><div class="tr">Bir köşeyi sınır boyunca sürükle ya da bir noktayı köşe yapmak/kaldırmak için Ctrl + Shift + tıkla. 3'e 1 geçişin nerede olacağını seçmek için mor kutbu sürükle.</div></li>
+          <li><div class="en">Press F or Enter to make the patch.</div><div class="tr">Yamayı oluşturmak için F ya da Enter'a bas.</div></li>
+        </ol>
+        <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
+        <ul class="do">
+          <li class="en">Holes with an even number of border edges give the cleanest all-quad results.</li><li class="tr">Sınır kenar sayısı çift olan delikler en temiz, tamamen dörtgen sonucu verir.</li>
+          <li class="en">Split Angle sets which border points count as corners; lower it if a corner you want is not found.</li><li class="tr">Split Angle hangi sınır noktalarının köşe sayılacağını belirler; istediğin köşe bulunmuyorsa düşür.</li>
+          <li class="en">Smart Fill (in the sidebar) shows a ghost fill when you hover an empty region; double-click it to make it.</li><li class="tr">Smart Fill (yan panelde) boş bir bölgenin üstüne gelince hayalet bir dolgu gösterir; oluşturmak için çift tıkla.</li>
+        </ul>
+        <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
+        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
+        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
+        <table class="settings"><tbody>
+          <tr class="group"><th colspan="2"><span class="en">Patch</span><span class="tr">Yama</span></th></tr>
+          <tr><td><b>Split Angle</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Points on the hole border where the edges turn sharper than this (degrees) are corners of the patch. Lower: more corners.</span><span class="tr">Delik sınırında kenarların bundan keskin döndüğü noktalar (derece) yamanın köşeleridir. Düşük değer: daha çok köşe.</span> <span class="range">0 – 180</span></td></tr>
+        </tbody></table>
+        <!-- deep -->
+        <h2><span class="en">Every key</span><span class="tr">Her tuş</span></h2>
+        <h3><span class="en">In this tool</span><span class="tr">Bu araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Click</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select the border edges of the hole or the strips to fill; the preview appears</span><span class="tr">Doldurulacak deliğin sınır kenarlarını ya da şeritleri seç; önizleme çıkar</span></td></tr>
+          <tr><td><kbd>F</kbd> <span class="plus">/</span> <kbd>Enter</kbd></td><td><span class="en">Create the patch</span><span class="tr">Yamayı oluştur</span></td></tr>
+          <tr><td><kbd>=</kbd> <span class="plus">/</span> <kbd>-</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>Up</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>Down</kbd></td><td><span class="en">Density: rings inside a hole, steps on an open border, segments for a bridge</span><span class="tr">Yoğunluk: delik içinde halkalar, açık sınırda basamaklar, köprüde segmentler</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Next / previous strategy</span><span class="tr">Sonraki / önceki strateji</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Flow: rotate the grid along the border</span><span class="tr">Akış: ızgarayı sınır boyunca döndür</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Smoothing of the new vertices only</span><span class="tr">Sadece yeni vertexlerin yumuşatılması</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">Transition: move where the extra vertices or the triangle sit</span><span class="tr">Geçiş: fazla vertexlerin ya da üçgenin yerini kaydır</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Drag a yellow corner along the border</span><span class="tr">Sarı bir köşeyi sınır boyunca sürükle</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Drag a magenta pole: the transition (Alt Wheel offset) jumps to the spot nearest the cursor; Esc puts it back. Poles of an inset ring sit on the corners and do not move</span><span class="tr">Mor kutbu sürükle: geçiş (Alt Tekerlek ofseti) imlece en yakın konuma atlar; Esc geri alır. İç halka kutupları köşelerde durur, kaymaz</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Turn a border vertex into a corner, or back</span><span class="tr">Bir sınır vertexini köşe yap ya da geri al</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop</span><span class="tr">Kenar halkası</span></td></tr>
+          <tr><td><kbd>Esc</kbd> <span class="plus">/</span> <kbd>Right click</kbd></td><td><span class="en">Cancel the preview</span><span class="tr">Önizlemeyi iptal et</span></td></tr>
+        </tbody></table>
+        <h3><span class="en">In every tool</span><span class="tr">Her araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Click</kbd></td><td><span class="en">Select what is under the mouse</span><span class="tr">Farenin altındakini seç</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection, or remove an already active element</span><span class="tr">Seçime ekle; zaten aktif olanı çıkarır</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select the shortest path to the clicked element (outside Patch)</span><span class="tr">Tıklanan öğeye en kısa yolu seç (Patch dışında)</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Box select over empty space; Shift adds, Ctrl removes</span><span class="tr">Boş alanda kutu seçimi; Shift ekler, Ctrl çıkarır</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender's own key)</span><span class="tr">Kenar halkası seç (Blender'ın kendi tuşu)</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge ring (Blender)</span><span class="tr">Kenar şeridi (ring) seç (Blender)</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add an edge loop to the selection (Blender)</span><span class="tr">Seçime kenar halkası ekle (Blender)</span></td></tr>
+          <tr><td><kbd>P</kbd></td><td><span class="en">Pin the selected vertices: brushes and relax leave them still</span><span class="tr">Seçili vertexleri iğnele: fırçalar ve relax onları oynatmaz</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin the selected vertices</span><span class="tr">Seçili vertexlerin iğnesini kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin every vertex</span><span class="tr">Tüm iğneleri kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>S</kbd></td><td><span class="en">Smooth the edge flow of the selection</span><span class="tr">Seçimin kenar akışını yumuşat</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>E</kbd> <span class="plus">/</span> <kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>E</kbd></td><td><span class="en">Mark / clear a seam on the selected edges</span><span class="tr">Seçili kenarlarda dikiş (seam) işaretle / kaldır</span></td></tr>
+          <tr><td><kbd>R</kbd></td><td><span class="en">Hold: the tool ring to switch tools. Tap: the tool's own R action, otherwise Blender's Rotate</span><span class="tr">Basılı tut: araç değiştirmek için araç halkası. Dokun: aracın kendi R işlevi, yoksa Blender'ın döndürmesi</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>C</kbd></td><td><span class="en">Show or hide the curve handles of the selection</span><span class="tr">Seçimin eğri tutamaçlarını göster / gizle</span></td></tr>
+          <tr><td><kbd>V</kbd></td><td><span class="en">Over a handle point: switch its type (Auto, Vector, Corner)</span><span class="tr">Bir tutamaç noktasının üstünde: tipini değiştir (Auto, Vector, Corner)</span></td></tr>
+          <tr><td><kbd>I</kbd> <span class="plus">/</span> <kbd>Double-click</kbd></td><td><span class="en">Over the curve: insert a handle point; the mesh does not move</span><span class="tr">Eğrinin üstünde: tutamaç noktası ekle; mesh kıpırdamaz</span></td></tr>
+          <tr><td><kbd>X</kbd> <span class="plus">/</span> <kbd>Del</kbd></td><td><span class="en">Over a handle point: remove it (elsewhere: Blender's Delete)</span><span class="tr">Tutamaç noktasının üstünde: sil (başka yerde: Blender'ın Delete'i)</span></td></tr>
+        </tbody></table>
+        <p class="en">Everything not listed here stays Blender's: S, X, Tab, Ctrl Z, menus, navigation and G (except in Draw). Change any key in Edit › Preferences › Keymap › RetopoQuick.</p><p class="tr">Burada olmayan her şey Blender'ındır: S, X, Tab, Ctrl Z, menüler, gezinme ve G (Draw hariç). Tuşları Edit › Preferences › Keymap › RetopoQuick altından değiştirebilirsin.</p>
+        <h2><span class="en">How it works</span><span class="tr">Nasıl çalışır</span></h2>
+        <ul class="do">
+          <li class="en">The selection is read as a shape: one corner vertex, a straight border, an L or C, a closed hole, two borders (bridge), closed loops in a row (loft) or selected n-gons.</li><li class="tr">Seçim bir şekil olarak okunur: tek köşe vertexi, düz sınır, L ya da C, kapalı delik, iki sınır (köprü), sıralı kapalı halkalar (loft) ya da seçili n-gonlar.</li>
+          <li class="en">Corners are found by the angle; you can drag or toggle them. Four sides with matching counts give a clean grid; unequal sides use 3-to-1 quad patterns, and an odd total needs one triangle (shown orange).</li><li class="tr">Köşeler açıdan bulunur; sürükleyebilir ya da açıp kapatabilirsin. Sayıları eşleşen dört kenar temiz bir ızgara verir; eşit olmayanlar 3'e 1 dörtgen desenleri kullanır, tek toplam bir üçgen ister (turuncu gösterilir).</li>
+          <li class="en">Concave, L, C and notched holes are split by chords from the inner corners and each part is solved on its own, so all quads stay possible.</li><li class="tr">İçbükey, L, C ve çentikli delikler iç köşelerden çizilen kirişlerle bölünür ve her parça ayrı çözülür; böylece hepsi dörtgen kalabilir.</li>
+          <li class="en">Every candidate is scored (aspect, poles, triangles, angles, distance to the surface); the best ones are built in a copy of the mesh and checked. An invalid one is red and cannot be created.</li><li class="tr">Her aday puanlanır (en-boy oranı, kutuplar, üçgenler, açılar, yüzeye mesafe); en iyileri mesh'in bir kopyasında kurulup denetlenir. Geçersiz olan kırmızıdır ve oluşturulamaz.</li>
+          <li class="en">Preview colors: new faces green, triangles and n-gons orange, poles magenta, corners yellow, the first side of the flow cyan.</li><li class="tr">Önizleme renkleri: yeni yüzler yeşil, üçgen ve n-gonlar turuncu, kutuplar mor, köşeler sarı, akışın ilk kenarı camgöbeği.</li>
+          <li class="en">Creating is one undo step; afterwards only the outer edges stay selected, ready for the next patch.</li><li class="tr">Oluşturmak tek bir geri alma adımıdır; sonra sadece dış kenarlar seçili kalır, sıradaki yama için hazır.</li>
+        </ul>
+        <h2><span class="en">Limits and troubleshooting</span><span class="tr">Sınırlar ve sorun giderme</span></h2>
+        <table class="settings"><tbody>
+          <tr class="group"><th><span class="en">Problem</span><span class="tr">Sorun</span></th><th><span class="en">Cause and fix</span><span class="tr">Neden ve çözüm</span></th></tr>
+          <tr><td><span class="en">The preview is red</span><span class="tr">Önizleme kırmızı</span></td><td><span class="en">The status bar says why. Try another strategy (Shift Wheel), move a corner, or change the density.</span><span class="tr">Durum çubuğu nedenini söyler. Başka bir strateji dene (Shift Teker), bir köşeyi kaydır ya da yoğunluğu değiştir.</span></td></tr>
+          <tr><td><span class="en">There is a triangle</span><span class="tr">Bir üçgen var</span></td><td><span class="en">The border has an odd number of edges, so all quads are impossible. Add one edge to the border (Ctrl R or Draw) and the triangle disappears.</span><span class="tr">Sınırın kenar sayısı tek; hepsi dörtgen olamaz. Sınıra bir kenar ekle (Ctrl R ya da Draw), üçgen kaybolur.</span></td></tr>
+          <tr><td><span class="en">Density does nothing in my hole</span><span class="tr">Yoğunluk deliğimde işe yaramıyor</span></td><td><span class="en">Rings need an even border of 8 or more edges without concave corners.</span><span class="tr">Halkalar, içbükey köşesi olmayan 8 ya da daha fazla kenarlı çift bir sınır ister.</span></td></tr>
+          <tr><td><span class="en">The grid runs the wrong way</span><span class="tr">Izgara yanlış yöne akıyor</span></td><td><span class="en">Ctrl Alt Wheel rotates the flow; on a perfectly regular hole some rotations look the same.</span><span class="tr">Ctrl Alt Teker akışı döndürür; tamamen düzenli bir delikte bazı dönüşler aynı görünür.</span></td></tr>
+          <tr><td><span class="en">A complex hole will not fill</span><span class="tr">Karmaşık bir delik dolmuyor</span></td><td><span class="en">Fill it in sections: cut it with Draw into two or three simpler holes first.</span><span class="tr">Bölüm bölüm doldur: önce Draw ile iki üç basit deliğe ayır.</span></td></tr>
+        </tbody></table>
+        <!-- /deep -->
+      </section> <!-- /more-info -->
+      <nav class="pager" aria-label="Tools">
+        <a href="contour.html">‹ Contour</a>
+        <a href="sculpt.html">Sculpt ›</a>
+      </nav>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span class="en">RetopoQuick is based on RetopoFlow by CG Cookie / Orange Turbine and is free software under the GNU GPL.</span>
+    <span class="tr">RetopoQuick, CG Cookie / Orange Turbine'in RetopoFlow'u temel alınarak yapılmıştır ve GNU GPL lisanslı özgür yazılımdır.</span>
+  </div>
+</footer>
+
+<script src="guide.js"></script>
+</body>
+</html>

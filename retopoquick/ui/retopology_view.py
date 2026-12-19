@@ -74,6 +74,10 @@ SPACE_SET = [('shading.type', 'SOLID'), ('shading.color_type', 'OBJECT'), ('shad
              ('overlay.show_floor', False), ('overlay.show_axis_x', False), ('overlay.show_axis_y', False),
              ('overlay.show_axis_z', False), ('overlay.show_extras', False), ('overlay.show_cursor', False),
              ('overlay.show_object_origins', False), ('overlay.show_retopology', True)]
+# scene snapping: moved, rotated or scaled vertices slide on the nearest source surface, never on the retopology mesh itself
+TOOL_SET = [('use_snap', True), ('snap_elements_base', set()), ('snap_elements_individual', {'FACE_NEAREST'}),
+            ('use_snap_self', False), ('use_snap_nonedit', True), ('use_snap_translate', True),
+            ('use_snap_rotate', True), ('use_snap_scale', True)]
 
 
 def target_color():
@@ -97,13 +101,42 @@ def _set(obj, path, value):
 
 
 def _plain(v):
+    if isinstance(v, (set, frozenset)): return sorted(v)
     return list(v) if hasattr(v, '__len__') and not isinstance(v, str) else v
+
+
+def _set_like(obj, path, value):
+    '''Set a property from a stored (list) value, back to a set for enum-flag properties.'''
+    _set(obj, path, set(value) if isinstance(_get(obj, path), (set, frozenset)) else value)
+
+
+def _tool_on(scene):
+    '''Turn on surface snapping, return what it was.'''
+    ts, before = scene.tool_settings, {}
+    for path, value in TOOL_SET:
+        try:
+            before[path] = _plain(_get(ts, path))
+            _set(ts, path, value)
+        except (AttributeError, TypeError):
+            pass
+    return before
+
+
+def _tool_off(scene, before):
+    '''Put back the snapping values that are still as the view set them.'''
+    ts = scene.tool_settings
+    for path, value in TOOL_SET:
+        if path not in before: continue
+        try:
+            if _same(_plain(_get(ts, path)), _plain(value)): _set_like(ts, path, before[path])
+        except (AttributeError, TypeError):
+            pass
 
 
 def turn_on(context):
     scene, window = context.scene, context.window
     targets = _targets(context)
-    saved = {'objects': {}, 'spaces': {}}
+    saved = {'objects': {}, 'spaces': {}, 'tool': _tool_on(scene)}
     for key, sp in _view_spaces(window):
         before = {}
         for path, value in SPACE_SET:
@@ -113,7 +146,8 @@ def turn_on(context):
             except AttributeError:
                 pass            # (an older Blender without the Retopology overlay)
         saved['spaces'][key] = before
-    objs = [(o, {'color': target_color(), 'show_in_front': True}) for o in targets]
+    # not In Front: that ignores the source's depth, so the far side shows and is selectable through it
+    objs = [(o, {'color': target_color()}) for o in targets]
     objs += [(o, {'color': DARK}) for o in _sources(targets)]
     for o, values in objs:
         before = {}
@@ -131,6 +165,9 @@ SPACE_DEFAULTS = {'shading.type': 'SOLID', 'shading.color_type': 'MATERIAL', 'sh
                   'overlay.show_floor': True, 'overlay.show_axis_x': True, 'overlay.show_axis_y': True,
                   'overlay.show_axis_z': False, 'overlay.show_extras': True, 'overlay.show_cursor': True,
                   'overlay.show_object_origins': True, 'overlay.show_retopology': False}
+TOOL_DEFAULTS = {'use_snap': False, 'snap_elements_base': ['INCREMENT'], 'snap_elements_individual': [],
+                 'use_snap_self': True, 'use_snap_nonedit': True, 'use_snap_translate': True,
+                 'use_snap_rotate': False, 'use_snap_scale': False}
 OBJECT_DEFAULTS = {'color': [1.0, 1.0, 1.0, 1.0], 'show_in_front': False}
 
 
@@ -154,6 +191,8 @@ def turn_off(context):
                 if _same(_get(sp, path), value): _set(sp, path, before[path])
             except AttributeError:
                 pass
+    tool = saved.get('tool') or {}
+    _tool_off(scene, TOOL_DEFAULTS if _stuck(tool, {k: _plain(v) for k, v in TOOL_SET}) else tool)
     for name, rec in saved.get('objects', {}).items():
         o = bpy.data.objects.get(name)
         if o is None: continue
@@ -215,10 +254,15 @@ def _watch():
 _OWNER = object()
 
 
+def _on_mode():
+    '''msgbus callback: msgbus requires None back, while the timer form returns its interval.'''
+    _watch()
+
+
 def _subscribe():
     '''At once on a mode change (Tab), not at the next timer tick.'''
     bpy.msgbus.clear_by_owner(_OWNER)
-    bpy.msgbus.subscribe_rna(key=(bpy.types.Object, 'mode'), owner=_OWNER, args=(), notify=_watch)
+    bpy.msgbus.subscribe_rna(key=(bpy.types.Object, 'mode'), owner=_OWNER, args=(), notify=_on_mode)
 
 
 @persistent

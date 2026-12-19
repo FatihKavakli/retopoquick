@@ -1,6 +1,192 @@
 <!doctype html>
-<!-- opens the guide at the Trace tool: a page of its own because some systems drop the "#trace" of a file address -->
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=index.html#trace">
-<title>RetopoQuick: Trace</title>
-<a href="index.html#trace">RetopoQuick: How to Use Trace</a>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RetopoQuick Guide: Trace</title>
+<meta name="description" content="How to use RetopoQuick, a retopology add-on for Blender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <img class="logo-on-light" src="brand/logo-dark-text.png" alt="RetopoQuick" width="147" height="34">
+      <img class="logo-on-dark" src="brand/logo-light-text.png" alt="RetopoQuick" width="147" height="34">
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" id="lang-tr" data-set-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="index" aria-label="Contents">
+    <h2><span class="en">Start</span><span class="tr">Başlangıç</span></h2>
+    <ol>
+      <li><a href="index.html#install"><span class="en">Install</span><span class="tr">Kurulum</span></a></li>
+      <li><a href="index.html#start"><span class="en">First steps</span><span class="tr">İlk adımlar</span></a></li>
+    </ol>
+    <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
+    <ol>
+      <li><a href="draw.html"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="build.html"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="trace.html" aria-current="page"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="contour.html"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="patch.html"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="sculpt.html"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="relax.html"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
+    </ol>
+    <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
+    <ol>
+      <li><a href="index.html#cheatsheet"><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></a></li>
+      <li><a href="index.html#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
+      <li><a href="index.html#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
+    </ol>
+  </nav>
+
+  <main>
+      <p class="crumb"><a href="index.html"><span class="en">‹ RetopoQuick Guide</span><span class="tr">‹ RetopoQuick Rehberi</span></a></p>
+      <div class="tools">
+        <!-- Trace -->
+        <article class="tool" id="trace">
+          <div class="tool-head"><img class="tool-icon" src="icons/trace.png" alt="" width="44" height="44"><h3>Trace</h3>
+            <p class="what en">Trace a path to make a row of edges. Bridge two rows into faces.</p>
+            <p class="what tr">Bir yol çizerek kenar dizisi oluştur. İki diziyi yüzlerle köprüle.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/14-trace.mp4" data-w="1280" data-h="686">
+              <span class="en" data-desc>Ctrl + drag: an edge strip. A second stroke next to it bridges the two.</span>
+              <span class="tr" data-desc>Ctrl + sürükle: kenar dizisi. Yanına ikinci bir çizgi ikisini köprüler.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd> and drag along the form.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup formun boyunca sürükle.</li>
+                <li class="en">Select an edge row and trace a second one: faces fill the space between.</li><li class="tr">Bir kenar dizisini seç ve ikincisini çiz: aradaki boşluk yüzlerle dolar.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Trace an edge strip</span><span class="tr">Kenar dizisi çiz</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az bölüm</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <section class="more-info">
+        <h2><span class="en">When to use it</span><span class="tr">Ne zaman kullanılır</span></h2>
+        <p class="en">Use Trace to draw rows of edges along the form and to bridge them into faces. It is the quickest way to fill the space between two loops.</p><p class="tr">Trace'i form boyunca kenar sıraları çizmek ve onları yüzlerle köprülemek için kullan. İki halka arasını doldurmanın en hızlı yolu.</p>
+        <h2><span class="en">Step by step</span><span class="tr">Adım adım</span></h2>
+        <ol class="steps">
+          <li><div class="en">Hold Ctrl and drag along the model: a row of edges.</div><div class="tr">Ctrl'yi tut ve model boyunca sürükle: bir kenar sırası.</div></li>
+          <li><div class="en">Shift + wheel: more or fewer segments on the last stroke.</div><div class="tr">Shift + tekerlek: son çizgide daha çok ya da daha az parça.</div></li>
+          <li><div class="en">With a row selected, draw a second stroke next to it: faces bridge the two.</div><div class="tr">Bir sıra seçiliyken yanına ikinci bir çizgi çiz: ikisi arasına yüzler köprülenir.</div></li>
+          <li><div class="en">Start a stroke on a border row to extrude a T strip from it.</div><div class="tr">Bir sınır sırasından başlayan çizgi, ondan bir T şeridi uzatır.</div></li>
+          <li><div class="en">A closed stroke makes a loop; turn on Circle to make it round.</div><div class="tr">Kapalı bir çizgi halka yapar; yuvarlak olması için Circle'ı aç.</div></li>
+        </ol>
+        <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
+        <ul class="do">
+          <li class="en">Span Insert Mode decides how many segments a stroke gets; Average matches the edges you already have.</li><li class="tr">Span Insert Mode bir çizginin kaç parça alacağını belirler; Average zaten olan kenarlarla eşleşir.</li>
+          <li class="en">Stroke snapping lets a stroke start and end exactly on nearby vertices.</li><li class="tr">Yakalama, çizginin tam yakındaki vertexlerde başlayıp bitmesini sağlar.</li>
+          <li class="en">Raise Stabilize if your strokes come out shaky.</li><li class="tr">Çizgilerin titrek çıkıyorsa Stabilize'ı yükselt.</li>
+        </ul>
+        <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
+        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
+        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
+        <table class="settings"><tbody>
+          <tr class="group"><th colspan="2"><span class="en">Brush</span><span class="tr">Fırça</span></th></tr>
+          <tr><td><b>Brush Size</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">The brush size in pixels; snapping and the Brush Size span mode use it. Change it in the view with F.</span><span class="tr">Fırça boyutu (piksel); yakalama ve Brush Size aralık modu bunu kullanır. Görünümde F ile değiştir.</span> <span class="range">1 – 500</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Span Insert Mode</span><span class="tr">Parça sayısı</span></th></tr>
+          <tr><td><b>Span Insert Mode</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">How many segments a new stroke gets. Shift + wheel changes the count after drawing.</span><span class="tr">Yeni bir çizginin kaç parçaya bölüneceği. Çizdikten sonra Shift + tekerlek sayıyı değiştirir.</span><ul class="opts"><li><b>Brush Size</b>: <span class="en">Segments about as long as the brush.</span><span class="tr">Fırça boyutu kadar uzun parçalar.</span></li><li><b>Fixed</b>: <span class="en">Always the same number of segments.</span><span class="tr">Her zaman aynı sayıda parça.</span></li><li><b>Average</b>: <span class="en">As long as the average selected edge (brush size when nothing is selected).</span><span class="tr">Seçili kenarların ortalaması kadar (seçim yoksa fırça boyutu).</span></li><li><b>Length</b>: <span class="en">A fixed length in scene units (Span length).</span><span class="tr">Sahne biriminde sabit uzunluk (Span length).</span></li></ul></td></tr>
+          <tr><td><b>Span length</b></td><td><span class="en">Distance between vertices in scene units, for the Length mode.</span><span class="tr">Length modu için vertexler arası mesafe (sahne birimi).</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Shape</span><span class="tr">Biçim</span></th></tr>
+          <tr><td><b>Split angle</b></td><td><span class="en">Corners sharper than this (degrees) stay as vertices; 180 rounds every corner.</span><span class="tr">Bundan keskin köşeler (derece) vertex olarak kalır; 180 tüm köşeleri yuvarlar.</span> <span class="range">1 – 180</span></td></tr>
+          <tr><td><b>Stabilize</b></td><td><span class="en">Smooths shaky hand movement (0 is off).</span><span class="tr">Titrek el hareketini yumuşatır (0 kapalı).</span> <span class="range">0 – 4</span></td></tr>
+          <tr><td><b>Smoothing</b></td><td><span class="en">When bridging, how much the loops in between are smoothed (0: straight lines).</span><span class="tr">Köprü kurarken aradaki halkaların ne kadar yumuşatıldığı (0: düz çizgiler).</span> <span class="range">0 – 1</span></td></tr>
+          <tr><td><b>Spacing</b></td><td><span class="en">When bridging, packs the loops in between closer together near both ends.</span><span class="tr">Köprü kurarken aradaki halkaları iki uca yakın yerlerde sıklaştırır.</span> <span class="range">0 – 1</span></td></tr>
+          <tr><td><b>Shape</b></td><td><span class="en">The shape of a T strip (a stroke that starts from a row of edges).</span><span class="tr">T şeridinin biçimi (bir kenar sırasından başlayan çizgi).</span><ul class="opts"><li><b>T: Flat</b>: <span class="en">All edges go out in a straight line.</span><span class="tr">Tüm kenarlar düz bir çizgide uzar.</span></li><li><b>T: Adapt</b>: <span class="en">The edges fan out to keep the curve.</span><span class="tr">Kenarlar eğriyi korumak için yelpaze gibi açılır.</span></li></ul></td></tr>
+          <tr><td><b>Circle</b></td><td><span class="en">Closed strokes and loop extrusions become perfect circles.</span><span class="tr">Kapalı çizgiler ve halka uzatmaları tam daire olur.</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Snap Stroke</span><span class="tr">Yakalama</span></th></tr>
+          <tr><td><b>Enable Stroke Snapping</b></td><td><span class="en">The start and end of a stroke snap to nearby vertices.</span><span class="tr">Çizginin başı ve sonu yakındaki vertexlere yapışır.</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Automerge</span><span class="tr">Otomatik birleştirme</span></th></tr>
+          <tr><td><b>Enable Automerge</b></td><td><span class="en">A vertex you drag onto another one merges with it.</span><span class="tr">Başka bir vertexin üstüne sürüklediğin vertex onunla birleşir.</span></td></tr>
+          <tr><td><b>Connect to neighbors</b></td><td><span class="en">The sides of an extruded strip connect to the boundary vertices next to it (dashed lines while drawing).</span><span class="tr">Uzatılan şeridin yanları yandaki sınır vertexlerine bağlanır (çizerken kesikli çizgiler).</span></td></tr>
+        </tbody></table>
+        <!-- deep -->
+        <h2><span class="en">Every key</span><span class="tr">Her tuş</span></h2>
+        <h3><span class="en">In this tool</span><span class="tr">Bu araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Draw a stroke: an edge strip, or a bridge to the selected edges</span><span class="tr">Çizgi çiz: bir kenar şeridi ya da seçili kenarlara köprü</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Scroll</kbd></td><td><span class="en">After a U / I bridge: slide the column pairing one step</span><span class="tr">U / I köprüsünden sonra: sütun eşleşmesini bir adım kaydır</span></td></tr>
+          <tr><td><kbd>F</kbd> <span class="plus">/</span> <kbd>]</kbd> <span class="plus">/</span> <kbd>[</kbd></td><td><span class="en">Brush size (used by the Brush count method)</span><span class="tr">Fırça boyutu (Brush sayı yöntemi kullanır)</span></td></tr>
+          <tr><td><kbd>=</kbd> <span class="plus">/</span> <kbd>-</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More / fewer spans in the last result</span><span class="tr">Son sonuçta daha çok / az parça (span)</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Q</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>`</kbd></td><td><span class="en">Pie menu: pick how the span count is chosen</span><span class="tr">Pasta menü: parça sayısının nasıl seçileceği</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop</span><span class="tr">Kenar halkası</span></td></tr>
+          <tr><td><kbd>Enter</kbd></td><td><span class="en">Confirm</span><span class="tr">Onayla</span></td></tr>
+          <tr><td><kbd>Esc</kbd> <span class="plus">/</span> <kbd>Right click</kbd></td><td><span class="en">Cancel</span><span class="tr">İptal</span></td></tr>
+        </tbody></table>
+        <h3><span class="en">In every tool</span><span class="tr">Her araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Click</kbd></td><td><span class="en">Select what is under the mouse</span><span class="tr">Farenin altındakini seç</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection, or remove an already active element</span><span class="tr">Seçime ekle; zaten aktif olanı çıkarır</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select the shortest path to the clicked element (outside Patch)</span><span class="tr">Tıklanan öğeye en kısa yolu seç (Patch dışında)</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Box select over empty space; Shift adds, Ctrl removes</span><span class="tr">Boş alanda kutu seçimi; Shift ekler, Ctrl çıkarır</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender's own key)</span><span class="tr">Kenar halkası seç (Blender'ın kendi tuşu)</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge ring (Blender)</span><span class="tr">Kenar şeridi (ring) seç (Blender)</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add an edge loop to the selection (Blender)</span><span class="tr">Seçime kenar halkası ekle (Blender)</span></td></tr>
+          <tr><td><kbd>P</kbd></td><td><span class="en">Pin the selected vertices: brushes and relax leave them still</span><span class="tr">Seçili vertexleri iğnele: fırçalar ve relax onları oynatmaz</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin the selected vertices</span><span class="tr">Seçili vertexlerin iğnesini kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin every vertex</span><span class="tr">Tüm iğneleri kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>S</kbd></td><td><span class="en">Smooth the edge flow of the selection</span><span class="tr">Seçimin kenar akışını yumuşat</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>E</kbd> <span class="plus">/</span> <kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>E</kbd></td><td><span class="en">Mark / clear a seam on the selected edges</span><span class="tr">Seçili kenarlarda dikiş (seam) işaretle / kaldır</span></td></tr>
+          <tr><td><kbd>R</kbd></td><td><span class="en">Hold: the tool ring to switch tools. Tap: the tool's own R action, otherwise Blender's Rotate</span><span class="tr">Basılı tut: araç değiştirmek için araç halkası. Dokun: aracın kendi R işlevi, yoksa Blender'ın döndürmesi</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>C</kbd></td><td><span class="en">Show or hide the curve handles of the selection</span><span class="tr">Seçimin eğri tutamaçlarını göster / gizle</span></td></tr>
+          <tr><td><kbd>V</kbd></td><td><span class="en">Over a handle point: switch its type (Auto, Vector, Corner)</span><span class="tr">Bir tutamaç noktasının üstünde: tipini değiştir (Auto, Vector, Corner)</span></td></tr>
+          <tr><td><kbd>I</kbd> <span class="plus">/</span> <kbd>Double-click</kbd></td><td><span class="en">Over the curve: insert a handle point; the mesh does not move</span><span class="tr">Eğrinin üstünde: tutamaç noktası ekle; mesh kıpırdamaz</span></td></tr>
+          <tr><td><kbd>X</kbd> <span class="plus">/</span> <kbd>Del</kbd></td><td><span class="en">Over a handle point: remove it (elsewhere: Blender's Delete)</span><span class="tr">Tutamaç noktasının üstünde: sil (başka yerde: Blender'ın Delete'i)</span></td></tr>
+        </tbody></table>
+        <p class="en">Everything not listed here stays Blender's: S, X, Tab, Ctrl Z, menus, navigation and G (except in Draw). Change any key in Edit › Preferences › Keymap › RetopoQuick.</p><p class="tr">Burada olmayan her şey Blender'ındır: S, X, Tab, Ctrl Z, menüler, gezinme ve G (Draw hariç). Tuşları Edit › Preferences › Keymap › RetopoQuick altından değiştirebilirsin.</p>
+        <h2><span class="en">How it works</span><span class="tr">Nasıl çalışır</span></h2>
+        <ul class="do">
+          <li class="en">The span count comes from the Span Count method: Fixed (a set number), Brush (the brush size, default), Average (the length of the selected edges) or Length (a set world length).</li><li class="tr">Parça sayısı Span Count yönteminden gelir: Fixed (sabit sayı), Brush (fırça boyutu, varsayılan), Average (seçili kenarların uzunluğu) ya da Length (sabit dünya uzunluğu).</li>
+          <li class="en">Corners sharper than the Split Angle (60°) always become vertices, so a square stroke keeps its corners.</li><li class="tr">Split Angle'dan (60°) keskin köşeler her zaman vertex olur; kare bir çizgi köşelerini korur.</li>
+          <li class="en">With edges selected, the stroke is bridged to them: Equals or T shapes, with Flat or Adapt extrapolation, or a whole loop extruded.</li><li class="tr">Kenarlar seçiliyken çizgi onlara köprülenir: Eşittir ya da T şekilleri, Flat ya da Adapt uzatma ile, ya da tüm bir halka dışarı çekilir.</li>
+          <li class="en">A stroke from the end vertex of the selected edges (L or C shape) sweeps them along the stroke, like a T. A stroke from a vertex of one selected strip to a vertex of another bridges the two: U from their ends, I from anywhere along them (only the columns both strips have). Right after a bridge, Alt + Scroll slides the column pairing along the second strip.</li><li class="tr">Seçili kenarların uç vertex'inden başlayan çizgi (L ya da C şekli) onları T gibi çizgi boyunca süpürür. Seçili bir şeridin vertex'inden diğerinin vertex'ine giden çizgi ikisini köprüler: uçlardan U, herhangi bir yerden I (yalnız iki şeridin ortak sütunları). Köprüden hemen sonra Alt + Tekerlek sütun eşleşmesini ikinci şerit boyunca kaydırır.</li>
+          <li class="en">Stabilize smooths a shaky hand while drawing; Smoothing and Spacing even out the finished stroke; Circle closes it into a loop.</li><li class="tr">Stabilize çizerken titreyen eli yumuşatır; Smoothing ve Spacing bitmiş çizgiyi düzeltir; Circle onu kapalı halkaya çevirir.</li>
+          <li class="en">An existing vertex within a quarter span of the stroke is reused, so tracing across a hole fills it without double vertices.</li><li class="tr">Çizgiye çeyrek parça mesafedeki mevcut bir vertex yeniden kullanılır; bir boşluğu geçen çizgi çift vertex olmadan doldurur.</li>
+          <li class="en">The ends snap to nearby vertices (10 px), and Automerge merges the sides safely.</li><li class="tr">Uçlar yakındaki vertexlere (10 px) yapışır ve Automerge yanları güvenli şekilde birleştirir.</li>
+        </ul>
+        <h2><span class="en">Limits and troubleshooting</span><span class="tr">Sınırlar ve sorun giderme</span></h2>
+        <table class="settings"><tbody>
+          <tr class="group"><th><span class="en">Problem</span><span class="tr">Sorun</span></th><th><span class="en">Cause and fix</span><span class="tr">Neden ve çözüm</span></th></tr>
+          <tr><td><span class="en">Too many or too few edges</span><span class="tr">Çok fazla ya da çok az kenar</span></td><td><span class="en">Use = / - right after drawing, or change the span method with Shift Q.</span><span class="tr">Çizdikten hemen sonra = / - kullan ya da Shift Q ile yöntemi değiştir.</span></td></tr>
+          <tr><td><span class="en">The stroke did not connect to my edges</span><span class="tr">Çizgi kenarlarıma bağlanmadı</span></td><td><span class="en">Select the edges first; the stroke bridges only to the selection. Start or end close to them.</span><span class="tr">Önce kenarları seç; çizgi sadece seçime köprülenir. Onlara yakın başla ya da bitir.</span></td></tr>
+          <tr><td><span class="en">A U or I bridge says "two separate edge strips"</span><span class="tr">U ya da I köprüsü "iki ayrı kenar şeridi" diyor</span></td><td><span class="en">Both ends of the stroke are on one connected selection. Select two strips that do not touch.</span><span class="tr">Çizginin iki ucu da tek bağlı seçimde. Birbirine değmeyen iki şerit seç.</span></td></tr>
+          <tr><td><span class="en">The line is wobbly</span><span class="tr">Çizgi titrek</span></td><td><span class="en">Raise Stabilize while drawing, or Smoothing for the result.</span><span class="tr">Çizerken Stabilize'ı, sonuç için Smoothing'i artır.</span></td></tr>
+        </tbody></table>
+        <!-- /deep -->
+      </section> <!-- /more-info -->
+      <nav class="pager" aria-label="Tools">
+        <a href="build.html">‹ Build</a>
+        <a href="contour.html">Contour ›</a>
+      </nav>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span class="en">RetopoQuick is based on RetopoFlow by CG Cookie / Orange Turbine and is free software under the GNU GPL.</span>
+    <span class="tr">RetopoQuick, CG Cookie / Orange Turbine'in RetopoFlow'u temel alınarak yapılmıştır ve GNU GPL lisanslı özgür yazılımdır.</span>
+  </div>
+</footer>
+
+<script src="guide.js"></script>
+</body>
+</html>

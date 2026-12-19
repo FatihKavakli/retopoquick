@@ -20,7 +20,6 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
-import math
 import time
 import bpy
 from typing import List
@@ -39,7 +38,6 @@ from ...lib.debug import dprint
 from ...lib.fsm import FSM
 from ...lib.globals import Globals
 from ...lib.maths import Point, Direction, Point2D, clamp, mid, Color
-from ...lib.utils import iter_pairs, has_duplicates
 from ...lib.drawing import DrawCallbacks
 from ...config.options import options, themes
 from ...geometry import trace_ops as stroke_ops
@@ -52,7 +50,6 @@ from .utils import (
     find_edge_cycles,
     find_edge_strips,
     get_strip_verts,
-    restroke,
 )
 
 
@@ -80,6 +77,9 @@ class Trace_Insert():
 
         if self.actions.pressed('insert'):
             return 'insert'
+
+        # (Ctrl is held here, so Ctrl R arrives in this state, not in main)
+        if (lc := self.lc_start()): return lc
 
         if not self.actions.using_onlymods('insert'):
             return 'main'
@@ -217,6 +217,7 @@ class Trace_Insert():
         self.strip_crosses = None
         self.strip_loops = None
         self.strip_edges = False
+        self.strip_shift = 0
         self.replay = None
 
         boundary_edges = self.get_edges_for_extrude()
@@ -244,7 +245,7 @@ class Trace_Insert():
         #    |    |     |   |         ǁ            |      ǁ     ǁ      |               ǁ     |   ǁ     |
         #    |     \___/    O======   X======      |      O-----O   ===O===   ------   X=====O   O-----C
 
-        # so far only Strip, Cycle, L, U, Strip are implemented.  C, T, I, O, D are not yet implemented
+        # implemented: Strip, Cycle, L/C and T (sweep), U and I (bridge), Equals.  O and D are not
 
         # L vs C: there is a corner vertex in the edges (could we extend the L shape??)
         # D has corners in the stroke, which will be tricky to determine... use acceleration?
@@ -258,19 +259,12 @@ class Trace_Insert():
                 # print(f'Extrude Cycle')
                 self.replay = self.extrude_cycle_ws
             else:
-                if any([bmv0_sel, bmv1_sel]):
-                    if not all([bmv0_sel, bmv1_sel]):
-                        bmv = bmv0 if bmv0_sel else bmv1
-                        if len(set(bmv.link_edges) & sel_edges) == 1:
-                            # print(f'Extrude L or C')
-                            self.replay = self.extrude_l
-                        else:
-                            # print(f'Extrude T')
-                            self.replay = self.extrude_t_ws
-                    else:
-                        # print(f'Extrude U or O or I')
-                        # XXX: I-shaped extrusions?
-                        self.replay = self.extrude_u
+                if bmv0_sel and bmv1_sel:
+                    # U (both ends on strip ends) or I (anywhere on two strips): a bridge
+                    self.replay = self.extrude_bridge_ws
+                elif bmv0_sel or bmv1_sel:
+                    # L / C (an end of the strip) and T (inside it) sweep the strip along the stroke
+                    self.replay = self.extrude_t_ws
                 else:
                     # print(f'Extrude Equals')
                     self.replay = self.extrude_equals_ws
@@ -282,8 +276,10 @@ class Trace_Insert():
                 # print(f'Create Strip')
                 self.replay = self.create_strip_ws
 
-        self._sk_conn_pre = (bmv0,) if bmv0 else None
-        self._sk_conn_post = (bmv1,) if bmv1 else None
+        # (indices too: a replay after Scroll restores the mesh first, which replaces its vertices)
+        self.rfcontext.rftarget.bme.verts.index_update()
+        self._sk_conn_pre = (bmv0, mesh_ops.unwrap(bmv0).index) if bmv0 else None
+        self._sk_conn_post = (bmv1, mesh_ops.unwrap(bmv1).index) if bmv1 else None
         self.connection_pre = None
         self.connection_post = None
 
@@ -326,6 +322,17 @@ class Trace_Insert():
     def _sk_spans(self, length, method, brush, avg, spacing):
         return stroke_ops.span_count(length, method, count=options['strokes span count'], brush_width=brush,
                                      average_edge=avg, spacing=spacing)
+
+    def _sk_end(self, conn):
+        '''The stroke's end vertex (vertex, index) in the current mesh, or None.'''
+        if not conn: return None
+        v = mesh_ops.unwrap(conn[0])
+        try:
+            if v.is_valid: return v
+        except ReferenceError: pass
+        bm = self.rfcontext.rftarget.bme
+        bm.verts.ensure_lookup_table()
+        return bm.verts[conn[1]] if conn[1] < len(bm.verts) else None
 
     def _sk_undo(self, label, repeat):
         if repeat: self.rfcontext.undo_repush(label)
@@ -371,7 +378,7 @@ class Trace_Insert():
         L = stroke_ops.polyline_length(pts)
         if self.strip_crosses is None:
             self.strip_crosses = self._sk_spans(L, method, brush, avg, length)
-        ends = [mesh_ops.unwrap(c[0]) if c else None for c in (self._sk_conn_pre, self._sk_conn_post)]
+        ends = [self._sk_end(c) for c in (self._sk_conn_pre, self._sk_conn_post)]
         try:
             res = stroke_ops.edge_strip(self.rfcontext.rftarget.bme, pts, spans=self.strip_crosses,
                                         project=project, normal=normal, to_world=to_world, to_local=to_local,
@@ -437,7 +444,7 @@ class Trace_Insert():
         if self.strip_loops is None:
             rw = [to_world(v.co) for v in rail]
             self.strip_loops = self._sk_equals_loops(rail, rw, pts, avg or step or 1.0)
-        ends = [mesh_ops.unwrap(c[0]) if c else None for c in (self._sk_conn_pre, self._sk_conn_post)]
+        ends = [self._sk_end(c) for c in (self._sk_conn_pre, self._sk_conn_post)]
         ends = [e if e is not None and e not in rail else None for e in ends]
         try:
             res = stroke_ops.extrude_equals(self.rfcontext.rftarget.bme, rail, pts, loops=self.strip_loops,
@@ -466,7 +473,7 @@ class Trace_Insert():
         to_world, to_local, project, normal = self._sk_space()
         pts, method, brush, avg, length, step = self._sk_stroke()
         conn = self._sk_conn_pre or self._sk_conn_post
-        start = mesh_ops.unwrap(conn[0]) if conn else None
+        start = self._sk_end(conn)
         if self._sk_conn_post and not self._sk_conn_pre: pts = list(reversed(pts))
         rail = None
         for strip in find_edge_strips(self.get_edges_for_extrude()):
@@ -490,6 +497,39 @@ class Trace_Insert():
         with self.defer_recomputing_while():
             last = res['rows'][-1]
             edges = [mesh_ops.edge_between(a, b) for a, b in zip(last, last[1:])]
+            self.rfcontext.select([self.rfcontext.rftarget._wrap_bmedge(e) for e in edges if e])
+            self.just_created = True
+
+    @RQTool.dirty_when_done
+    def extrude_bridge_ws(self):
+        """U / I strip: the stroke joins two selected edge strips and quads bridge them."""
+        self._sk_undo('extrude bridge', self.strip_crosses is not None)
+        to_world, to_local, project, normal = self._sk_space()
+        pts, method, brush, avg, length, step = self._sk_stroke()
+        if not (self._sk_conn_pre and self._sk_conn_post):
+            return self._sk_fail(stroke_ops.StrokeError('bridge: start and end on vertices of the selected edges'))
+        v0, v1 = self._sk_end(self._sk_conn_pre), self._sk_end(self._sk_conn_post)
+        rail0 = rail1 = None
+        for strip in find_edge_strips(self.get_edges_for_extrude()):
+            verts = [mesh_ops.unwrap(v) for v in get_strip_verts(strip)]
+            if v0 in verts: rail0 = verts
+            if v1 in verts: rail1 = verts
+        if not rail0 or not rail1:
+            return self._sk_fail(stroke_ops.StrokeError('bridge: start and end on vertices of the selected edges'))
+        if self.strip_crosses is None:
+            self.strip_crosses = self._sk_spans(stroke_ops.polyline_length(pts), method, brush, avg, length)
+        try:
+            res = stroke_ops.extrude_bridge(self.rfcontext.rftarget.bme, rail0, rail0.index(v0), rail1, rail1.index(v1),
+                                            pts[1:-1], spans=self.strip_crosses, project=project, normal=normal,
+                                            to_world=to_world, to_local=to_local,
+                                            split_angle=options['strokes split angle'], shift=self.strip_shift)
+        except mesh_ops.MeshOpError as e:
+            return self._sk_fail(e)
+        self.strip_shift = res['shift']
+        if not self._sk_validate(res['faces'], to_world): return
+        with self.defer_recomputing_while():
+            col = [row[res['anchor']] for row in res['rows']]
+            edges = [mesh_ops.edge_between(a, b) for a, b in zip(col, col[1:])]
             self.rfcontext.select([self.rfcontext.rftarget._wrap_bmedge(e) for e in edges if e])
             self.just_created = True
 
@@ -544,174 +584,6 @@ class Trace_Insert():
                 island |= faces
                 working |= { e2 for f in faces for e in f.edges for f2 in e.link_faces for e2 in f2.edges }
             yield island
-
-    @RQTool.dirty_when_done
-    def extrude_u(self):
-        Point_to_Point2D = self.rfcontext.Point_to_Point2D
-        new2D_vert_point = self.rfcontext.new2D_vert_point
-        new_face = self.rfcontext.new_face
-
-        stroke = [Point_to_Point2D(s) for s in self.strip_stroke3D]
-        if not all(stroke): return  # part of stroke cannot project
-
-        if self.strip_crosses is not None:
-            self.rfcontext.undo_repush('extrude U')
-        else:
-            self.rfcontext.undo_push('extrude U')
-
-        self.rfcontext.get_accel_visible(force=True)
-
-        # get selected edges that we can extrude
-        edges = self.get_edges_for_extrude()
-        sel_verts = {v for e in edges for v in e.verts}
-
-        s0, s1 = stroke[0], stroke[-1]
-        bmv0,_ = self.rfcontext.accel_nearest2D_vert(point=s0, max_dist=options['strokes merge dist']) # self.rfwidgets['brush'].radius)
-        bmv1,_ = self.rfcontext.accel_nearest2D_vert(point=s1, max_dist=options['strokes merge dist']) # self.rfwidgets['brush'].radius)
-        bmv0 = bmv0 if bmv0 in sel_verts else None
-        bmv1 = bmv1 if bmv1 in sel_verts else None
-        if bmv0 is None and bmv1 is None:
-            self.rfcontext.alert_user(
-                'Could not find suitable vertices to extrude from. Make sure your selection is accurate (vertices from selected edges).'
-            )
-            return
-
-        edges0,verts0 = [],[bmv0]
-        while True:
-            bmes = set(verts0[-1].link_edges) & edges
-            if edges0: bmes.remove(edges0[-1])
-            if len(bmes) != 1: break
-            bme = bmes.pop()
-            edges0.append(bme)
-            verts0.append(bme.other_vert(verts0[-1]))
-        points0 = [Point_to_Point2D(v.co) for v in verts0]
-        diffs0 = [(p1 - points0[0]) for p1 in points0]
-
-        edges1,verts1 = [],[bmv1]
-        while True:
-            bmes = set(verts1[-1].link_edges) & edges
-            if edges1: bmes.remove(edges1[-1])
-            if len(bmes) != 1: break
-            bme = bmes.pop()
-            edges1.append(bme)
-            verts1.append(bme.other_vert(verts1[-1]))
-        points1 = [Point_to_Point2D(v.co) for v in verts1]
-        diffs1 = [(p1 - points1[0]) for p1 in points1]
-
-        if len(diffs0) != len(diffs1):
-            self.rfcontext.alert_user(
-                'Selections must contain same number of edges'
-            )
-            return
-
-        if self.strip_crosses is None:
-            if options['strokes span insert mode'] == 'Brush Size':
-                stroke_len = sum((s1 - s0).length for (s0, s1) in iter_pairs(stroke, wrap=False))
-                self.strip_crosses = max(1, math.ceil(stroke_len / (2 * self.rfwidgets['brush'].radius)))
-            else:
-                self.strip_crosses = options['strokes span count']
-        crosses = self.strip_crosses
-        percentages = [i / crosses for i in range(crosses+1)]
-        nstroke = restroke(stroke, percentages)
-        nsegments = len(diffs0)
-
-        with self.defer_recomputing_while():
-            nedges = []
-            nverts = None
-            for istroke,s in enumerate(nstroke):
-                pverts = nverts
-                if istroke == 0:
-                    nverts = verts0
-                elif istroke == crosses:
-                    nverts = verts1
-                else:
-                    p = istroke / crosses
-                    offsets = [diffs0[i] * (1 - p) + diffs1[i] * p for i in range(nsegments)]
-                    nverts = [new2D_vert_point(s + offset) for offset in offsets]
-                if pverts:
-                    for i in range(len(nverts)-1):
-                        lst = [pverts[i], pverts[i+1], nverts[i+1], nverts[i]]
-                        if all(lst) and not has_duplicates(lst):
-                            new_face(lst)
-                    bmv1 = nverts[0]
-                    nedges.append(bmv0.shared_edge(bmv1))
-                    bmv0 = bmv1
-
-            self.rfcontext.select(nedges)
-            self.just_created = True
-
-    @RQTool.dirty_when_done
-    def extrude_l(self):
-        Point_to_Point2D = self.rfcontext.Point_to_Point2D
-        stroke = [Point_to_Point2D(s) for s in self.strip_stroke3D]
-        if not all(stroke): return  # part of stroke cannot project
-
-        if self.strip_crosses is not None:
-            self.rfcontext.undo_repush('extrude L')
-        else:
-            self.rfcontext.undo_push('extrude L')
-
-        self.rfcontext.get_accel_visible(force=True)
-
-        new2D_vert_point = self.rfcontext.new2D_vert_point
-        new_face = self.rfcontext.new_face
-
-        # get selected edges that we can extrude
-        edges = self.get_edges_for_extrude()
-        sel_verts = { v for e in edges for v in e.verts }
-
-        s0, s1 = stroke[0], stroke[-1]
-        bmv0,_ = self.rfcontext.accel_nearest2D_vert(point=s0, max_dist=options['strokes merge dist']) # self.rfwidgets['brush'].radius)
-        bmv1,_ = self.rfcontext.accel_nearest2D_vert(point=s1, max_dist=options['strokes merge dist']) # self.rfwidgets['brush'].radius)
-        bmv0 = bmv0 if bmv0 in sel_verts else None
-        bmv1 = bmv1 if bmv1 in sel_verts else None
-        if bmv1 in sel_verts:
-            # reverse stroke
-            stroke.reverse()
-            s0, s1 = s1, s0
-            bmv0, bmv1 = bmv1, None
-        if not bmv0:
-            # possible fix for issue #870?
-            # could not find a vert to extrude from?
-            self.rfcontext.undo_cancel()
-            return
-        nedges,nverts = [],[bmv0]
-        while True:
-            bmes = set(nverts[-1].link_edges) & edges
-            if nedges: bmes.remove(nedges[-1])
-            if len(bmes) != 1: break
-            bme = next(iter(bmes))
-            nedges.append(bme)
-            nverts.append(bme.other_vert(nverts[-1]))
-        npoints = [Point_to_Point2D(v.co) for v in nverts]
-        ndiffs = [(p1 - npoints[0]) for p1 in npoints]
-
-        if self.strip_crosses is None:
-            if options['strokes span insert mode'] == 'Brush Size':
-                stroke_len = sum((s1 - s0).length for (s0, s1) in iter_pairs(stroke, wrap=False))
-                self.strip_crosses = max(1, math.ceil(stroke_len / (2 * self.rfwidgets['brush'].radius)))
-            else:
-                self.strip_crosses = options['strokes span count']
-        crosses = self.strip_crosses
-        percentages = [i / crosses for i in range(crosses+1)]
-        nstroke = restroke(stroke, percentages)
-
-        with self.defer_recomputing_while():
-            nedges = []
-            for s in nstroke[1:]:
-                pverts = nverts
-                nverts = [new2D_vert_point(s+d) for d in ndiffs]
-                for i in range(len(nverts)-1):
-                    lst = [pverts[i], pverts[i+1], nverts[i+1], nverts[i]]
-                    if all(lst) and not has_duplicates(lst):
-                        new_face(lst)
-                bmv1 = nverts[0]
-                if bmv0 and bmv1:
-                    nedges.append(bmv0.shared_edge(bmv1))
-                bmv0 = bmv1
-
-            self.rfcontext.select(nedges)
-            self.just_created = True
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('previs insert')

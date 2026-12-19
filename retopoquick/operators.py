@@ -39,7 +39,8 @@ import bpy
 import bmesh
 from bpy.types import Operator, Menu
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
-from mathutils import Vector
+import math
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 
@@ -195,6 +196,44 @@ class RETOPOQUICK_OT_helper_relax(HelperOperator, Operator):
                                  iterations=self.iterations, strength=self.strength, boundary=self.boundary)
         self._touched_faces = self.faces_around(moved)
         return f'{len(moved)} vertices relaxed', None
+
+
+class RETOPOQUICK_OT_helper_snap_to_source(HelperOperator, Operator):
+    """Move the vertices onto the nearest surface of the source meshes (after a source was moved, rotated or reshaped)"""
+    bl_idname = 'retopoquick.helper_snap_to_source'
+    bl_label = 'Snap to Source (RetopoQuick)'
+
+    selected_only: BoolProperty(name='Selected Only', description='Snap only the selected vertices; off: every visible vertex', default=True)
+
+    def operate(self, context, bm, space):
+        '''Per source the matrices are folded once (target local -> query space -> target local, or world when the
+        mirror clamps), so each vertex costs one BVH lookup and two matrix products per source.'''
+        from .geometry import helper_ops
+        from .geometry.source_query import SourceIndex
+        obj = context.edit_object
+        _, to_local, _, clip_axes, _ = space
+        verts = [v for v in bm.verts if not v.hide and (v.select or not self.selected_only)]
+        if not verts: raise helper_ops.HelperError('Snap to Source: select the vertices to snap')
+        index = SourceIndex.from_context(context, exclude=[obj], mesh_only=True)
+        if not index.objects: raise helper_ops.HelperError('Snap to Source: no visible source mesh')
+        Mt = obj.matrix_world.copy()
+        Mti = Mt.inverted_safe()
+        sources = []
+        for src, geom in index._sources:
+            m, minv, _, _, sim, s = index._xf(src)
+            if sim: bvh, to_q, from_q, scale = geom.bvh, minv @ Mt, m, s
+            else: bvh, to_q, from_q, scale = geom.world_bvh(src, index.depsgraph), Mt, Matrix.Identity(4), 1.0
+            sources.append((bvh.find_nearest, to_q, from_q if clip_axes else Mti @ from_q, scale))
+        n = 0
+        for v in verts:
+            best_d, best = math.inf, None
+            for find_nearest, to_q, from_q, scale in sources:
+                p, _, _, d = find_nearest(to_q @ v.co)
+                if p is not None and d * scale < best_d: best_d, best = d * scale, from_q @ p
+            if best is None: continue
+            v.co = to_local(best) if clip_axes else best
+            n += 1
+        return f'{n} vertices snapped', None
 
 
 class RETOPOQUICK_OT_helper_even(HelperOperator, Operator):
@@ -723,6 +762,8 @@ class VIEW3D_MT_retopoquick_helpers(Menu):
         for op in (RETOPOQUICK_OT_helper_relax, RETOPOQUICK_OT_helper_even, RETOPOQUICK_OT_helper_twist_loops,
                    RETOPOQUICK_OT_helper_diamond_bevel, RETOPOQUICK_OT_helper_rotate_topology, RETOPOQUICK_OT_helper_edit_as_curve):
             layout.operator(op.bl_idname, text=op.bl_label.replace(' (RetopoQuick)', ''))
+        layout.operator(RETOPOQUICK_OT_helper_snap_to_source.bl_idname, text='Snap Selected to Source').selected_only = True
+        layout.operator(RETOPOQUICK_OT_helper_snap_to_source.bl_idname, text='Snap All to Source').selected_only = False
         layout.operator('retopoquick.autofill', text='Auto Fill')
         layout.separator()
         layout.operator(RETOPOQUICK_OT_helper_cleanup_analyze.bl_idname, text='Analyze Topology', icon='VIEWZOOM')
@@ -739,7 +780,7 @@ def curve_menu_func(self, context):
 
 CLASSES = [RETOPOQUICK_OT_helper_relax, RETOPOQUICK_OT_helper_even, RETOPOQUICK_OT_helper_twist_loops,
            RETOPOQUICK_OT_helper_diamond_bevel, RETOPOQUICK_OT_helper_rotate_topology, RETOPOQUICK_OT_helper_edit_as_curve,
-           RETOPOQUICK_OT_helper_apply_curve, VIEW3D_MT_retopoquick_helpers,
+           RETOPOQUICK_OT_helper_apply_curve, RETOPOQUICK_OT_helper_snap_to_source, VIEW3D_MT_retopoquick_helpers,
            RETOPOQUICK_OT_helper_cleanup_analyze, RETOPOQUICK_OT_helper_cleanup_select, RETOPOQUICK_OT_helper_cleanup_repair]
 # VIEW3D_PT_retopoquick_health is not registered any more: its draw is the Properties > Tool >
 # RetopoQuick > Repair and Topology Health section (native_ui), one place for it

@@ -52,7 +52,7 @@ Reported by the user: with sources of millions of triangles, Blender froze and c
 - **On:**
   - The 3D Views show Solid shading with object colors and Blender's Retopology overlay.
   - The sources are dark.
-  - The retopology mesh (the edit object) is orange and in front (`show_in_front`).
+  - The retopology mesh (the edit object) is orange; not In Front, so the source still hides its far side.
 - **Off:** puts back what it changed.
   - What it changed is stored in the scene, so it can also be put back after saving and reopening the file.
   - A value the user changed in the meantime is kept.

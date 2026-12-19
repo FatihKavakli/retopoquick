@@ -138,7 +138,8 @@ class FSM:
             @wraps(fn)
             def wrapped(*args, **kwargs):
                 nonlocal data, fn, location, states, default
-                fsm = data['fsm']
+                own = getattr(args[0], '_fsm', None) if args else None
+                fsm = own if isinstance(own, FSM) else data['fsm']     # (a mixin shared by tools: the caller's FSM, not the last one bound)
                 if not fsm:
                     print(f'FSM: attempting to run {fn.__name__} ({location}) without an FSM instanced')
                     print(f'     returning default value')

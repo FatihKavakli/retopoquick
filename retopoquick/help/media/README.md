@@ -11,7 +11,7 @@ with its name on the page.
 | `03-toolbar.png` | The seven RetopoQuick tools in the toolbar |
 | `04-sidebar.png` | N › Tool tab › RetopoQuick panel |
 | `10-draw.mp4` | Draw: Ctrl + clicks make a vertex, an edge, a triangle, then a quad |
-| `11-draw-loop-cut.mp4` | Draw: Shift over quads adds an edge loop; Alt cuts |
+| `11-draw-loop-cut.mp4` | Draw: Ctrl R over quads adds an edge loop; K cuts |
 | `12-build.mp4` | Build: Ctrl + drag makes a strip of quads |
 | `13-build-segments.mp4` | Build: Shift + wheel changes the segment count |
 | `14-trace.mp4` | Trace: Ctrl + drag edge strips, the second one bridges |

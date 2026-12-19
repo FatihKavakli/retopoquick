@@ -40,7 +40,7 @@ It **does not describe** curve handles or an extrusion workflow (only the phrase
    | `connect` | Selected vertex to a vertex / point on an edge / point in a face / free space. A shared face is split. Within one mesh island, a **knife cut through every face in between** (plane through both ends and the view direction; crossed edges split, faces split, cuts through existing vertices handled). A **cut ending inside a face** leaves a loose edge; when a later cut from its end reaches the face boundary, the face is **split along the whole path**. Different islands: an edge. |
    | `edge_triangle`, `triangle_to_quad` | Tri/Quad sequence |
    | `edge_quad`, `fill_edges` | Quad mode, and edge-to-edge fill (orientation by 3D side length, never crossed) |
-   | `extrude_edges` | A chain of boundary edges extruded by an offset function (the tool moves it with the mouse and projects onto the source) |
+   | `extrude_edges` | A chain of boundary edges extruded to given positions (the tool uses `extrude_frame` / `extrude_width` for a constant width that follows the mouse) |
    | `loop_cut` | **Knife Loop Cuts:** a partial edge loop across the quads between two edges of one face loop; the cut position blends from the start to the end point |
    | `quad_junction` | **Knife Junctions:** a cut from one side of a quad to an adjacent side makes three quads |
    | `loop_rails`, `slide_loop` | **Tweak Loops:** the side neighbours of each loop vertex (consistent along the loop) and sliding along them |
@@ -125,7 +125,7 @@ GUI stability: the RF3 UI-engine layout error (M09) still appears in logs. Since
 - **Tweak Loops and Knife Constrain** are tested at the operation level (B) and statically. Their drag interaction is not driven in G: that needs a real mouse drag.
 - **Loop cuts and junctions** in the tool start from a vertex inserted on an edge (RF4's workflow). They are covered by B tests of the operations and by static wiring, not driven in G.
 - **The knife plane** uses the view direction at the cursor. Cuts through faces that fold back steeply across the view can stop early; the operation then rolls back and nothing changes.
-- **Extrusion** moves the chain by the cursor offset and projects each vertex onto the nearest source point; it does not keep a constant width along curved sources.
+- **Extrusion** keeps a constant width: each vertex moves along the mitered surface perpendicular of its edges (`extrude_frame`, miter capped at 2x), the width is set from the vertex nearest the cursor, and each vertex is then snapped onto the source. On strongly curved sources the snap can shorten the width a little.
 - **Curve handles** are not part of PolyPen.
 
 ## Remaining bugs

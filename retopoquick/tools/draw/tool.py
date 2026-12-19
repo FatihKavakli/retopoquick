@@ -35,7 +35,7 @@ from ...lib.boundvar import BoundBool, BoundFloat, BoundString
 
 
 from .insert import Draw_Insert
-from .loopcut import Draw_LoopCut
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...geometry import draw_ops as polypen_ops
 from ...geometry import selection as selection_ops
 
@@ -50,11 +50,10 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
     description = identity.tool_description(name)
     help        = 'polypen.md'
     shortcut    = 'polypen tool'
-    statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop (hold Shift over quads)\t{{draw cut}} Cut (hold Alt)\t{{action}} Drag selection\t{{grab}} Move selection'
+    statusbar   = '{{insert}} Insert (hold for preview)\t{{draw loop cut}} Edge loop\t{{draw cut}} Cut\t{{action}} Drag selection\t{{grab}} Move selection'
     statusbar_states = {
         'previs insert': lambda tool: '{{insert}} Insert (mode: ' + options['polypen insert mode'] + ')\tRelease the modifier to stop',
-        'loop cut':      '{{draw loop cut}} Insert edge loop here, then drag to slide\tRelease Shift to stop',
-        'loop cut slide': 'Sliding the new loop: release to confirm\t{{cancel}} Cancel (removes it)',
+        **LC_STATUSBAR,
     }
 
     RQWidget_Default   = RQWidget_Default_Factory.create()
@@ -113,15 +112,15 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
     def main(self):
         if self.actions.using_onlymods('insert'):
             return 'previs insert'
-        # Alt: Cut (the former Cut tool), Alt LMB places cut points, releasing Alt returns here
-        if self.actions.using_onlymods('draw cut'):
+        # K: Cut (the former Cut tool) until Esc / Enter / K; Alt click stays Blender's loop select
+        if self.actions.pressed('draw cut'):
             knife = next((t for t in self.rfcontext.rftools if t.name == 'Knife'), None)
             if knife is not None:
                 knife.from_draw = True
                 self.rfcontext.quick_select_rftool(knife)
                 return
-        # Shift over a quad strip / loop: edge loop cut (the former Loops tool); elsewhere Shift selects as before
-        if self.actions.using_onlymods('draw loop cut') and self.lc_compute():
+        # Ctrl R over a quad strip: edge loop cut (the former Loops tool); elsewhere Blender's own Ctrl R
+        if self.actions.pressed('draw loop cut') and self.lc_compute():
             return 'loop cut'
 
         if self.nearest_geom and self.nearest_geom.select:
@@ -276,6 +275,7 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
         self.last_delta = None
         self.defer_recomputing = defer_recomputing
         self.move_constrain = None          # (co0, co1): keep the moved vertex on this segment
+        self.move_extrude = None            # (frame, place, verts): constant-width extrusion follows the mouse
 
     @FSM.on_state('move', 'enter')
     def move_enter(self):
@@ -308,6 +308,18 @@ class DrawTool(RQTool, Draw_Insert, Draw_LoopCut):
         if delta == self.last_delta: return
         self.last_delta = delta
         set2D_vert = self.rfcontext.set2D_vert
+
+        if getattr(self, "move_extrude", None):
+            frame, place, verts = self.move_extrude
+            hit = self.rfcontext.raycast_sources_mouse()[0]
+            if hit is not None:
+                w = self._pp_extrude_width(frame, hit)
+                for i, v in enumerate(verts):
+                    if v.is_valid: v.co = place(i, w)
+                self.rfcontext.update_verts_faces(self.bmverts)
+                self.rfcontext.dirty()
+                tag_redraw_all('polypen extrude')
+            return
 
         for bmv,xy in self.bmverts_xys:
             if not xy: continue

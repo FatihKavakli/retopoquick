@@ -45,10 +45,10 @@ class KnifeTool(RQTool, Knife_Insert):
     help        = 'knife.md'
     shortcut    = None
     quick_shortcut = None
-    embedded    = True           # Draw: hold Alt (Alt LMB cuts); back to Draw when Alt is released
+    embedded    = True           # Draw: K (clicks cut); back to Draw on Esc / Enter / K
     host        = 'PolyPen'
-    statusbar   = '{{draw cut}} Cut\tRelease Alt to return to Draw'
-    statusbar_states = {'insert': '{{draw cut}} Cut points (a line across faces cuts them)\t{{cancel}} Drop this cut\tRelease Alt to return to Draw'}
+    statusbar   = 'LMB Cut\tEsc / Enter / K: back to Draw'
+    statusbar_states = {'insert': 'LMB Cut points (a line across faces cuts them)\t{{cancel}} Back to Draw'}
 
     RQWidget_Default   = RQWidget_Default_Factory.create()
     RQWidget_Knife     = RQWidget_Default_Factory.create(cursor='KNIFE')
@@ -90,7 +90,7 @@ class KnifeTool(RQTool, Knife_Insert):
     @FSM.on_state('main')
     def main(self):
         if getattr(self, 'from_draw', False):
-            # the Alt cut is over (Alt released, Esc): back to Draw
+            # the K cut is over (Esc / Enter / K): back to Draw
             self.from_draw = False
             rf = self.rfcontext
             if rf._rftool_return is not None: rf.quick_restore_rftool()

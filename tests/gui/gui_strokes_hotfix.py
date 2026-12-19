@@ -41,7 +41,7 @@ def view3d():
     return win, area, next(r for r in area.regions if r.type == 'WINDOW')
 
 
-def make_scene(*, hole=False, rotz=0.0, scale=(1, 1, 1), view_rot=0.0):
+def make_scene(*, hole=False, rotz=0.0, scale=(1, 1, 1), view_rot=0.0, strips=False):
     if bpy.context.object and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
@@ -62,10 +62,16 @@ def make_scene(*, hole=False, rotz=0.0, scale=(1, 1, 1), view_rot=0.0):
             for j in range(round((v1 - v0) / S)):
                 u, v = u0 + i * S, v0 + j * S
                 bm.faces.new((V(u, v), V(u + S, v), V(u + S, v + S), V(u, v + S)))
-    quads(-S, 2 + S, -S, 0)              # below the selected edges
-    quads(-S, 0, 0, 2 * S)               # left column
-    quads(2, 2 + S, 0, 2 * S)            # right column
-    if hole: quads(-S, 2 + S, 2 * S, 3 * S)
+    if strips:
+        # two loose edge strips for L / U / I: bottom y 0, x 0..1.5; top y 1.5, x 0.5..2
+        for y, x0 in ((0.0, 0.0), (3 * S, S)):
+            row = [V(x0 + i * S, y) for i in range(4)]
+            for a, b in zip(row, row[1:]): bm.edges.new((a, b))
+    else:
+        quads(-S, 2 + S, -S, 0)          # below the selected edges
+        quads(-S, 0, 0, 2 * S)           # left column
+        quads(2, 2 + S, 0, 2 * S)        # right column
+        if hole: quads(-S, 2 + S, 2 * S, 3 * S)
     bm.normal_update()
     for v in bm.verts: v.select = False
     for e in bm.edges:
@@ -243,6 +249,66 @@ def shape_scenarios(rf):
     for kk, vv in saved.items(): opts[kk] = vv
 
 
+def sweep_bridge_scenarios(rf):
+    '''L sweeps the strip from its end vertex, U bridges two strip ends, I bridges two strip middles
+    (world-space trace_ops paths, not RF3's screen-space code).'''
+    tool = next(t for t in rf.rftools if t.name == 'Strokes')
+    rf.select_rftool(tool)
+    opts = sys.modules['retopoquick.config.options'].options
+    maths = sys.modules['retopoquick.lib.maths']
+    TC = sys.modules['retopoquick.geometry.topology_check']
+    saved = {k: opts[k] for k in ('strokes snap stroke', 'strokes connect neighbors', 'strokes automerge', 'strokes span insert mode', 'strokes span count')}
+    opts['strokes snap stroke'] = True; opts['strokes connect neighbors'] = False; opts['strokes automerge'] = False
+    opts['strokes span insert mode'] = 'Fixed'; opts['strokes span count'] = 3
+    rgn, r3d = rf.actions.region, rf.actions.r3d
+    w = tool.rfwidgets['brush']
+    w.radius = 8
+    to_world = lambda co: Vector(rf.rftarget.xform.l2w_point(maths.Point(co)))
+    def vert_at(u, v):
+        bm = rf.rftarget.bme
+        return next(x for x in bm.verts if (x.co.xy - Vector((u, v))).length < 1e-6)
+    def run(name, sel_y, a, b, expect_faces, check, shift=0):
+        bm = rf.rftarget.bme
+        for e in bm.edges: e.select = all(any(abs(v.co.y - y) < 1e-6 for y in sel_y) for v in e.verts)
+        for v in bm.verts: v.select = any(e.select for e in v.link_edges)
+        rf.dirty()
+        nf0 = len(bm.faces)
+        rf._draw_count += 1
+        rf.get_accel_visible(force=True)
+        pts = [maths.Point2D(location_3d_to_region_2d(rgn, r3d, to_world((a[0] + (b[0] - a[0]) * i / 20, a[1] + (b[1] - a[1]) * i / 20, 0.0)))) for i in range(21)]
+        w.stroke2D = pts
+        wrap = rf.rftarget._wrap_bmvert
+        tool.connection_pre = (wrap(vert_at(*a)), None)
+        tool.connection_post = (wrap(vert_at(*b)), None) if sel_y[-1] != sel_y[0] else None
+        tool.strip_crosses = None; tool.strip_loops = None
+        tool.stroke()
+        if shift:                                   # (what Alt Scroll does after the stroke)
+            tool.strip_shift += shift; tool.replay()
+        rf.dirty()
+        bm = rf.rftarget.bme
+        newf = list(bm.faces)[nf0:]
+        probs = TC.check(bm, newf, to_world=to_world)
+        ok = (expect_faces is None or len(newf) == expect_faces) and not probs and check(bm, newf)
+        record(name, ok, {'replay': getattr(tool.replay, '__name__', None), 'new faces': len(newf), 'problems': probs[:3], 'msg': rf.overlays.get('error')})
+        if newf: rf.undo_pop()
+    def paired_offset(fs):
+        '''bottom x - top x of the bridged columns (0 without a shift).'''
+        xs = lambda y: sorted({round(v.co.x, 3) for f in fs for v in f.verts if abs(v.co.y - y) < 1e-6})
+        bot, top = xs(0.0), xs(3 * S)
+        return round(bot[0] - top[0], 3) if bot and top and len(bot) == len(top) else None
+    top_verts = lambda bm: {vert_at(S * (i + 1), 3 * S) for i in range(4)}
+    run('L: stroke from a strip end sweeps the strip (world space)', (0.0,), (0.0, 0.0), (0.0, 2 * S), 9,
+        lambda bm, fs: abs(max(v.co.y for f in fs for v in f.verts) - 2 * S) < 1e-3)
+    run('U: stroke between two strip ends bridges them', (0.0, 3 * S), (0.0, 0.0), (S, 3 * S), 9,
+        lambda bm, fs: top_verts(bm) <= {v for f in fs for v in f.verts})
+    run('I: stroke between two strip middles bridges the shared columns', (0.0, 3 * S), (2 * S, 0.0), (2 * S, 3 * S), 6,
+        lambda bm, fs: {round(v.co.x, 3) for f in fs for v in f.verts} == {S, 2 * S, 3 * S})
+    # (the shift direction follows the strip's vertex order: one way 3 columns, the other 1)
+    run('I + Alt Scroll: the shift slides the pairing one column', (0.0, 3 * S), (2 * S, 0.0), (2 * S, 3 * S), None,
+        lambda bm, fs: tool.strip_shift == 1 and len(fs) in (3, 9) and paired_offset(fs) in (S, -S), shift=1)
+    for kk, vv in saved.items(): opts[kk] = vv
+
+
 def driver():
     phases = [
         ('equals: sides reuse the neighbour columns (top view)', dict(hole=False), True),
@@ -252,6 +318,7 @@ def driver():
         ('option off: no neighbour connection, nothing broken created', dict(hole=False), False),
     ]
     phases.append(('M16A shapes', dict(hole=False), None))
+    phases.append(('L / U / I strips', dict(strips=True), 'strips'))
     for name, kw, connect in phases:
         make_scene(**kw)
         if connect is None:
@@ -264,7 +331,8 @@ def driver():
         yield 0.5
         try:
             if connect is None: shape_scenarios(rf)
-            else: scenario(rf, name, hole=kw['hole'], connect=connect)
+            elif connect == 'strips': sweep_bridge_scenarios(rf)
+            else: scenario(rf, name, hole=kw.get('hole', False), connect=connect)
         except Exception:
             results['errors'].append(f'{name}: ' + traceback.format_exc())
         native_session.end(rf)

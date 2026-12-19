@@ -322,6 +322,40 @@ class TestFills(KTestCase):
         bm2.free()
         self.valid()
 
+    def test_u_bridge_joins_strip_ends(self):
+        left = self.rail([(0, y * 0.5, 0) for y in range(4)])
+        right = self.rail([(2, y * 0.5, 0) for y in range(4)][::-1])         # runs the other way
+        r = self.K.extrude_bridge(self.bm, left, 0, right, 3, line((0, 0, 0), (2, 0, 0)), spans=4, **self.kw())
+        self.assertEqual(len(r['faces']), 12)
+        self.assertIs(r['rows'][0][0], left[0])
+        self.assertIs(r['rows'][-1][0], right[3])
+        self.assertTrue(all(abs(v.co.y - left[i].co.y) < 1e-4 for row in r['rows'] for i, v in enumerate(row)))
+        xs = [row[0].co.x for row in r['rows']]
+        self.assertTrue(all(abs((b - a) - 0.5) < 1e-4 for a, b in zip(xs, xs[1:])))   # even spans
+        self.valid()
+
+    def test_i_bridge_from_strip_middles(self):
+        top = self.rail([(x * 0.5, 2, 0) for x in range(5)])
+        bottom = self.rail([(x * 0.5 + 0.5, 0, 0) for x in range(3)])
+        r = self.K.extrude_bridge(self.bm, top, 2, bottom, 1, line((1, 2, 0), (1, 0, 0)), spans=4, **self.kw())
+        self.assertEqual(len(r['faces']), 8)                                 # only the 2 shared columns
+        self.assertIs(r['rows'][0][r['anchor']], top[2])
+        self.assertIs(r['rows'][-1][r['anchor']], bottom[1])
+        with self.assertRaises(self.K.StrokeError):
+            self.K.extrude_bridge(self.bm, top, 2, top, 3, line((1, 2, 0), (1.5, 2, 0)), spans=2, **self.kw())
+        self.valid()
+
+    def test_i_bridge_shift_slides_pairing(self):
+        '''Alt Scroll: shift moves rail1's anchor along it, clamped so a column stays bridged.'''
+        top = self.rail([(x * 0.5, 2, 0) for x in range(5)])
+        bottom = self.rail([(x * 0.5 + 0.5, 0, 0) for x in range(3)])
+        r = self.K.extrude_bridge(self.bm, top, 2, bottom, 1, line((1, 2, 0), (1, 0, 0))[1:-1], spans=2, shift=5, **self.kw())
+        self.assertEqual(r['shift'], 1)
+        self.assertIs(r['rows'][-1][r['anchor']], bottom[2])
+        self.assertIs(r['rows'][0][r['anchor']], top[2])
+        self.assertEqual(len(r['faces']), 4)                                 # columns top[0..2] x bottom[0..2]
+        self.valid()
+
     def test_loop_extrusion(self):
         loop = [self.bm.verts.new((math.cos(a), math.sin(a), 0)) for a in (2 * math.pi * i / 8 for i in range(8))]
         for a, b in zip(loop, loop[1:] + loop[:1]): self.bm.edges.new((a, b))

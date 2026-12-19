@@ -273,18 +273,104 @@ def driver_more():
     ev('ESC', 'PRESS', P(0.0, 0.0)); yield 0.1
     ev('ESC', 'RELEASE', P(0.0, 0.0)); yield 0.2
     record('G with nothing selected: no Draw move (the mesh is unchanged)', counts(None) == m0, {'counts': counts(None)})
-    # Shift + click on a quad strip: an edge loop
+    # Shift click: no loop cut any more (it only adds to the selection)
     c0 = counts(None)
     yield from with_mod('LEFT_SHIFT', 'shift', 0.1, 0.4, [(0.1, 0.4)])
+    record('Shift click on the quad grid does not change the mesh', counts(None) == c0, {'counts': [c0, counts(None)]})
+    # Ctrl R with the mouse inside a quad (away from its edges): the preview; then a click on a quad strip: an edge loop
+    bm = bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data)
+    fc = min((f.calc_center_median() for f in bm.faces if len(f.verts) == 4), key=lambda c: (c - Vector((0.1, 0.4, 0))).length)
+    p = P(fc.x, fc.y)
+    ev('MOUSEMOVE', 'NOTHING', p); yield 0.1
+    ev('LEFT_CTRL', 'PRESS', p, ctrl=True); yield 0.1
+    ev('R', 'PRESS', p, ctrl=True); yield 0.1
+    ev('R', 'RELEASE', p, ctrl=True); yield 0.1
+    ev('LEFT_CTRL', 'RELEASE', p); yield 0.1
+    rq = NC().RQToolContext.instance
+    drawn = []
+    if rq:
+        fns = rq.rftool._draw._fns['post2d']
+        fns[:] = [(lambda f: (lambda o: (drawn.append(f.__name__), f(o))[1]))(f) for f in fns]
+    G = M('retopoquick.lib.globals').Globals
+    _ls, strips = G.drawing.draw2D_linestrip, []
+    G.drawing.draw2D_linestrip = lambda pts, *a, **k: (strips.append([tuple(round(v) for v in q) for q in pts][:4] + [a, k]), _ls(pts, *a, **k))[1]
+    ev('MOUSEMOVE', 'NOTHING', (p[0] + 1, p[1])); yield 0.15
+    ev('MOUSEMOVE', 'NOTHING', p); yield 0.15
+    for _ in range(3):
+        with bpy.context.temp_override(window=win, area=area, region=region): region.tag_redraw()
+        yield 0.1
+    lc_state = (rq.rftool._fsm.state, bool(getattr(rq.rftool, 'lc_edges_', None))) if rq else None
+    G.drawing.draw2D_linestrip = _ls
+    record('Ctrl R in Draw inside a quad: loop cut state with a preview drawn', lc_state == ('loop cut', True) and bool(strips),
+           {'state': lc_state, 'drawn': sorted(set(drawn)), 'strips': len(strips), 'modal': [o.bl_idname for o in win.modal_operators]})
+    yield from click(0.1, 0.4)
     c1 = counts(None)
-    record('Shift click on the quad grid inserts an edge loop (Draw loop cut)', c1[2] > c0[2] and c1[0] > c0[0], {'counts': [c0, c1]})
-    # Alt: Cut; two Alt clicks across a face split it
+    blender_lc = [o.bl_idname for o in win.modal_operators if o.bl_idname == 'MESH_OT_loopcut_slide']
+    record('Ctrl R then click on the quad grid inserts an edge loop (Draw loop cut, not Blender loopcut)', c1[2] > c0[2] and c1[0] > c0[0] and not blender_lc,
+           {'counts': [c0, c1], 'blender loopcut': blender_lc})
+    # K: Cut; two clicks across a face split it; Esc is Draw again
     c2 = counts(None)
-    yield from with_mod('LEFT_ALT', 'alt', -0.25, -0.75, [(-0.25, -1.0), (-0.25, -0.5)])
+    n0k = NC().trace_count()
+    p = P(-0.25, -0.75)
+    ev('MOUSEMOVE', 'NOTHING', p); yield 0.1
+    ev('K', 'PRESS', p); yield 0.1
+    ev('K', 'RELEASE', p); yield 0.2
+    kmods = [o.bl_idname for o in win.modal_operators]
+    rqk = NC().RQToolContext.instance
+    kstate = (rqk.rftool.name, rqk.rftool._fsm.state) if rqk else None
+    for (cx, cy) in [(-0.25, -1.0), (-0.25, -0.5)]:
+        q = P(cx, cy)
+        ev('MOUSEMOVE', 'NOTHING', q); yield 0.15
+        ev('MOUSEMOVE', 'NOTHING', (q[0] + 1, q[1])); yield 0.15
+        ev('LEFTMOUSE', 'PRESS', q); yield 0.1
+        ev('LEFTMOUSE', 'RELEASE', q); yield 0.25
+    ev('ESC', 'PRESS', p); yield 0.1
+    ev('ESC', 'RELEASE', p); yield 0.3
     c3 = counts(None)
     rq = NC().RQToolContext.instance
-    record('Alt with Draw: Cut; Alt clicks cut across a face; releasing Alt is Draw again', c3[1] > c2[1] and rq is not None and rq.rftool.name == 'PolyPen',
-           {'counts': [c2, c3], 'tool': rq.rftool.name if rq else None})
+    record('K with Draw: Cut; clicks cut across a face; Esc is Draw again', c3[1] > c2[1] and rq is not None and rq.rftool.name == 'PolyPen',
+           {'counts': [c2, c3], 'tool': rq.rftool.name if rq else None, 'modal': kmods, 'state': kstate, 'trace': [list(map(str, x)) for x in NC().trace_since(n0k)]})
+    # Alt click on an inner edge: Blender's edge loop select (more than the one edge)
+    bm = bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data)
+    inner = [e for e in bm.edges if len(e.link_faces) == 2 and all(len(f.verts) == 4 for f in e.link_faces)]
+    if inner:
+        e = min(inner, key=lambda e: ((e.verts[0].co + e.verts[1].co) / 2 - Vector((0.1, 0.4, 0))).length)
+        mid = (e.verts[0].co + e.verts[1].co) / 2
+        with bpy.context.temp_override(window=win, area=area, region=region):
+            bpy.ops.mesh.select_all(action='DESELECT')
+        yield 0.2
+        yield from with_mod('LEFT_ALT', 'alt', mid.x, mid.y, [(mid.x, mid.y)])
+        bm = bmesh.from_edit_mesh(bpy.data.objects['nd_target'].data)
+        n_sel = sum(1 for e in bm.edges if e.select)
+        record("Alt click on an edge: Blender's edge loop select", n_sel > 1 and counts(None) == c3, {'selected edges': n_sel})
+    else:
+        record("Alt click on an edge: Blender's edge loop select", False, {'reason': 'no inner quad edge'})
+    # Ctrl R loop cut in every tool but Contour (the same as Draw's); Blender's undo takes it back
+    for tid in ('build', 'trace', 'patch', 'sculpt', 'relax'):
+        N().set_active_tool('retopoquick.' + tid)
+        yield 0.6
+        c0 = counts(None)
+        p = P(0.1, 0.4)
+        ev('MOUSEMOVE', 'NOTHING', p); yield 0.1
+        ev('LEFT_CTRL', 'PRESS', p, ctrl=True); yield 0.1
+        ev('R', 'PRESS', p, ctrl=True); yield 0.1
+        ev('R', 'RELEASE', p, ctrl=True); yield 0.1
+        ev('LEFT_CTRL', 'RELEASE', p); yield 0.1
+        ev('MOUSEMOVE', 'NOTHING', (p[0] + 1, p[1])); yield 0.15
+        ev('MOUSEMOVE', 'NOTHING', p); yield 0.15
+        yield from click(0.1, 0.4)
+        c1 = counts(None)
+        blender_lc = [o.bl_idname for o in win.modal_operators if o.bl_idname == 'MESH_OT_loopcut_slide']
+        rq = NC().RQToolContext.instance
+        state = (rq.rftool.name, rq.rftool._fsm.state) if rq else None
+        record(f'Ctrl R then click in {tid}: an edge loop (RetopoQuick loop cut)', c1[2] > c0[2] and c1[0] > c0[0] and not blender_lc and state and state[1] == 'main',
+               {'counts': [c0, c1], 'blender loopcut': blender_lc, 'state': state})
+        if c1 != c0:
+            with bpy.context.temp_override(window=win, area=area, region=region):
+                bpy.ops.ed.undo()
+            yield 0.4
+    N().set_active_tool('retopoquick.draw')
+    yield 0.6
     errs = [l for l in open(LOGFILE, encoding='utf-8', errors='replace')] if LOGFILE else []
     yield from driver_smartfill()
     record('the tool previews draw without errors (draw handler)', not any('RetopoQuick native draw' in l for l in errs), {})

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "retopoquick"
-version = "1.0.0"
+version = "1.3.0"
 name = "RetopoQuick"
 tagline = "Unified retopology tools for Blender, based on RetopoFlow"
 maintainer = "Fatih Kavaklı"

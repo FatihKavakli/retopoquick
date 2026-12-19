@@ -17,6 +17,7 @@ import time
 import blf
 import bpy
 import gpu
+import numpy as np
 from gpu_extras.batch import batch_for_shader
 
 from ..config import identity
@@ -27,7 +28,7 @@ ICON, FONT = 34, 11
 BASE = (0.10, 0.10, 0.11, 0.88)
 CURRENT = (0.20, 0.20, 0.22, 0.92)
 _keymaps = []
-_icons = {}                      # .dat path -> [(x, y, r, g, b, a)] triangles, 0..1
+_icons = {}                      # .dat path -> (positions centred on 0, n x 2; colors, n x 4), floats 0..1 / -0.5..0.5
 
 
 def _icon_tris(path):
@@ -39,11 +40,12 @@ def _icon_tris(path):
             w, h = data[4] or 256, data[5] or 256
             body = data[8:]
             n = len(body) // 6
-            co, col = body[:n * 2], body[n * 2:n * 6]
-            _icons[path] = [(co[i * 2] / w, co[i * 2 + 1] / h, *(c / 255 for c in col[i * 4:i * 4 + 4])) for i in range(n)]
+            raw = np.frombuffer(body, dtype=np.uint8, count=n * 6).astype(np.float32)
+            pos = raw[:n * 2].reshape(n, 2) / (w, h) - 0.5
+            _icons[path] = (pos.astype(np.float32), raw[n * 2:].reshape(n, 4) / 255)
         except Exception as e:
             print(f'RetopoQuick tool ring: icon {path}: {e}')
-            _icons[path] = []
+            _icons[path] = None
     return _icons[path]
 
 
@@ -117,15 +119,17 @@ def _draw(op):
         rm = (r0 + r1) / 2
         px, py = cx + ox + rm * math.cos(math.radians(mid)), cy + oy + rm * math.sin(math.radians(mid))
         isz = ICON * s * grow * (1 + 0.12 * hot)
-        tri = _icon_tris(icon) if icon else []
+        tri = _icon_tris(icon) if icon else None
         dark = max(hot, 1.0 if picked else 0.0)
-        if tri:
-            pos = [(px + (x - 0.5) * isz, py + 5 * s + (y - 0.5) * isz) for x, y, *_ in tri]
-            cols = [(*_mix((r, g, b), (0.08, 0.08, 0.08), dark), a * fade) for *_, r, g, b, a in tri]   # (dark on the accent)
-            batch_for_shader(smooth, 'TRIS', {'pos': pos, 'color': cols}).draw(smooth)
+        if tri is not None:
+            ipos, icol = tri
+            cols = icol.copy()
+            cols[:, :3] += (0.08 - cols[:, :3]) * dark                      # (dark on the accent)
+            cols[:, 3] *= fade
+            batch_for_shader(smooth, 'TRIS', {'pos': ipos * np.float32(isz) + np.array((px, py + 5 * s), np.float32), 'color': cols}).draw(smooth)
         blf.size(font, FONT * s * max(grow, 0.01))
         tw, th = blf.dimensions(font, label)
-        ty = py - isz / 2 - 2 * s - th if tri else py - th / 2
+        ty = py - isz / 2 - 2 * s - th if tri is not None else py - th / 2
         blf.color(font, *_mix((0.92, 0.92, 0.92), (0.08, 0.08, 0.08), dark), fade)
         blf.position(font, px - tw / 2, ty, 0)
         blf.draw(font, label)
@@ -193,9 +197,12 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
 
     def modal(self, context, event):
         if not self.ring:
-            if event.type == self.key and event.value == 'RELEASE':      # a tap: Blender's Rotate
+            if event.type == self.key and event.value == 'RELEASE':      # a tap: the tool's own R (Contours), else Blender's Rotate
                 self._end(context)
-                bpy.ops.transform.rotate('INVOKE_DEFAULT')
+                from ..core.context import _native_tool_name, tool_uses_key
+                name = _native_tool_name(context)
+                if name and tool_uses_key(name, self.key): bpy.ops.retopoquick.gesture('INVOKE_DEFAULT', press_key=self.key)
+                else: bpy.ops.transform.rotate('INVOKE_DEFAULT')
                 return {'FINISHED'}
             if event.type == 'TIMER' and time.perf_counter() - self.started >= HOLD: self._open(context)
             return {'RUNNING_MODAL'}                                      # (key repeats and the rest wait)
@@ -216,8 +223,7 @@ class RETOPOQUICK_OT_tool_pie(bpy.types.Operator):
         if (event.type == self.key and event.value == 'RELEASE') or (event.type == 'LEFTMOUSE' and event.value == 'PRESS'):
             self.hover = self._hover(event)
             if self.hover is not None: return self._pick(context)
-            if event.type == 'LEFTMOUSE': self._close(); return {'RUNNING_MODAL'}
-            # (R released in the middle: the ring stays open for a click)
+            self._close(); return {'RUNNING_MODAL'}                     # (released / clicked in the middle: closes)
         return {'RUNNING_MODAL'}
 
 
@@ -228,8 +234,9 @@ def register():
     for cls in CLASSES: bpy.utils.register_class(cls)
     kc = bpy.context.window_manager.keyconfigs.addon
     if kc is None: return                  # (background mode)
+    from ..core.context import RING_KEY
     km = kc.keymaps.new(name='Mesh', space_type='EMPTY')
-    _keymaps.append((km, km.keymap_items.new(RETOPOQUICK_OT_tool_pie.bl_idname, 'R', 'PRESS')))
+    _keymaps.append((km, km.keymap_items.new(RETOPOQUICK_OT_tool_pie.bl_idname, RING_KEY, 'PRESS')))
 
 
 def unregister():

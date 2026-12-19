@@ -101,8 +101,8 @@ default_rf_keymaps = {
     'done alt0': ['ESC'],
 
     'insert': ['CTRL+LEFTMOUSE', 'CTRL+LEFTMOUSE+DOUBLE'],
-    'draw loop cut': ['SHIFT+LEFTMOUSE'],
-    'draw cut': ['ALT+LEFTMOUSE'],            # Draw: hold Alt for Cut, Alt LMB places cut points     # Draw: Shift over a quad strip previews an edge loop, Shift LMB inserts it
+    'draw loop cut': ['CTRL+R'],              # Draw: Blender's loop cut key; click a quad strip, drag slides
+    'draw cut': ['K'],                        # Draw: Blender's knife key; clicks cut, Esc / Enter / K ends
     'quick insert': ['LEFTMOUSE'],
 
     # general commands

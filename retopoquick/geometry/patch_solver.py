@@ -747,18 +747,7 @@ def _loop_candidates(B, loop, corners, normal, settings, offset, depth=0):
                     if len(set(cs)) == 4: cands.append((cs, f'grid {a} x {b}, start {s}'))
         else:
             # keep the real corners, add virtual ones in the middle of the longest spans
-            cs = list(corners)
-            while len(cs) < 4:
-                spans = []
-                sc = sorted(cs)
-                for k in range(len(sc)):
-                    a, b = sc[k], sc[(k + 1) % len(sc)]
-                    length = (b - a) % m or m
-                    spans.append((length, a))
-                length, a = max(spans)
-                if length < 2: break
-                cs.append((a + length // 2 + (offset % max(1, length - 1) if length > 2 else 0)) % m)
-                cs = sorted(set(cs))
+            cs = _virtual_corners(corners, m, offset)
             if len(cs) == 4: cands.append((cs, 'grid with virtual corners'))
         seen = set()
         for cs, name in cands:
@@ -767,6 +756,17 @@ def _loop_candidates(B, loop, corners, normal, settings, offset, depth=0):
             seen.add(key)
             try4(cs, name)
     return out
+
+
+def _virtual_corners(corners, m, offset):
+    '''1 to 3 real corners of an m-edge loop topped up to 4 with points inside the longest spans.'''
+    cs = sorted(set(corners))
+    while len(cs) < 4:
+        length, a = max(((cs[(k + 1) % len(cs)] - cs[k]) % m or m, cs[k]) for k in range(len(cs)))
+        if length < 2: break
+        # strictly inside (a, a + length): Offset rotates it there, never onto an existing corner
+        cs = sorted(cs + [(a + 1 + (length // 2 - 1 + offset) % (length - 1)) % m])
+    return cs
 
 
 def _quick_cost(B, faces):
@@ -1203,6 +1203,33 @@ def solve(bme, pin, settings, *, to_world, to_local, project=None, mirror_axes=(
     for s in sols[settings.validate_top:]:
         s.problems = ['not validated (lower ranked)']
     return sorted(sols, key=lambda s: (not s.valid, s.score))
+
+
+POLE_SPAN_MAX = 64      # shortcut: at most this many offsets are tried per pole drag; raise if long boundaries need more
+
+
+def pole_variants(bme, pin, settings, *, to_world, to_local, project=None, mirror_axes=(), mirror_threshold=0.0):
+    '''Pole drag: [(offset, [world pole points])] for each Offset over one boundary period whose valid
+    solution (at settings.solution) puts the poles somewhere new; the current offset comes first.'''
+    span = min(POLE_SPAN_MAX, max((b.edges_count for b in pin.boundaries), default=0))
+    out, seen = [], set()
+    saved = settings.offset
+    try:
+        for k in range(span):
+            settings.offset = saved + k
+            sols = solve(bme, pin, settings, to_world=to_world, to_local=to_local, project=project,
+                         mirror_axes=mirror_axes, mirror_threshold=mirror_threshold)
+            if not sols: continue
+            s = sols[settings.solution % len(sols)]
+            if not s.valid: continue
+            pts = [s.B.pos(i) for i in s.quality.get('pole_points', [])]
+            key = tuple(sorted(tuple(round(c, 5) for c in p) for p in pts))
+            if not pts or key in seen: continue
+            seen.add(key)
+            out.append((settings.offset, pts))
+    finally:
+        settings.offset = saved
+    return out
 
 
 def patch_border(faces):

@@ -90,8 +90,8 @@ Picture: `20-retopology-view.png`
 ## Seven tools. One flow.
 
 ### Draw — vertex by vertex
-Ctrl + click and your mesh grows: an edge, a triangle, a quad. Hold Shift over quads to drop in an
-edge loop, hold Alt to cut. Total control, one click at a time.
+Ctrl + click and your mesh grows: an edge, a triangle, a quad. Ctrl + R over quads drops in an
+edge loop, K cuts, and Alt + click selects loops just like Blender. Total control, one click at a time.
 Picture: `10-draw.gif`
 
 ### Build — whole strips in one drag

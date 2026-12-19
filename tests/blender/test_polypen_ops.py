@@ -170,6 +170,20 @@ class TestCreation(PPTestCase):
         new_faces = {f for v in new for f in v.link_faces}
         self.assertEqual(TC.check(self.bm, list(new_faces), to_world=lambda co: Vector(co)), [])
 
+    def test_extrude_frame_constant_width(self):
+        '''An L-shaped chain keeps the same width from every edge, pointing away from the faces.'''
+        pts = [Vector((0, 0, 0)), Vector((1, 0, 0)), Vector((2, 0, 0)), Vector((2, 1, 0))]
+        up = [Vector((0, 0, 1))] * 4
+        inside = [Vector((0.5, 1, 0)), Vector((1.5, 1, 0)), Vector((1, 0.5, 0))]
+        offs = self.P.extrude_frame(pts, up, inside)
+        w = 0.25
+        moved = [p + o * w for p, o in zip(pts, offs)]
+        self.assertTrue(all(abs(m.y + w) < 1e-6 for m in moved[:3]))
+        self.assertTrue(all(abs(m.x - (2 + w)) < 1e-6 for m in moved[2:]))
+        self.assertAlmostEqual(self.P.extrude_width(pts, offs, Vector((1, -0.4, 0))), 0.4)
+        sharp = self.P.extrude_frame([Vector((0, 0, 0)), Vector((1, 0, 0)), Vector((0, 0.05, 0))], up[:3], [None, None])
+        self.assertLessEqual(sharp[1].length, 2.0 + 1e-9)
+
     def test_failures_leave_mesh_unchanged(self):
         r = self.rows
         n0 = counts(self.bm)

@@ -159,7 +159,7 @@ CONTEXTUAL = [
     {'tweak quick', 'grease clear'},                    # grease pencil is not a tool (not ported)
     {'cancel', 'done alt0'},                            # Esc: cancel inside an operation, else done
     {'action', 'confirm drag', 'brush', 'select paint', 'pie menu confirm'},   # left drag, per tool / state
-    {'action alt0', 'brush alt', 'brush magnify', 'draw loop cut'},   # Tweak: Shift LMB magnifies; Draw: Shift LMB over quads cuts a loop
+    {'action alt0', 'brush alt', 'brush magnify'},                    # Tweak: Shift LMB magnifies
     {'quick insert', 'brush'},
     {'confirm', 'select single', 'pie menu confirm'},
     {'select single add', 'brush alt'},

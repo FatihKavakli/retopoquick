@@ -604,8 +604,8 @@ class Ray(Entity3D):
         if max_dist == float_inf:
             self.max = max_dist
         else:
-            om = o + max_dist * d
-            self.max = (self.o - om).length
+            # an end before the start is an empty ray (a length would make it reach past the end)
+            self.max = max(0.0, max_dist - min_dist)
 
     def __str__(self):
         return '<Ray (%0.4f, %0.4f, %0.4f)->(%0.4f, %0.4f, %0.4f)>' % (

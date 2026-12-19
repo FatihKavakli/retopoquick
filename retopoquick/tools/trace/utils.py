@@ -135,30 +135,6 @@ def get_strip_verts(edge_strip):
     return vs
 
 
-def restroke(stroke, percentages):
-    lens = [(s0 - s1).length for (s0, s1) in iter_pairs(stroke, wrap=False)]
-    total_len = sum(lens)
-    stops = [max(0, min(1, p)) * total_len for p in percentages]
-    dist = 0
-    istroke = 0
-    istop = 0
-    nstroke = []
-    while istroke + 1 < len(stroke) and istop < len(stops):
-        if lens[istroke] <= 0:
-            istroke += 1
-            continue
-        t = (stops[istop] - dist) / lens[istroke]
-        if t < 0:
-            istop += 1
-        elif t > 1.000001:
-            dist += lens[istroke]
-            istroke += 1
-        else:
-            s0, s1 = stroke[istroke], stroke[istroke + 1]
-            nstroke.append(s0 + (s1 - s0) * t)
-            istop += 1
-    return nstroke
-
 def walk_to_corner(from_vert, to_edges):
     to_verts = {v for e in to_edges for v in e.verts}
     edges = [

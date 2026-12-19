@@ -21,6 +21,7 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 '''
 
 from ...core.tool import RQTool
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.brush_falloff import RQWidget_BrushFalloff_Factory
 
@@ -41,14 +42,14 @@ from mathutils.kdtree import KDTree
 import time
 
 
-class SculptTool(RQTool):
+class SculptTool(RQTool, Draw_LoopCut):
     name        = 'Tweak'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'tweak.md'
     shortcut    = 'tweak tool'
     quick_shortcut = 'tweak quick'
-    statusbar_states = {'move': 'Tweaking: release to finish\t{{cancel}} Cancel the stroke'}
+    statusbar_states = {'move': 'Tweaking: release to finish\t{{cancel}} Cancel the stroke', **LC_STATUSBAR}
     statusbar   = '{{brush}} Sculpt (panel mode, Grab by default)\t{{brush pinch}} Pinch\t{{brush magnify}} Magnify\t{{brush radius}} Brush size\t{{brush strength}} Brush strength\t{{brush falloff}} Brush falloff'
 
     RQWidget_Default      = RQWidget_Default_Factory.create()
@@ -85,6 +86,8 @@ class SculptTool(RQTool):
             self.set_widget('brushstroke')
         else:
             self.set_widget('default')
+
+        if (lc := self.lc_start()): return lc
 
         # LMB: the panel's brush mode (Grab by default), Ctrl LMB: Pinch, Shift LMB: Magnify (one gesture each)
         if self.rfcontext.actions.pressed(['brush', 'brush pinch', 'brush magnify'], unpress=False):

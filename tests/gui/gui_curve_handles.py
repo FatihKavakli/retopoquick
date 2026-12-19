@@ -175,8 +175,13 @@ def phase_main(rf):
     s.select(pred_e=on_row)
     hs = rf.ch_sets()[0]
     s0 = s.state()
+    k0 = hs.ctrl[k].kind
     rf.ch_edit(lambda: hs.set_kind(k, 'VECTOR'), 'type', hs)
     kept = rf.ch_sets()[0] is hs and hs.ctrl[k].kind == 'VECTOR'
+    rf.undo_pop(); back = rf.ch_sets()[0].ctrl[k].kind == k0
+    rf.redo_pop(); hs = rf.ch_sets()[0]; again = hs.ctrl[k].kind == 'VECTOR'
+    record('the handle type survives undo / redo (undo: old type, redo: VECTOR)', k0 != 'VECTOR' and back and again,
+           {'before': k0, 'undo': back, 'redo': again})
     n0 = len(hs.ctrl)
     rf.ch_edit(lambda: hs.insert(0, 0.5), 'insert', hs)
     ins = len(rf.ch_sets()[0].ctrl) == n0 + 1

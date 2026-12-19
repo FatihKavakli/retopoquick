@@ -1,6 +1,201 @@
 <!doctype html>
-<!-- opens the guide at the Draw tool: a page of its own because some systems drop the "#draw" of a file address -->
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=index.html#draw">
-<title>RetopoQuick: Draw</title>
-<a href="index.html#draw">RetopoQuick: How to Use Draw</a>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RetopoQuick Guide: Draw</title>
+<meta name="description" content="How to use RetopoQuick, a retopology add-on for Blender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <img class="logo-on-light" src="brand/logo-dark-text.png" alt="RetopoQuick" width="147" height="34">
+      <img class="logo-on-dark" src="brand/logo-light-text.png" alt="RetopoQuick" width="147" height="34">
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" id="lang-tr" data-set-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="index" aria-label="Contents">
+    <h2><span class="en">Start</span><span class="tr">Başlangıç</span></h2>
+    <ol>
+      <li><a href="index.html#install"><span class="en">Install</span><span class="tr">Kurulum</span></a></li>
+      <li><a href="index.html#start"><span class="en">First steps</span><span class="tr">İlk adımlar</span></a></li>
+    </ol>
+    <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
+    <ol>
+      <li><a href="draw.html" aria-current="page"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="build.html"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="trace.html"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="contour.html"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="patch.html"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="sculpt.html"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="relax.html"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
+    </ol>
+    <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
+    <ol>
+      <li><a href="index.html#cheatsheet"><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></a></li>
+      <li><a href="index.html#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
+      <li><a href="index.html#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
+    </ol>
+  </nav>
+
+  <main>
+      <p class="crumb"><a href="index.html"><span class="en">‹ RetopoQuick Guide</span><span class="tr">‹ RetopoQuick Rehberi</span></a></p>
+      <div class="tools">
+        <!-- Draw -->
+        <article class="tool" id="draw">
+          <div class="tool-head"><img class="tool-icon" src="icons/draw.png" alt="" width="44" height="44"><h3>Draw</h3>
+            <p class="what en">Place vertices one by one. Best for faces, details and small fixes.</p>
+            <p class="what tr">Vertexleri tek tek yerleştir. Yüzler, detaylar ve küçük düzeltmeler için en iyisi.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/10-draw.mp4" data-w="1280" data-h="686">
+              <span class="en" data-desc>Ctrl + click four times: a vertex, an edge, a triangle, then a quad.</span>
+              <span class="tr" data-desc>Ctrl + dört tık: bir vertex, bir kenar, bir üçgen, sonra bir dörtgen.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Hold <kbd>Ctrl</kbd>. You see a preview of the next face.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tut. Bir sonraki yüzün önizlemesini görürsün.</li>
+                <li class="en">Click to add a vertex. It joins the selected vertex or edge.</li><li class="tr">Tıklayınca bir vertex eklenir. Seçili vertex ya da kenara bağlanır.</li>
+                <li class="en">Keep clicking: the triangle becomes a quad.</li><li class="tr">Tıklamaya devam et: üçgen dörtgene dönüşür.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add a vertex</span><span class="tr">Vertex ekle</span></td></tr>
+                <tr><td><kbd>Click</kbd></td><td><span class="en">Select</span><span class="tr">Seç</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection</span><span class="tr">Seçime ekle</span></td></tr>
+                <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender)</span><span class="tr">Kenar halkası seç (Blender)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge ring (Blender)</span><span class="tr">Kenar halkası şeridi (ring) seç (Blender)</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: click over quads, drag to slide it; Esc stops</span><span class="tr">Kenar halkası: dörtgenlerin üstüne tıkla, sürükleyip kaydır; Esc bitirir</span></td></tr>
+                <tr><td><kbd>K</kbd></td><td><span class="en">Cut: clicks cut across faces; Esc, Enter or K goes back to Draw</span><span class="tr">Kesme: tıklamalar yüzleri keser; Esc, Enter ya da K ile Draw'a dön</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move what is under the mouse</span><span class="tr">Farenin altındakini taşı</span></td></tr>
+                <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+          <div class="tool-body" style="padding-top:0">
+            <figure class="media" data-file="media/11-draw-loop-cut.mp4" data-w="1280" data-h="686">
+              <span class="en" data-desc>Ctrl R over quads: an edge loop is added. K: a cut.</span>
+              <span class="tr" data-desc>Dörtgenlerin üstünde Ctrl R: kenar halkası eklenir. K: kesme.</span>
+            </figure>
+            <div></div>
+          </div>
+        </article>
+      </div>
+
+      <section class="more-info">
+        <h2><span class="en">When to use it</span><span class="tr">Ne zaman kullanılır</span></h2>
+        <p class="en">Use Draw for faces, hands, small details and to fix spots the other tools leave. It is the slowest way to cover big areas, but gives you full control of every vertex.</p><p class="tr">Draw'ı yüzler, eller, küçük detaylar ve diğer araçların bıraktığı yerleri düzeltmek için kullan. Büyük alanları kaplamanın en yavaş yolu ama her vertex tamamen senin kontrolünde.</p>
+        <h2><span class="en">Step by step</span><span class="tr">Adım adım</span></h2>
+        <ol class="steps">
+          <li><div class="en">Hold Ctrl and click on the model: the first vertex. Click again: an edge.</div><div class="tr">Ctrl'yi tut ve modele tıkla: ilk vertex. Tekrar tıkla: bir kenar.</div></li>
+          <li><div class="en">Keep clicking with Ctrl: a triangle, then a quad. The preview shows the next face before you click.</div><div class="tr">Ctrl ile tıklamaya devam et: bir üçgen, sonra bir dörtgen. Önizleme tıklamadan önce sonraki yüzü gösterir.</div></li>
+          <li><div class="en">Select a border edge and Ctrl + click next to it: a new quad grows from that edge.</div><div class="tr">Bir sınır kenarını seç ve yanına Ctrl + tıkla: o kenardan yeni bir dörtgen büyür.</div></li>
+          <li><div class="en">Need more resolution? Ctrl + R adds an edge loop across quads. K cuts faces with clicks.</div><div class="tr">Daha fazla çözünürlük mü lazım? Ctrl + R dörtgenlere kenar halkası ekler. K tıklamalarla yüzleri keser.</div></li>
+          <li><div class="en">Drag vertices to adjust; with Automerge on, a vertex dropped on another one merges with it.</div><div class="tr">Ayarlamak için vertexleri sürükle; Automerge açıkken başka bir vertexe bırakılan vertex onunla birleşir.</div></li>
+        </ol>
+        <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
+        <ul class="do">
+          <li class="en">Set Insert Mode to Quad-Only when you want every click to close a quad.</li><li class="tr">Her tıklamanın bir dörtgen kapatmasını istiyorsan Insert Mode'u Quad-Only yap.</li>
+          <li class="en">Edge-Only lets you draw a wire outline first; fill it later with Patch.</li><li class="tr">Edge-Only ile önce tel bir taslak çizersin; sonra Patch ile doldurursun.</li>
+          <li class="en">While cutting with K: a line across several faces cuts all of them. Press Esc, Enter or K to come back to Draw.</li><li class="tr">K ile keserken: birkaç yüzü geçen bir çizgi hepsini keser. Draw'a dönmek için Esc, Enter ya da K'ya bas.</li>
+          <li class="en">Alt + click selects an edge loop and Ctrl + Alt + click an edge ring, exactly like in Blender.</li><li class="tr">Alt + tık kenar halkası, Ctrl + Alt + tık kenar şeridi seçer; tam Blender'daki gibi.</li>
+        </ul>
+        <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
+        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
+        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
+        <table class="settings"><tbody>
+          <tr class="group"><th colspan="2"><span class="en">Automerge</span><span class="tr">Otomatik birleştirme</span></th></tr>
+          <tr><td><b>Enable Automerge</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">A vertex you drag onto another one merges with it.</span><span class="tr">Başka bir vertexin üstüne sürüklediğin vertex onunla birleşir.</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Insert Mode</span><span class="tr">Ekleme modu</span></th></tr>
+          <tr><td><b>Insert Mode</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">What a click adds.</span><span class="tr">Bir tıklamanın ne eklediği.</span><ul class="opts"><li><b>Tri/Quad</b>: <span class="en">A triangle first, the next click turns it into a quad (default).</span><span class="tr">Önce üçgen, sonraki tık onu dörtgene çevirir (varsayılan).</span></li><li><b>Quad-Only</b>: <span class="en">Every click closes a quad.</span><span class="tr">Her tık bir dörtgen kapatır.</span></li><li><b>Tri-Only</b>: <span class="en">Only triangles.</span><span class="tr">Sadece üçgen.</span></li><li><b>Edge-Only</b>: <span class="en">Only edges: draw a wire, fill it later.</span><span class="tr">Sadece kenar: bir tel çiz, sonra doldur.</span></li><li><b>Vertex-Only</b>: <span class="en">Loose vertices, connected to nothing.</span><span class="tr">Hiçbir yere bağlı olmayan tek vertexler.</span></li></ul></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Cut</span><span class="tr">Kesme (K)</span></th></tr>
+          <tr><td><b>Loop Cuts</b></td><td><span class="en">Cutting from one edge to the facing edge of the same quad row adds a partial edge loop.</span><span class="tr">Aynı dörtgen sırasında bir kenardan karşı kenara kesmek kısmi bir kenar halkası ekler.</span></td></tr>
+          <tr><td><b>Junctions</b></td><td><span class="en">Cutting from one side of a quad to the side next to it makes three quads instead of a triangle.</span><span class="tr">Bir dörtgenin bir kenarından yanındaki kenara kesmek üçgen yerine üç dörtgen yapar.</span></td></tr>
+          <tr><td><b>Constrain to Edge</b></td><td><span class="en">A cut point that lands on an edge slides along that edge while you drag.</span><span class="tr">Bir kenara düşen kesme noktası, sürüklerken o kenar boyunca kayar.</span></td></tr>
+          <tr><td><b>Slide Loops</b></td><td><span class="en">Dragging an edge selects its edge loop and slides the whole loop.</span><span class="tr">Bir kenarı sürüklemek onun kenar halkasını seçer ve tüm halkayı kaydırır.</span></td></tr>
+          <tr><td><b>Automerge Cuts</b></td><td><span class="en">Cut points you drag onto a vertex merge with it.</span><span class="tr">Bir vertexin üstüne sürüklediğin kesme noktaları onunla birleşir.</span></td></tr>
+        </tbody></table>
+        <!-- deep -->
+        <h2><span class="en">Every key</span><span class="tr">Her tuş</span></h2>
+        <h3><span class="en">In this tool</span><span class="tr">Bu araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Ctrl</kbd></td><td><span class="en">Hold: preview of what the next click adds (vertex, edge, triangle or quad)</span><span class="tr">Basılı tut: sonraki tıklamanın ne ekleyeceğinin önizlemesi (vertex, kenar, üçgen ya da dörtgen)</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Insert: the new vertex joins the selected vertex or edge</span><span class="tr">Ekle: yeni vertex seçili vertex ya da kenara bağlanır</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the vertex or edge under the mouse</span><span class="tr">Farenin altındaki vertex ya da kenarı taşı</span></td></tr>
+          <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection (Draw only; in the other tools G is Blender's)</span><span class="tr">Seçimi taşı (sadece Draw; diğer araçlarda G Blender'ındır)</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Edge loop: a dashed preview follows the mouse over quads; click places it, drag slides it</span><span class="tr">Kenar halkası: kesikli önizleme fareyi dörtgenlerde takip eder; tık yerleştirir, sürükleme kaydırır</span></td></tr>
+          <tr><td><kbd>K</kbd></td><td><span class="en">Cut: clicks cut across faces; Esc, Enter or K go back to Draw</span><span class="tr">Kesme: tıklamalar yüzleri keser; Esc, Enter ya da K ile Draw'a dön</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Q</kbd> <span class="plus">/</span> <kbd>Shift</kbd><span class="plus">+</span><kbd>`</kbd></td><td><span class="en">Pie menu: pick the Insert Mode</span><span class="tr">Pasta menü: Insert Mode seç</span></td></tr>
+          <tr><td><kbd>Enter</kbd> <span class="plus">/</span> <kbd>Space</kbd></td><td><span class="en">Confirm the current action</span><span class="tr">Mevcut işlemi onayla</span></td></tr>
+          <tr><td><kbd>Esc</kbd> <span class="plus">/</span> <kbd>Right click</kbd></td><td><span class="en">Cancel the current action</span><span class="tr">Mevcut işlemi iptal et</span></td></tr>
+        </tbody></table>
+        <h3><span class="en">In every tool</span><span class="tr">Her araçta</span></h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>Click</kbd></td><td><span class="en">Select what is under the mouse</span><span class="tr">Farenin altındakini seç</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add to the selection, or remove an already active element</span><span class="tr">Seçime ekle; zaten aktif olanı çıkarır</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select the shortest path to the clicked element (outside Patch)</span><span class="tr">Tıklanan öğeye en kısa yolu seç (Patch dışında)</span></td></tr>
+          <tr><td><kbd>Drag</kbd></td><td><span class="en">Box select over empty space; Shift adds, Ctrl removes</span><span class="tr">Boş alanda kutu seçimi; Shift ekler, Ctrl çıkarır</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender's own key)</span><span class="tr">Kenar halkası seç (Blender'ın kendi tuşu)</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge ring (Blender)</span><span class="tr">Kenar şeridi (ring) seç (Blender)</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add an edge loop to the selection (Blender)</span><span class="tr">Seçime kenar halkası ekle (Blender)</span></td></tr>
+          <tr><td><kbd>P</kbd></td><td><span class="en">Pin the selected vertices: brushes and relax leave them still</span><span class="tr">Seçili vertexleri iğnele: fırçalar ve relax onları oynatmaz</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin the selected vertices</span><span class="tr">Seçili vertexlerin iğnesini kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>P</kbd></td><td><span class="en">Unpin every vertex</span><span class="tr">Tüm iğneleri kaldır</span></td></tr>
+          <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>S</kbd></td><td><span class="en">Smooth the edge flow of the selection</span><span class="tr">Seçimin kenar akışını yumuşat</span></td></tr>
+          <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>E</kbd> <span class="plus">/</span> <kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>E</kbd></td><td><span class="en">Mark / clear a seam on the selected edges</span><span class="tr">Seçili kenarlarda dikiş (seam) işaretle / kaldır</span></td></tr>
+          <tr><td><kbd>R</kbd></td><td><span class="en">Hold: the tool ring to switch tools. Tap: the tool's own R action, otherwise Blender's Rotate</span><span class="tr">Basılı tut: araç değiştirmek için araç halkası. Dokun: aracın kendi R işlevi, yoksa Blender'ın döndürmesi</span></td></tr>
+          <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>C</kbd></td><td><span class="en">Show or hide the curve handles of the selection</span><span class="tr">Seçimin eğri tutamaçlarını göster / gizle</span></td></tr>
+          <tr><td><kbd>V</kbd></td><td><span class="en">Over a handle point: switch its type (Auto, Vector, Corner)</span><span class="tr">Bir tutamaç noktasının üstünde: tipini değiştir (Auto, Vector, Corner)</span></td></tr>
+          <tr><td><kbd>I</kbd> <span class="plus">/</span> <kbd>Double-click</kbd></td><td><span class="en">Over the curve: insert a handle point; the mesh does not move</span><span class="tr">Eğrinin üstünde: tutamaç noktası ekle; mesh kıpırdamaz</span></td></tr>
+          <tr><td><kbd>X</kbd> <span class="plus">/</span> <kbd>Del</kbd></td><td><span class="en">Over a handle point: remove it (elsewhere: Blender's Delete)</span><span class="tr">Tutamaç noktasının üstünde: sil (başka yerde: Blender'ın Delete'i)</span></td></tr>
+        </tbody></table>
+        <p class="en">Everything not listed here stays Blender's: S, X, Tab, Ctrl Z, menus, navigation and G (except in Draw). Change any key in Edit › Preferences › Keymap › RetopoQuick.</p><p class="tr">Burada olmayan her şey Blender'ındır: S, X, Tab, Ctrl Z, menüler, gezinme ve G (Draw hariç). Tuşları Edit › Preferences › Keymap › RetopoQuick altından değiştirebilirsin.</p>
+        <h2><span class="en">How it works</span><span class="tr">Nasıl çalışır</span></h2>
+        <ul class="do">
+          <li class="en">Each Ctrl click is one decision, chosen from what is selected and where you click: a new vertex, split the selected edge, connect two vertices, a new edge, an edge triangle, turn a triangle into a quad, a quad from an edge, fill between two edges, or extrude a boundary chain.</li><li class="tr">Her Ctrl tıklaması, seçime ve tıkladığın yere göre seçilen tek bir karardır: yeni vertex, seçili kenarı bölme, iki vertexi bağlama, yeni kenar, kenardan üçgen, üçgeni dörtgene çevirme, kenardan dörtgen, iki kenar arasını doldurma ya da sınır zincirini dışarı çekme.</li>
+          <li class="en">Connecting two vertices cuts through every face between them; a cut that ends inside a face leaves a loose edge until a later cut reaches the border.</li><li class="tr">İki vertexi bağlamak aradaki her yüzü keser; bir yüzün içinde biten kesik, sonraki bir kesik sınıra ulaşana kadar boşta bir kenar bırakır.</li>
+          <li class="en">Filling between two edges never makes crossing faces: if the new quad would cross itself, the vertex order is flipped.</li><li class="tr">İki kenar arasını doldurmak asla çapraz yüz yapmaz: yeni dörtgen kendini kesecekse vertex sırası ters çevrilir.</li>
+          <li class="en">In Quad-Only a selected boundary chain is extruded as a row of quads.</li><li class="tr">Quad-Only'de seçili bir sınır zinciri dörtgen sırası olarak dışarı çekilir.</li>
+          <li class="en">Every new vertex is snapped onto the model you retopologize. With Automerge on, a vertex dropped within the merge distance (10 px by default) of another one merges with it.</li><li class="tr">Her yeni vertex, retopo yaptığın modelin yüzeyine yapışır. Automerge açıkken başka bir vertexin birleştirme mesafesine (varsayılan 10 px) bırakılan vertex onunla birleşir.</li>
+          <li class="en">Ctrl R picks the edge under the mouse; inside a quad it uses the nearest edge of that quad, so you do not have to hit an edge exactly.</li><li class="tr">Ctrl R farenin altındaki kenarı alır; bir dörtgenin içindeysen o dörtgenin en yakın kenarını kullanır, yani kenarı tam tutturman gerekmez.</li>
+        </ul>
+        <h2><span class="en">Limits and troubleshooting</span><span class="tr">Sınırlar ve sorun giderme</span></h2>
+        <table class="settings"><tbody>
+          <tr class="group"><th><span class="en">Problem</span><span class="tr">Sorun</span></th><th><span class="en">Cause and fix</span><span class="tr">Neden ve çözüm</span></th></tr>
+          <tr><td><span class="en">Ctrl click makes a triangle, I wanted a quad</span><span class="tr">Ctrl tık üçgen yaptı, dörtgen istiyordum</span></td><td><span class="en">Tri/Quad makes a triangle first; click once more, or set Insert Mode to Quad-Only (Shift Q).</span><span class="tr">Tri/Quad önce üçgen yapar; bir kez daha tıkla ya da Insert Mode'u Quad-Only yap (Shift Q).</span></td></tr>
+          <tr><td><span class="en">The new vertex connects to the wrong place</span><span class="tr">Yeni vertex yanlış yere bağlanıyor</span></td><td><span class="en">It always joins the selection. Click empty space to deselect, or select the edge you want first.</span><span class="tr">Her zaman seçime bağlanır. Boşa tıklayıp seçimi kaldır ya da önce istediğin kenarı seç.</span></td></tr>
+          <tr><td><span class="en">Ctrl R shows nothing</span><span class="tr">Ctrl R hiçbir şey göstermiyor</span></td><td><span class="en">An edge loop needs quads. Over triangles or n-gons there is no loop to cut.</span><span class="tr">Kenar halkası dörtgen ister. Üçgen ya da n-gon üstünde kesilecek halka yoktur.</span></td></tr>
+          <tr><td><span class="en">A cut rolled back on a steep fold</span><span class="tr">Dik bir kıvrımda kesik geri alındı</span></td><td><span class="en">Cuts use the view direction. Rotate the view so you look at the surface more directly and cut again.</span><span class="tr">Kesikler bakış yönünü kullanır. Görünümü yüzeye daha dik bakacak şekilde çevir ve tekrar kes.</span></td></tr>
+          <tr><td><span class="en">Extruded quads are slightly uneven on a curved surface</span><span class="tr">Kavisli yüzeyde dışarı çekilen dörtgenler biraz eşitsiz</span></td><td><span class="en">Extrusion keeps a constant width, then snaps each vertex onto the surface, which can shorten it on strong curves. Use Shift S or Relax afterwards.</span><span class="tr">Dışarı çekme sabit genişlik tutar, sonra her köşeyi yüzeye oturtur; sert kavislerde bu biraz kısaltabilir. Sonra Shift S ya da Relax kullan.</span></td></tr>
+        </tbody></table>
+        <!-- /deep -->
+      </section> <!-- /more-info -->
+      <nav class="pager" aria-label="Tools">
+        <a href="index.html">‹ <span class="en">Overview</span><span class="tr">Genel bakış</span></a>
+        <a href="build.html">Build ›</a>
+      </nav>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span class="en">RetopoQuick is based on RetopoFlow by CG Cookie / Orange Turbine and is free software under the GNU GPL.</span>
+    <span class="tr">RetopoQuick, CG Cookie / Orange Turbine'in RetopoFlow'u temel alınarak yapılmıştır ve GNU GPL lisanslı özgür yazılımdır.</span>
+  </div>
+</footer>
+
+<script src="guide.js"></script>
+</body>
+</html>

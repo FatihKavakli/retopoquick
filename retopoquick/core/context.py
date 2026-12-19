@@ -55,12 +55,12 @@ from ..geometry.snapping import Snapper
 
 # the internal names of the tools (all of them run natively)
 NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax']
-# tools a native tool hands over to internally (Draw: hold Alt for Cut)
+# tools a native tool hands over to internally (Draw: K for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
 # ends when its button is released and the tool is in one of them
 HOVER_STATES = {
-    'PolyPen': {'main', 'previs insert', 'loop cut'},
+    'PolyPen': {'main', 'previs insert'},
     'Knife':   {'main', 'insert'},
     'PolyStrips': {'main'},
     'Strokes':    {'main', 'previs insert'},
@@ -461,9 +461,11 @@ class RQToolContext(
         tool._new_frame()
         sig = self._mesh_sig()
         if sig != self._known:
+            # a selection-only operator keeps the geometry: no BVH / visibility rebuild (it froze dense meshes on every click)
+            selection_only = sig[:3] == self._known[:3] and _last_op_is_selection()
             self._known = sig                       # Blender's own operators (or a script) changed the mesh
             self.undo_clear()                       # (the tool's snapshots are of the mesh before that change)
-            self.dirty()
+            self.dirty(selectionOnly=selection_only)
         if event.type == 'TIMER':
             # (the session called the tools' timer callbacks on its timer events)
             tool._callback('timer')
@@ -710,6 +712,17 @@ def _native_tool_name(context):
     return name if name in NATIVE_TOOLS else None
 
 
+def _last_op_is_selection():
+    '''Whether Blender's last registered operator only changes the selection (click, box, lasso, loop, select menu).'''
+    try:
+        ops = bpy.context.window_manager.operators
+        if not len(ops): return False
+        idname = ops[-1].bl_idname
+    except Exception:
+        return False
+    return idname.startswith('VIEW3D_OT_select') or (idname.startswith('MESH_OT_') and 'select' in idname) or idname == 'MESH_OT_shortest_path_pick'
+
+
 def _keep_vertex_select(context):
     '''With a RetopoQuick tool, Vertex select stays on beside the user's mode (2: vertex + edge):
     Blender draws the vertex dots only then, and a click near a vertex picks the vertex.'''
@@ -743,17 +756,38 @@ class RETOPOQUICK_OT_hover(bpy.types.Operator):
         return {'PASS_THROUGH'}
 
 
+class _KeyEvent:
+    '''A Blender event seen as another key's press / release (the rest, mouse and modifiers, is the real event's).'''
+    __slots__ = ('_event', 'type', 'value')
+
+    def __init__(self, event, type, value):
+        self._event, self.type, self.value = event, type, value
+
+    def __getattr__(self, name): return getattr(self._event, name)
+
+
+def tool_uses_key(name, key):
+    '''Whether the native tool `name` has an action on the plain `key`.'''
+    return (key, {}) in tool_keys(name)
+
+
 class RETOPOQUICK_OT_gesture(bpy.types.Operator):
     '''Uses the RetopoQuick tool (one click / drag; one undo step)'''
     bl_idname = 'retopoquick.gesture'
     bl_label = 'RetopoQuick'
     bl_options = {'REGISTER', 'UNDO'}
+    press_key: bpy.props.StringProperty(options={'SKIP_SAVE', 'HIDDEN'})
 
     @classmethod
     def poll(cls, context):
         return context.mode == 'EDIT_MESH' and context.area is not None and context.area.type == 'VIEW_3D'
 
     def invoke(self, context, event):
+        if self.press_key:
+            return self._tap(context, event)
+        return self._start(context, event)
+
+    def _start(self, context, event):
         name = _native_tool_name(context)
         trace('gesture invoke', event.type, event.value, name)
         if name is None: return {'PASS_THROUGH'}
@@ -772,6 +806,14 @@ class RETOPOQUICK_OT_gesture(bpy.types.Operator):
         if ret is not None: return ret
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
+
+    def _tap(self, context, event):
+        '''A key already pressed and released elsewhere (the ring's R tap): the tool sees its press and release.'''
+        key = self.press_key
+        ret = self._start(context, _KeyEvent(event, key, 'PRESS'))
+        if ret != {'RUNNING_MODAL'}: return ret
+        ret = self._step(context, _KeyEvent(event, key, 'RELEASE'))
+        return ret if ret is not None else {'RUNNING_MODAL'}
 
     def modal(self, context, event):
         if event.type in {'TIMER_REPORT', 'NONE'}: return {'RUNNING_MODAL'}
@@ -868,6 +910,8 @@ class RETOPOQUICK_OT_mesh_action(bpy.types.Operator):
 
 # ----------------------------------------------------------------------------- tool keymap, drawing, handlers
 
+RING_KEY = 'R'   # held: the tool ring (ui/tool_pie); tapped: the tool's own R action, else Blender's Rotate
+
 MODIFIER_KEYS = ('LEFT_CTRL', 'RIGHT_CTRL', 'LEFT_SHIFT', 'RIGHT_SHIFT', 'LEFT_ALT', 'RIGHT_ALT', 'OSKEY')
 
 
@@ -876,16 +920,13 @@ def tool_keymap(name):
     Ctrl Z, menus, navigation, and G except in Draw) are Blender's own.'''
     hover = 'retopoquick.hover'
     gesture = 'retopoquick.gesture'
-    if name in LMB_ANY:
-        km = [(gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', 'any': True}, None)]
-    else:
-        # only the modifier combinations the tool uses: Alt LMB (and Ctrl Alt, Shift Alt) stay Blender's
-        # (edge loop / ring select)
-        km = [(gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', **m}, None) for m in LMB_MODS]
+    # only the modifier combinations the tools use: Alt LMB (and Ctrl Alt, Shift Alt) stay Blender's
+    # (edge loop / ring select)
+    km = [(gesture, {'type': 'LEFTMOUSE', 'value': 'PRESS', **m}, None) for m in LMB_MODS]
     km.append((hover, {'type': 'MOUSEMOVE', 'value': 'ANY', 'any': True}, None))
     for k in MODIFIER_KEYS:
         km.append((hover, {'type': k, 'value': 'ANY', 'any': True}, None))
-    seen = set()
+    seen = {(RING_KEY, ())}                   # (plain R belongs to the tool ring; its tap comes back here as press_key)
     for key, mods in tool_keys(name):
         k = (key, tuple(sorted(mods)))
         if k in seen: continue
@@ -899,8 +940,7 @@ def tool_keymap(name):
 
 # the mesh actions of every tool: (RetopoQuick keymap action, native action)
 ACTION_KEYS = [('pin', 'PIN'), ('unpin', 'UNPIN'), ('unpin all', 'UNPIN_ALL'), ('smooth edge flow', 'SMOOTH_FLOW')]
-# LMB: Draw uses every modifier (Alt: Cut); the others leave Alt LMB to Blender
-LMB_ANY = {'PolyPen'}
+# LMB: every tool leaves Alt LMB to Blender (loop / ring select)
 LMB_MODS = [{}, {'shift': True}, {'ctrl': True}, {'ctrl': True, 'shift': True}]
 # the tools' own keys beside LMB, as RetopoQuick keymap actions (Properties > RetopoQuick > Keymap
 # changes them; their keys come from the RetopoQuick keymap and the user's keymap file). A key the
@@ -909,15 +949,18 @@ COUNT = ['increase count', 'decrease count']
 BRUSH = ['brush radius', 'brush radius increase', 'brush radius decrease']
 CURVE = ['curve handles toggle', 'curve handle type', 'curve handle insert', 'curve handle remove']
 TOOL_ACTIONS = {
-    'PolyPen':    ['pie menu alt0', 'grab'],                                             # insert mode; G: Draw's own move (snaps, automerges)
+    'PolyPen':    ['pie menu alt0', 'grab', 'draw loop cut', 'draw cut',
+                   'cancel', 'confirm', 'confirm quick'],                                # G: Draw's own move; Ctrl R loop cut, K cut (Esc / Enter / Space end them)
     'PolyStrips': COUNT + BRUSH + ['increase width', 'decrease width',
-                   'confirm', 'confirm quick', 'delete', 'cancel'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
-    'Strokes':    COUNT + BRUSH + ['pie menu alt0'],                                     # span mode
+                   'confirm', 'confirm quick', 'delete', 'cancel', 'draw loop cut'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
+    'Strokes':    COUNT + BRUSH + ['pie menu alt0', 'draw loop cut', 'cancel', 'confirm',
+                                   'increase width', 'decrease width'],                         # span mode; Alt Scroll: shift a bridge
     'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill'],
     'Patches':    COUNT + ['fill', 'strategy next', 'strategy prev', 'patch smooth more', 'patch smooth less',
-                           'patch flow next', 'patch flow prev', 'increase width', 'decrease width', 'cancel'],
-    'Tweak':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0'],          # presets pie
-    'Relax':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0'],
+                           'patch flow next', 'patch flow prev', 'increase width', 'decrease width', 'cancel',
+                           'draw loop cut', 'confirm'],
+    'Tweak':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0', 'draw loop cut', 'cancel', 'confirm'],          # presets pie
+    'Relax':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0', 'draw loop cut', 'cancel', 'confirm'],
 }
 MOUSE_BUTTONS = {'LEFTMOUSE', 'RIGHTMOUSE', 'MIDDLEMOUSE'}       # (LMB is the gesture key itself)
 

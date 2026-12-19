@@ -29,6 +29,7 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import intersect_point_tri_2d, intersect_point_tri_2d
 
 from ...core.tool import RQTool
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...lib import gpustate
 
 
@@ -57,13 +58,14 @@ from ...widgets.hidden      import RQWidget_Hidden_Factory
 from ...lib.boundvar import BoundInt
 
 
-class BuildTool(RQTool, Build_Props, Build_Ops):
+class BuildTool(RQTool, Build_Props, Build_Ops, Draw_LoopCut):
     name        = 'PolyStrips'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'polystrips.md'
     shortcut    = 'polystrips tool'
-    statusbar   = '{{insert}} Insert strip of quads\t{{brush radius}} Brush size\t{{action}} Grab selection\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments'
+    statusbar   = '{{insert}} Insert strip of quads\t{{brush radius}} Brush size\t{{action}} Grab selection\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments\t{{draw loop cut}} Edge loop'
+    statusbar_states = LC_STATUSBAR
 
     RQWidget_Default     = RQWidget_Default_Factory.create()
     RQWidget_Move        = RQWidget_Default_Factory.create(cursor='HAND')
@@ -198,6 +200,8 @@ class BuildTool(RQTool, Build_Props, Build_Ops):
             self.set_widget('brushstroke')      # the brush stays visible, like Relax / Sculpt
 
         if self.handle_inactive_passthrough(): return
+
+        if (lc := self.lc_start()): return lc
 
         # handle edits
         if self.hovering_handles:

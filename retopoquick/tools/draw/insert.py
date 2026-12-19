@@ -85,6 +85,10 @@ class Draw_Insert():
         if self.actions.pressed('insert'):
             return 'insert'
 
+        # (Ctrl is held here, so Ctrl R arrives in this state, not in main)
+        if self.actions.pressed('draw loop cut') and self.lc_compute():
+            return 'loop cut'
+
         if not self.actions.using_onlymods('insert'):
             return 'main'
 
@@ -223,11 +227,10 @@ class Draw_Insert():
             case 'edge-extrude':
                 chain = polypen_ops.edge_chain(self.sel_edges)
                 if not chain: return
-                l2w = self.rfcontext.rftarget.xform.l2w_point
-                pts = [Vector(l2w(v.co)) for v in chain]
-                center = sum(pts, Vector((0, 0, 0))) / len(pts)
-                delta = Vector(hit_pos) - center
-                moved = [p + delta for p in pts]
+                frame = self._pp_extrude_frame(chain)
+                pts, offsets, _ = frame
+                w = self._pp_extrude_width(frame, hit_pos)
+                moved = [p + o * w for p, o in zip(pts, offsets)]
                 for (a0, a1), (b0, b1) in zip(zip(pts, pts[1:]), zip(moved, moved[1:])):
                     self.draw_coords.append([a0, a1, b1, b0])
                 return
@@ -530,22 +533,53 @@ class Draw_Insert():
         if not chain or hit is None:
             self.rfcontext.undo_cancel()
             return 'main'
-        xform = self.rfcontext.rftarget.xform
-        center = sum((Vector(xform.l2w_point(v.co)) for v in chain), Vector((0, 0, 0))) / len(chain)
-        delta = Vector(hit) - center
-        def offset(co):
-            p = Vector(xform.l2w_point(co)) + delta
-            q = self.rfcontext.nearest_sources_Point(Point(p))[0]       # back onto the surface
-            return Vector(xform.w2l_point(Point(q if q else p)))
+        frame = self._pp_extrude_frame(chain)
+        place = self._pp_extrude_place(frame)
+        width = self._pp_extrude_width(frame, hit)
+        positions = {mesh_ops.unwrap(v): place(i, width) for i, v in enumerate(chain)}
         try:
-            side, new = polypen_ops.extrude_edges(self.rfcontext.rftarget.bme, self.sel_edges, offset)
+            side, new = polypen_ops.extrude_edges(self.rfcontext.rftarget.bme, self.sel_edges, positions=positions)
         except mesh_ops.MeshOpError as e:
             dprint(f'PolyPen: extrude failed: {e}')
             self.rfcontext.undo_cancel()
             return 'main'
         self.rfcontext.select([self.rfcontext.rftarget._wrap_bmedge(e) for e in side], subparts=True)
         self.prep_move(bmverts=[self._pp_wrap(v) for v in new], action_confirm=(lambda: self.actions.released('insert')))
+        self.move_extrude = (frame, place, new)
         return 'move'
+
+    def _pp_extrude_frame(self, chain):
+        """World chain, unit-width offsets and whether the chain has faces (constant-width extrude)."""
+        xform = self.rfcontext.rftarget.xform
+        chain = [mesh_ops.unwrap(v) for v in chain]
+        cw = [Vector(xform.l2w_point(v.co)) for v in chain]
+        normals = []
+        for v, p in zip(chain, cw):
+            n = self.rfcontext.nearest_sources_Point(Point(p))[1]
+            normals.append(Vector(n) if n is not None else Vector(xform.l2w_normal(v.normal)))
+        inside = []
+        for a, b in zip(chain, chain[1:]):
+            e = mesh_ops.edge_between(a, b)
+            f = e.link_faces[0] if e is not None and e.link_faces else None
+            inside.append(sum((Vector(xform.l2w_point(x.co)) for x in f.verts), Vector((0, 0, 0))) / len(f.verts) if f else None)
+        return cw, polypen_ops.extrude_frame(cw, normals, inside), all(x is not None for x in inside)
+
+    def _pp_extrude_width(self, frame, hit):
+        cw, offsets, faced = frame
+        w = polypen_ops.extrude_width(cw, offsets, hit)
+        # (a chain with faces only grows outward; a wire chain extrudes to either side)
+        return max(w, 1e-4 * max((b - a).length for a, b in zip(cw, cw[1:]))) if faced else w
+
+    def _pp_extrude_place(self, frame):
+        """place(i, width): local position of extruded vertex i, snapped back onto the surface."""
+        cw, offsets, _ = frame
+        xform = self.rfcontext.rftarget.xform
+        nearest = self.rfcontext.nearest_sources_Point
+        def place(i, width):
+            p = cw[i] + offsets[i] * width
+            q = nearest(Point(p))[0]
+            return Vector(xform.w2l_point(Point(q if q is not None else p)))
+        return place
 
     def _get_edge_quad_verts(self):
         '''

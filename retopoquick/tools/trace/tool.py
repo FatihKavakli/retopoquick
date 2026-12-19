@@ -27,6 +27,7 @@ from mathutils import Vector, Matrix
 from mathutils.geometry import intersect_point_tri_2d
 
 from ...core.tool import RQTool
+from ...core.loopcut import Draw_LoopCut, LC_STATUSBAR
 from ...widgets.default     import RQWidget_Default_Factory
 from ...widgets.brush_stroke import RQWidget_BrushStroke_Factory
 from ...widgets.hidden      import RQWidget_Hidden_Factory
@@ -42,13 +43,14 @@ from ...config import identity
 from .insert import Trace_Insert
 
 
-class TraceTool(RQTool, Trace_Insert):
+class TraceTool(RQTool, Trace_Insert, Draw_LoopCut):
     name        = 'Strokes'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'strokes.md'
     shortcut    = 'strokes tool'
-    statusbar   = '{{insert}} Insert edge strip and bridge\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments'
+    statusbar   = '{{insert}} Insert edge strip and bridge\t{{increase count}} Increase segments\t{{decrease count}} Decrease segments\t{{increase width}} Shift bridge\t{{draw loop cut}} Edge loop'
+    statusbar_states = LC_STATUSBAR
 
     RQWidget_Default     = RQWidget_Default_Factory.create()
     RQWidget_Move        = RQWidget_Default_Factory.create(cursor='HAND')
@@ -111,6 +113,7 @@ class TraceTool(RQTool, Trace_Insert):
         self.strip_crosses = None
         self.strip_loops = None
         self.strip_edges = False
+        self.strip_shift = 0
         self.just_created = False
         self.defer_recomputing = False
         self.hovering_sel_edge = None
@@ -210,6 +213,8 @@ class TraceTool(RQTool, Trace_Insert):
 
         if self.handle_inactive_passthrough(): return
 
+        if (lc := self.lc_start()): return lc
+
         if self.rfcontext.actions.pressed('pie menu alt0'):
             def callback(option):
                 if not option: return
@@ -293,6 +298,13 @@ class TraceTool(RQTool, Trace_Insert):
             elif self.strip_loops is not None and self.strip_loops > 1:
                 self.strip_loops -= 1
                 self.replay()
+
+        # Alt Scroll: slide the column pairing of the last U / I bridge along the second strip
+        if self.replay == self.extrude_bridge_ws and self.strip_crosses is not None:
+            for action, d in (('increase width', 1), ('decrease width', -1)):
+                if self.rfcontext.actions.pressed(action):
+                    self.strip_shift += d
+                    self.replay()
 
     def mergeSnapped(self):
         """ Merging colocated visible verts """

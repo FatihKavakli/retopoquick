@@ -371,10 +371,10 @@ def edge_quad(bme, edge, co_a1, co_a0, *, vert_a1=None, vert_a0=None):
         return f, (b0, b1)
 
 
-def extrude_edges(bme, edges, offset_fn):
+def extrude_edges(bme, edges, offset_fn=None, *, positions=None):
     '''
     Extrude a chain of boundary edges: every chain vertex v gets a copy at offset_fn(v.co)
-    (e.g. moved by the mouse delta and projected onto the surface), joined by quads.
+    (e.g. moved by the mouse delta and projected onto the surface), or at positions[v], joined by quads.
     Returns (new edges along the extruded side, new verts in chain order).
     '''
     chain = edge_chain(edges)
@@ -382,7 +382,7 @@ def extrude_edges(bme, edges, offset_fn):
     if not all(is_boundary(_u(e)) for e in edges):
         raise DrawError('extrude: only boundary edges can be extruded')
     with mesh_ops.transaction(bme, 'PolyPen extrude'):
-        new = [mesh_ops.create_vert(bme, Vector(offset_fn(v.co.copy()))) for v in chain]
+        new = [mesh_ops.create_vert(bme, Vector(positions[v] if positions is not None else offset_fn(v.co.copy()))) for v in chain]
         for (a0, a1), (b0, b1) in zip(zip(chain, chain[1:]), zip(new, new[1:])):
             # wind opposite to the existing face on the shared edge (HOTFIX 13A: the extruded
             # quads had flipped normals when the existing face ran a0 -> a1)
@@ -391,6 +391,45 @@ def extrude_edges(bme, edges, offset_fn):
             mesh_ops.create_face(bme, [a1, a0, b0, b1] if same_dir else [a0, a1, b1, b0])
         side = [mesh_ops.edge_between(b0, b1) for b0, b1 in zip(new, new[1:])]
         return side, new
+
+
+def extrude_frame(chain_world, normals, inside, *, miter_max=2.0):
+    '''
+    Unit-width offsets for a constant-width extrusion of a chain (world space). Each chain edge
+    pushes out along its perpendicular in the surface (normal x tangent), away from `inside`
+    (per edge: a point on the existing face's side, or None for a wire edge); a vertex between two
+    edges gets the mitered average so both edges keep the width, capped at miter_max.
+    Returns one offset Vector per chain vertex; vertex i moves to chain_world[i] + offset * width.
+    '''
+    pts = [Vector(p) for p in chain_world]
+    perps = []
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        t = b - a
+        n = (Vector(normals[i]) + Vector(normals[i + 1]))
+        p = n.cross(t)
+        if p.length < 1e-12: p = t.orthogonal()
+        p.normalize()
+        if inside[i] is not None and p.dot(Vector(inside[i]) - (a + b) / 2) > 0: p = -p
+        perps.append(p)
+    for i in range(1, len(perps)):
+        # (wire edges have no side: follow the neighbour so the chain does not fold)
+        if inside[i] is None and perps[i].dot(perps[i - 1]) < 0: perps[i] = -perps[i]
+    out = []
+    for i in range(len(pts)):
+        ps = perps[max(i - 1, 0):i + 1]
+        d = sum(ps, Vector((0, 0, 0)))
+        if d.length < 1e-12: d = ps[0].copy()
+        d.normalize()
+        c = min(d.dot(p) for p in ps)
+        out.append(d * min(1.0 / c, miter_max) if c > 1e-6 else d * miter_max)
+    return out
+
+
+def extrude_width(chain_world, offsets, hit):
+    '''Width that puts the extruded side under `hit`: measured from the nearest chain vertex.'''
+    i = min(range(len(chain_world)), key=lambda k: (Vector(hit) - Vector(chain_world[k])).length)
+    o = offsets[i]
+    return (Vector(hit) - Vector(chain_world[i])).dot(o) / max(o.length_squared, 1e-12)
 
 
 def ring_between(e0, e1):
