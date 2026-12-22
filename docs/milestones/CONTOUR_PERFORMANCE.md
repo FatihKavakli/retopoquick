@@ -53,3 +53,16 @@ Asked by the user: optimize Contour; Walk / SDF were slow on dense sources.
   - Sections are cached by surface, method, options, plane and ray (`_ct_crawl`, the last 6).
   - The later steps only resample the cached section. As a side effect, the loop no longer drifts as its plane is fitted again at every step.
 - **Test:** `gui_native_contour` 9 / 9. Shift + wheel ×3 with SDF goes 16 → 17 → 18 → 19 vertices, and the section is computed once.
+
+## Guide curve
+
+Measured by `tests/blender/bench_contour.py -- --faces 1000000` on Blender 5.3.1: 22 rings, one point moved per frame.
+
+| Case | Sections cut per frame | Median | Worst |
+|---|---|---|---|
+| Gentle curve, drag | 11 | 15.1 ms | 15.9 ms |
+| Strongly bent curve, drag | 44 | 23.1 ms | 28.2 ms |
+| All rings exact (Walk) | 22 | about 740 ms | |
+
+- **Target:** at most 33 ms per drag frame. Met on both. On the bent curve planes that cross are turned and cut again; crossing is tested on the raw sections, so each ring is resampled and matched to its neighbour only once, at the end.
+- **Exact rings:** cut one per timer step after the mouse rests, so the interface is not blocked for the whole refresh.

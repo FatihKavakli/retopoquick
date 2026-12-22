@@ -56,24 +56,30 @@
         <!-- Contour -->
         <article class="tool" id="contour">
           <div class="tool-head"><img class="tool-icon" src="icons/contour.png" alt="" width="44" height="44"><h3>Contour</h3>
-            <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
-            <p class="what tr">Boru gibi bir şeklin üzerinden çizgi çekerek etrafında halka oluştur. Kol, bacak, parmak ve boyun için ideal.</p></div>
+            <p class="what en">Draw a curve through a tube-like shape and get all its loops and quads at once, or cut loops one by one. Great for arms, legs, fingers and necks.</p>
+            <p class="what tr">Boru gibi bir şeklin içinden bir eğri geçir, bütün halkalar ve dörtgenler birden oluşsun; ya da halkaları tek tek kes. Kol, bacak, parmak ve boyun için ideal.</p></div>
           <div class="tool-body">
             <figure class="media" data-file="media/15-contour.mp4" data-w="1280" data-h="686">
-              <span class="en" data-desc>Ctrl + drag a line across an arm: a loop goes all the way around.</span>
-              <span class="tr" data-desc>Kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
+              <span class="en" data-desc>Line Cut mode: Ctrl + drag a line across an arm: a loop goes all the way around.</span>
+              <span class="tr" data-desc>Line Cut modu: kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
             </figure>
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
               <ul class="do">
-                <li class="en">Hold <kbd>Ctrl</kbd> and drag a line across the tube.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup borunun üzerinden bir çizgi çek.</li>
-                <li class="en">A loop wraps around it, also on the back side.</li><li class="tr">Arka taraf dahil, etrafını bir halka sarar.</li>
-                <li class="en">Cut again further along to add more loops.</li><li class="tr">Daha fazla halka için biraz ileride tekrar kes.</li>
+                <li class="en">Hold <kbd>Ctrl</kbd> and click along the tube: every click puts a point in the middle of the shape.</li><li class="tr"><kbd>Ctrl</kbd> basılıyken boru boyunca tıkla: her tık şeklin ortasına bir nokta koyar.</li>
+                <li class="en">Loops and quads show up at once. Drag a point to correct the curve.</li><li class="tr">Halkalar ve dörtgenler hemen görünür. Eğriyi düzeltmek için noktayı sürükle.</li>
+                <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
+                <li class="en">Prefer single loops? Set <b>Mode</b> to <b>Line Cut</b> and <kbd>Ctrl</kbd> + drag a line across the tube.</li><li class="tr">Tek tek halka mı istiyorsun? <b>Mode</b>'u <b>Line Cut</b> yap ve <kbd>Ctrl</kbd> ile borunun üzerinden çizgi çek.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
               <table class="keys"><tbody>
-                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Cut a loop</span><span class="tr">Halka kes</span></td></tr>
-                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer points on the loop</span><span class="tr">Halkada daha çok ya da az nokta</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add a point; on the curve: insert one; on the first point: close the curve</span><span class="tr">Nokta ekle; eğrinin üstünde: araya ekle; ilk noktada: eğriyi kapat</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the point under the mouse</span><span class="tr">Farenin altındaki noktayı taşı</span></td></tr>
+                <tr><td><kbd>X</kbd></td><td><span class="en">Remove the point under the mouse</span><span class="tr">Farenin altındaki noktayı sil</span></td></tr>
+                <tr><td><kbd>Enter</kbd></td><td><span class="en">Make the mesh</span><span class="tr">Mesh'i oluştur</span></td></tr>
+                <tr><td><kbd>Esc</kbd></td><td><span class="en">Cancel the drag, or put the curve aside</span><span class="tr">Sürüklemeyi iptal et ya da eğriyi kenara koy</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Line Cut: cut a loop</span><span class="tr">Line Cut: halka kes</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer points on the loops</span><span class="tr">Halkalarda daha çok ya da az nokta</span></td></tr>
                 <tr><td><kbd>F</kbd></td><td><span class="en">Bridge the selected loops</span><span class="tr">Seçili halkaları köprüle</span></td></tr>
               </tbody></table>
             </div>
@@ -83,25 +89,41 @@
 
       <section class="more-info">
         <h2><span class="en">When to use it</span><span class="tr">Ne zaman kullanılır</span></h2>
-        <p class="en">Use Contour on tube-like parts: arms, legs, fingers, the neck, a tail. Every cut makes a full loop around the shape, also on the back you do not see.</p><p class="tr">Contour'u tüp benzeri parçalarda kullan: kollar, bacaklar, parmaklar, boyun, kuyruk. Her kesme şeklin etrafında tam bir halka yapar, görmediğin arka tarafta da.</p>
+        <p class="en">Use Contour on tube-like parts: arms, legs, fingers, the neck, a tail. One curve through the inside makes every loop along the part, also on the back you do not see.</p><p class="tr">Contour'u tüp benzeri parçalarda kullan: kollar, bacaklar, parmaklar, boyun, kuyruk. İçinden geçen tek bir eğri, parça boyunca bütün halkaları yapar, görmediğin arka tarafta da.</p>
         <h2><span class="en">Step by step</span><span class="tr">Adım adım</span></h2>
         <ol class="steps">
-          <li><div class="en">Hold Ctrl and drag a line across the tube.</div><div class="tr">Ctrl'yi tut ve tüpün üstünden bir çizgi sürükle.</div></li>
-          <li><div class="en">Shift + wheel: more or fewer points on the loop.</div><div class="tr">Shift + tekerlek: halkada daha çok ya da daha az nokta.</div></li>
-          <li><div class="en">Cut again further along. With a loop selected, the new loop matches its point count.</div><div class="tr">Daha ileride tekrar kes. Bir halka seçiliyken yeni halka onun nokta sayısını alır.</div></li>
-          <li><div class="en">Select two loops and press F to bridge them with quads.</div><div class="tr">İki halkayı seç ve F'ye basıp dörtgenlerle köprüle.</div></li>
+          <li><div class="en">Hold Ctrl and click from one end of the part to the other. Put a point on each joint: a loop always goes through it.</div><div class="tr">Ctrl basılıyken parçanın bir ucundan öbür ucuna tıkla. Her ekleme bir nokta koy: oradan her zaman bir halka geçer.</div></li>
+          <li><div class="en">Look from the side and drag the points to the middle of the shape.</div><div class="tr">Yandan bak ve noktaları şeklin ortasına sürükle.</div></li>
+          <li><div class="en">Set Rings and Radial Count in the sidebar. Orange loops are a warning, red ones have to be fixed first; the text at the mouse says why.</div><div class="tr">Yan panelden Rings ve Radial Count ayarla. Turuncu halka uyarıdır, kırmızı halka önce düzeltilmelidir; nedeni farenin yanında yazar.</div></li>
+          <li><div class="en">Press Enter. The curve stays in the object: Edit Curve, or Ctrl + click on it, opens it again.</div><div class="tr">Enter'a bas. Eğri nesnede kalır: Edit Curve ya da üstüne Ctrl + tık onu yeniden açar.</div></li>
+          <li><div class="en">Fine-tune single loops with G, R and Shift + R. F bridges two selected loops.</div><div class="tr">Tek tek halkaları G, R ve Shift + R ile düzelt. F, seçili iki halkayı köprüler.</div></li>
         </ol>
         <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
         <ul class="do">
           <li class="en">Walk is exact but stops at holes. If a loop breaks on a messy scan or a model made of pieces, switch the Method to SDF.</li><li class="tr">Walk kesindir ama deliklerde durur. Dağınık bir taramada ya da parçalı bir modelde halka kopuyorsa Method'u SDF yap.</li>
           <li class="en">Fast is instant on huge models; use it for simple, rounded shapes.</li><li class="tr">Fast devasa modellerde anında çalışır; basit, yuvarlak şekiller için kullan.</li>
           <li class="en">Curvature placement puts more points where the shape bends, for example around a knuckle.</li><li class="tr">Curvature yerleşimi şeklin kıvrıldığı yerlere, örneğin bir eklemin çevresine, daha çok nokta koyar.</li>
-          <li class="en">Contour has no Ctrl + R edge loop: Ctrl + drag is its cut.</li><li class="tr">Contour'da Ctrl + R kenar halkası yok: Ctrl + sürükle onun kesmesidir.</li>
+          <li class="en">Contour has no Ctrl + R edge loop: Line Cut mode is its cut.</li><li class="tr">Contour'da Ctrl + R kenar halkası yok: onun kesmesi Line Cut modudur.</li>
+          <li class="en">Applying a curve again adds new mesh and keeps the old one. Undo or delete the first result before you apply again.</li><li class="tr">Eğriyi yeniden uygulamak yeni mesh ekler, eskisi kalır. Yeniden uygulamadan önce ilk sonucu geri al ya da sil.</li>
         </ul>
         <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
         <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
         <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
         <table class="settings"><tbody>
+          <tr><td><b>Mode</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Guide Curve: a curve through the shape makes all the loops. Line Cut: every line makes one loop.</span><span class="tr">Guide Curve: şeklin içinden geçen eğri bütün halkaları yapar. Line Cut: her çizgi bir halka yapar.</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Guide</span><span class="tr">Eğri</span></th></tr>
+          <tr><td><b>Rings</b></td><td><span class="en">Loops along the curve. The spacing is kept when the curve gets longer.</span><span class="tr">Eğri boyunca halka sayısı. Eğri uzayınca aralık korunur.</span> <span class="range">2 – 500</span></td></tr>
+          <tr><td><b>Radial Count</b></td><td><span class="en">Points around every loop.</span><span class="tr">Her halkanın çevresindeki nokta sayısı.</span> <span class="range">3 – 500</span></td></tr>
+          <tr><td><b>Twist</b></td><td><span class="en">Degrees the loops turn from the start of the curve to its end.</span><span class="tr">Halkaların eğrinin başından sonuna kaç derece döndüğü.</span> <span class="range">-180 – 180</span></td></tr>
+          <tr><td><b>Closed</b></td><td><span class="en">Joins the end of the curve to its start (three points or more).</span><span class="tr">Eğrinin sonunu başına bağlar (en az üç nokta).</span></td></tr>
+          <tr class="group"><th colspan="2"><span class="en">Guide Advanced</span><span class="tr">Eğri, gelişmiş</span></th></tr>
+          <tr><td><b>Interpolation</b></td><td><span class="en">Smooth, or straight from point to point.</span><span class="tr">Yumuşak ya da noktadan noktaya düz.</span></td></tr>
+          <tr><td><b>Adaptive</b></td><td><span class="en">More loops where the curve bends.</span><span class="tr">Eğrinin kıvrıldığı yerde daha çok halka.</span> <span class="range">0 – 1</span></td></tr>
+          <tr><td><b>Surface Offset</b></td><td><span class="en">Distance of the new points from the model.</span><span class="tr">Yeni noktaların modelden uzaklığı.</span></td></tr>
+          <tr><td><b>Smoothing</b></td><td><span class="en">Smooths along the curve; the points stay on the model.</span><span class="tr">Eğri boyunca yumuşatır; noktalar modelin üstünde kalır.</span> <span class="range">0 – 1</span></td></tr>
+          <tr><td><b>Orientation</b></td><td><span class="en">Cut across the curve, or always along X, Y or Z.</span><span class="tr">Eğriye dik ya da hep X, Y veya Z yönünde kes.</span></td></tr>
+          <tr><td><b>Curve Resolution</b></td><td><span class="en">Samples of the curve between two points.</span><span class="tr">İki nokta arasında eğrinin örnek sayısı.</span></td></tr>
+          <tr><td><b>Fast Preview</b></td><td><span class="en">Quick loops while you drag, exact ones when you stop. Applying always uses the exact ones.</span><span class="tr">Sürüklerken hızlı, durunca kesin halkalar. Uygularken her zaman kesin olanlar kullanılır.</span></td></tr>
           <tr class="group"><th colspan="2"><span class="en">Contour</span><span class="tr">Halka</span></th></tr>
           <tr><td><b>Uniform Cut</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">New points are spread evenly around the loop. Off: they copy the spacing of the loop you extend.</span><span class="tr">Yeni noktalar halkanın etrafına eşit dağılır. Kapalıyken uzattığın halkanın aralıklarını kopyalar.</span></td></tr>
           <tr><td><b>Non-manifold Check</b></td><td><span class="en">Warns when a cut crosses an open or broken part of your model (useful when it is not watertight).</span><span class="tr">Bir kesme modelin açık ya da kırık bir yerinden geçerse uyarır (model kapalı değilse işe yarar).</span></td></tr>

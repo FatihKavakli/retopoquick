@@ -86,7 +86,7 @@ HEADER = {
     'PolyPen':    ['polypen insert mode', 'polypen automerge'],
     'PolyStrips': ['polystrips radius', 'polystrips size method'],
     'Strokes':    ['strokes radius', 'strokes span insert mode'],
-    'Contours':   ['contours count', 'contours uniform'],
+    'Contours':   ['contours mode', 'contours count'],
     'Patches':    ['patches angle'],
     'Tweak':      ['tweak brush mode', 'tweak radius', 'tweak strength', 'tweak falloff'],
     'Relax':      ['relax radius', 'relax strength', 'relax falloff'],
@@ -105,6 +105,8 @@ SECTION_OF = {
 
 # tool actions drawn at the top of a sidebar section (they act on its settings)
 SECTION_ACTIONS = {('Relax', 'Algorithm'): {'reset_algorithm_options', 'disable_all_options'}}
+# live values of a tool drawn in a sidebar section instead of at the top
+SECTION_VALUES = {('Contours', 'Guide Advanced'): {'guide_interpolation', 'guide_adaptive', 'guide_offset', 'guide_smoothing', 'guide_orientation'}}
 
 
 def section_of(heading):
@@ -249,7 +251,7 @@ def _build_settings():
     for heading, kind, key, label, tip, extra in ADVANCED_CONTROLS:
         if key in options.default_options: ann[prop_name(key)] = _make_prop(kind, key, label, tip, extra)
     for tool, vals in SESSION_VALUES.items():
-        for attr, kind, label, tip, lo, hi in vals: ann[session_prop_name(tool, attr)] = _make_session_prop(tool, attr, label, tip, lo, hi)
+        for attr, kind, label, tip, lo, hi in vals: ann[session_prop_name(tool, attr)] = _make_session_prop(tool, attr, kind, label, tip, lo, hi)
     from ..core.context import native_actions
     for action in native_actions(): ann[keymap_prop_name(action)] = _make_keymap_prop(action)
     from . import presets
@@ -330,7 +332,8 @@ class RETOPOQUICK_OT_keymap_reset(bpy.types.Operator):
 
 # ----------------------------------------------------------------------------- session values / actions of the tools
 
-# (tool, attribute, kind, label, tooltip, min, max): the tool's own attribute (its setter re-solves / rebuilds)
+# (tool, attribute, kind, label, tooltip, min, max): the tool's own attribute (its setter re-solves / rebuilds);
+# an enum has its items in the place of min
 SESSION_VALUES = {
     'Patches':    [('var_solution', 'int', 'Strategy', 'Which of the valid topology strategies (also Shift Wheel)', 0, 100),
                    ('var_rings', 'int', 'Density (rings)', 'Rings of quads inside a hole (also = / -)', 0, 20),
@@ -341,7 +344,19 @@ SESSION_VALUES = {
                    ('var_steps', 'int', 'Steps', 'Steps of an open fill', 1, 500),
                    ('var_twist', 'int', 'Twist', 'Twist of a bridge between loops', -50, 50)],
     'PolyStrips': [('var_cut_count', 'int', 'Cut Count', 'Segments along the selected strip', 2, 500)],
-    'Contours':   [('var_cut_count', 'int', 'Cut Count', 'Vertices around the selected loop', 3, 500)],
+    'Contours':   [('guide_rings', 'int', 'Rings', 'Rings along the guide curve; the spacing is kept when the curve gets longer', 2, 500),
+                   ('guide_count', 'int', 'Radial Count', 'Vertices around every ring (also Shift Wheel, = / -)', 3, 500),
+                   ('guide_twist', 'float', 'Twist', 'Degrees the rings turn from the start of the curve to its end', -180, 180),
+                   ('guide_closed', 'bool', 'Closed', 'Join the end of the curve to its start (three points or more)', None, None),
+                   ('guide_interpolation', 'enum', 'Interpolation', 'How the curve goes from point to point',
+                    [('SMOOTH', 'Smooth', 'A smooth curve through the points'), ('LINEAR', 'Linear', 'Straight lines between the points')], None),
+                   ('guide_adaptive', 'float', 'Adaptive', 'More rings where the curve bends', 0.0, 1.0),
+                   ('guide_offset', 'float', 'Surface Offset', 'Distance of the vertices from the source', -1000.0, 1000.0),
+                   ('guide_smoothing', 'float', 'Smoothing', 'Smooths along the curve; the vertices stay on the source', 0.0, 1.0),
+                   ('guide_orientation', 'enum', 'Orientation', 'Direction the sections are cut in',
+                    [('CURVE', 'Curve', 'Across the curve'), ('X', 'X', 'Across the X axis of the object'),
+                     ('Y', 'Y', 'Across the Y axis of the object'), ('Z', 'Z', 'Across the Z axis of the object')], None),
+                   ('var_cut_count', 'int', 'Cut Count', 'Vertices around the selected loop', 3, 500)],
     'Strokes':    [('cross_count', 'int', 'Cross Count', 'Edges across the strip just made', 1, 500),
                    ('loop_count', 'int', 'Loop Count', 'Loops along the strip just made', 1, 500)],
 }
@@ -349,7 +364,9 @@ SESSION_VALUES = {
 SESSION_ACTIONS = {
     'Patches':  [('fill_patch', None, 'Create Patch', 'CHECKMARK'), ('autofill', None, 'Auto Fill', 'AUTO'),
                  ('toggle_interpolation', None, 'Toggle Interpolation', 'IPO_BEZIER'), ('reset_corners', None, 'Reset Corners', 'LOOP_BACK')],
-    'Contours': [('twist_selected', -1, 'Twist Left', 'TRIA_LEFT'), ('twist_selected', 1, 'Twist Right', 'TRIA_RIGHT')],
+    'Contours': [('guide_apply', None, 'Apply', 'CHECKMARK'), ('guide_new', None, 'New Curve', 'ADD'),
+                 ('guide_next', None, 'Edit Curve', 'CURVE_DATA'), ('guide_delete', None, 'Delete Curve', 'TRASH'),
+                 ('twist_selected', -1, 'Twist Left', 'TRIA_LEFT'), ('twist_selected', 1, 'Twist Right', 'TRIA_RIGHT')],
     'Relax':    [('reset_algorithm_options', None, 'Reset', 'LOOP_BACK'), ('disable_all_options', None, 'Disable All', 'X')],
 }
 
@@ -365,16 +382,18 @@ def session_tool(name=None):
 def session_prop_name(tool, attr): return f's_{tool}_{attr}'
 
 
-def _make_session_prop(tool, attr, label, tip, lo, hi):
+def _make_session_prop(tool, attr, kind, label, tip, lo, hi):
+    values = [i[0] for i in lo] if kind == 'enum' else None
+    cast = {'int': int, 'float': float, 'bool': bool, 'enum': values and values.index}[kind]
     def get(self):
         t = session_tool(tool)
-        try: return int(getattr(t, attr)) if t is not None else 0
-        except Exception: return 0
+        try: return cast(getattr(t, attr)) if t is not None else cast(values[0] if values else 0)
+        except Exception: return cast(values[0] if values else 0)
     def set(self, v):
         t = session_tool(tool)
         if t is None: return
         try:
-            setattr(t, attr, int(v))
+            setattr(t, attr, values[v] if values else cast(v))
             from ..lib.blender import tag_redraw_all
             # the change is written to the edit mesh and is one Blender undo step
             from ..core.context import RQToolContext
@@ -386,7 +405,9 @@ def _make_session_prop(tool, attr, label, tip, lo, hi):
             tag_redraw_all('RetopoQuick panel value')
         except Exception as e:
             print(f'RetopoQuick: {tool}.{attr}: {e}')
-    return IntProperty(name=label, description=tip, min=lo, max=hi, get=get, set=set)
+    if kind == 'enum': return EnumProperty(name=label, description=tip, items=lo, get=get, set=set)
+    if kind == 'bool': return BoolProperty(name=label, description=tip, get=get, set=set)
+    return (FloatProperty if kind == 'float' else IntProperty)(name=label, description=tip, min=lo, max=hi, get=get, set=set)
 
 
 # ----------------------------------------------------------------------------- toolbar tools
@@ -572,10 +593,14 @@ def _draw_tool_settings(layout, settings, name, controls):
     if len(controls) <= FLAT_UP_TO:
         _draw_controls(layout.column(), settings, controls)
         return
+    t = session_tool(name)
     for sec, cs in _sections(controls):
+        attrs = SECTION_VALUES.get((name, sec), ())
+        if attrs and t is not None and not any(_panel_state(t, a)[0] for a in attrs): continue
         body = _section(layout, name, sec)
         if body is None: continue
         _draw_section_actions(body, name, sec)
+        if t is not None: _draw_values(body.column(), settings, t, [v for v in SESSION_VALUES.get(name, []) if v[0] in attrs])
         _draw_controls(body.column(), settings, cs, heading=sec)   # (no label repeating the section)
 
 
@@ -590,21 +615,38 @@ class RETOPOQUICK_MT_selection(bpy.types.Menu):
             self.layout.operator('retopoquick.mesh_action', text=label, icon=icon).action = a
 
 
+def _panel_state(t, attr):
+    '''(shown, enabled) of a live value or an action of the tool.'''
+    state = getattr(t, 'panel_state', None)
+    if state is not None: return state(attr)
+    return True, True
+
+
+def _draw_values(layout, s, t, values):
+    '''Live values of the tool, greyed out where they do not apply.'''
+    for attr, kind, label, tip, lo, hi in values:
+        shown, enabled = _panel_state(t, attr)
+        if not shown: continue
+        bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
+        row = layout.row(); row.enabled = enabled and not getattr(bv, 'disabled', False)
+        row.prop(s, session_prop_name(t.name, attr), text=label)
+
+
 def _draw_session(layout, s, name):
     '''The live values and actions of the tool (they need its native tool context).'''
     t = session_tool(name)
-    values, actions = SESSION_VALUES.get(name, []), SESSION_ACTIONS.get(name, [])
-    actions = [a for a in actions if a[0] not in _section_methods(name)]
-    if t is None or not (values or actions): return
+    if t is None: return
+    in_section = set().union(*[v for (n, _), v in SECTION_VALUES.items() if n == name])
+    values = [v for v in SESSION_VALUES.get(name, []) if v[0] not in in_section]
+    actions = [a for a in SESSION_ACTIONS.get(name, []) if a[0] not in _section_methods(name) and _panel_state(t, a[0])[0]]
+    if not (values or actions): return
     box = layout.box()
-    for attr, kind, label, tip, lo, hi in values:
-        bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
-        row = box.row(); row.enabled = not getattr(bv, 'disabled', False)
-        row.prop(s, session_prop_name(name, attr), text=label)
+    _draw_values(box, s, t, values)
     if actions:
         grid = box.grid_flow(columns=2, align=True, even_columns=True)
         for method, arg, label, icon in actions:
-            op = grid.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
+            cell = grid.row(align=True); cell.enabled = _panel_state(t, method)[1]
+            op = cell.operator(RETOPOQUICK_OT_tool_action.bl_idname, text=label, icon=icon)
             op.tool, op.method = name, method
             if arg is not None: op.arg, op.has_arg = arg, True
 

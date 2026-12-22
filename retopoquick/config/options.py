@@ -367,6 +367,9 @@ class Options:
         #######################################
         # TOOL SETTINGS
 
+        'contours mode':                'GUIDE',    # GUIDE (a curve through the source makes the rings) / CUT (line cuts)
+        'contours fast preview':        True,       # guide curve: fast sections first, exact ones when idle
+        'contours curve resolution':    16,         # guide curve: samples per span
         'contours count':               16,
         'contours uniform':             True,   # should new cuts be made uniformly about circumference?
         'contours non-manifold check':  True,

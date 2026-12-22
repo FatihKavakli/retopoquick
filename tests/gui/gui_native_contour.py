@@ -236,6 +236,7 @@ def tick():
             retopoquick.register()
             o = M('retopoquick.config.options').options
             o['welcome'] = False
+            o['contours mode'] = 'CUT'
             GEN = driver()
             return 0.5
         return next(GEN)

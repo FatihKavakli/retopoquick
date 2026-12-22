@@ -1,4 +1,4 @@
-"""Benchmark (informational, not a test): Contour's section methods on a dense source, in background.
+"""Benchmark (informational, not a test): Contour's section methods and Guide Curve on a dense source, in background.
 
     blender -b --factory-startup --python tests/blender/bench_contour.py -- --faces 1000000 [--out result.json] [--profile]
 
@@ -46,6 +46,37 @@ def sphere_arrays(faces, radius=1.0, stretch=3.0):
     return V, np.concatenate([T, caps_t, caps_b])
 
 
+def guide_times(surf, options):
+    '''Guide Curve: ms of a drag frame (moved rings with fast rays, the others cached) and of a full exact refresh.'''
+    from retopoquick.geometry import contour_ops, guide_curve, guide_strip
+    def fast(st):
+        return guide_strip.as_arrays([contour_ops.slice_fast(surf, st.origin, st.tangent, st.origin, rays=48,
+                                                             ray_depth=options['contours fast ray depth'])])
+    def build(points, spacing, cut, cache):
+        t = time.perf_counter()
+        quick = {}
+        def section(st):
+            key = tuple(round(x, 6) for x in (*st.origin, *st.tangent))
+            loops = cache.get(key, quick.get(key))
+            if loops is None: loops = (quick if cut is fast else cache)[key] = cut(st)
+            return loops
+        curve = guide_curve.evaluate(points, closed=False, interpolation='SMOOTH', resolution=options['contours curve resolution'])
+        strip = guide_strip.build(guide_curve.stations(curve, spacing), section, count=16, project=surf.nearest, tolerance=surf.size * 1e-5)
+        return 1000 * (time.perf_counter() - t), len(quick), len(strip.rings)
+    out = {}
+    for name, wave in (('gentle', 0.02), ('bent', 0.1)):
+        points = [(wave * math.sin(i), wave * math.cos(i), -2.2 + 4.4 * i / 7) for i in range(8)]
+        cache, frames = {}, []
+        full, _, rings = build(points, 0.2, lambda st: guide_strip.as_arrays(contour_ops.slice_loops(surf, st.origin, st.tangent)), cache)
+        for i in range(1, 31):
+            points[3] = (wave * i / 10, wave, points[3][2])
+            frames.append(build(points, 0.2, fast, cache)[:2])
+        ms = sorted(f[0] for f in frames)
+        out[name] = {'rings': rings, 'full exact refresh ms': round(full, 1), 'cuts per drag frame': max(f[1] for f in frames),
+                     'drag frame ms (median, worst)': [round(ms[len(ms) // 2], 1), round(ms[-1], 1)]}
+    return out
+
+
 def main():
     import importlib
     importlib.import_module('retopoquick.config.options')
@@ -81,6 +112,7 @@ def main():
             pstats.Stats(prof, stream=buf).sort_stats('tottime').print_stats(12)
             print(f'--- {m} profile (tottime)')
             print('\n'.join(l for l in buf.getvalue().splitlines() if l.strip())[:3500])
+    out['guide'] = guide_times(surf, options)
     print('BENCH', json.dumps(out))
     if OUT: Path(OUT).write_text(json.dumps({'meta': out, 'points': results}), encoding='utf-8')
 

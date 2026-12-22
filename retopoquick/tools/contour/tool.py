@@ -41,6 +41,7 @@ from ...lib.blender import tag_redraw_all
 from ...config.options import options
 from ...config import identity
 
+from .guide import Contour_Guide
 from .ops import Contour_Ops
 from .props import Contour_Props
 from .utils import (
@@ -55,13 +56,15 @@ from ...widgets.default import RQWidget_Default_Factory
 from ...widgets.line_cut import RQWidget_LineCut_Factory
 
 
-class ContourTool(RQTool, Contour_Ops, Contour_Props, Contour_Utils):
+class ContourTool(RQTool, Contour_Ops, Contour_Props, Contour_Guide, Contour_Utils):
     name        = 'Contours'
     label       = identity.tool_label(name)          # display name (the internal `name` is kept)
     description = identity.tool_description(name)
     help        = 'contours.md'
     shortcut    = 'contours tool'
     statusbar_states = {
+        'main':          lambda tool: tool.guide_status(),
+        'guide drag':    'Moving the guide point: release to confirm\t{{cancel}} Cancel',
         'rotate plane':  'Rotating in the contour plane: {{confirm}} Confirm\t{{cancel}} Cancel\t{{rotate screen}} Rotate in screen space',
         'rotate screen': 'Rotating in screen space: {{confirm}} Confirm\t{{cancel}} Cancel\t{{rotate plane}} Rotate in the contour plane',
     }
@@ -165,14 +168,18 @@ class ContourTool(RQTool, Contour_Ops, Contour_Props, Contour_Utils):
             # the artist might move mouse off selected edge before drag kicks in!
             self.hovering_sel_edge,_ = self.rfcontext.accel_nearest2D_edge(max_dist=options['action dist'], selected_only=True)
 
-        if self.actions.using_onlymods('insert'):
+        if self.actions.using_onlymods('insert') and not self.guide_mode:
             self.set_widget('cut')
-        elif self.hovering_sel_edge:
+        elif self.hovering_sel_edge or self.guide_mode and self.guide_hover:
             self.set_widget('hover')
         else:
             self.set_widget('default')
 
         if self.handle_inactive_passthrough(): return
+
+        if self.guide_mode:
+            state = self.guide_input()
+            if state: return None if state is True else state
 
         if self.actions.pressed('grab'):
             ''' grab for translations '''

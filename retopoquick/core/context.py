@@ -37,6 +37,7 @@ from ..lib.useractions import ActionHandler
 from ..lib.utils import Dict
 from ..lib.blender_context import BlenderContext
 
+from . import guide_store
 from .parts.blender_objects import RQContext_Blender_Objects
 from .parts.sources import RQContext_Sources, SourceRef, clear_source_arrays
 from .parts.spaces import RQContext_Spaces
@@ -798,6 +799,7 @@ class RETOPOQUICK_OT_gesture(bpy.types.Operator):
         self.rq = rq
         self.key = event.type
         self.v0 = rq.rftarget.get_version()
+        self.g0 = getattr(rq.rftool, 'guide_revision', 0)
         self.content0 = rq.content_sig() if event.type not in {'LEFTMOUSE', 'RIGHTMOUSE'} else None
         rq._operating = True
         rq.consumed = rq.consumed_by_state = False
@@ -851,7 +853,7 @@ class RETOPOQUICK_OT_gesture(bpy.types.Operator):
                 while len(rq._undostack._undo) > self.depth0: rq.undo_cancel()   # back to the state before the gesture
             except Exception as e:
                 print(f'RetopoQuick native gesture rollback: {e}')
-        changed = rq.rftarget.get_version() != self.v0
+        changed = rq.rftarget.get_version() != self.v0 or getattr(rq.rftool, 'guide_revision', 0) != self.g0
         # the tool's own snapshots stay for the next gestures (Trace's = / - re-make the strip just made from
         # the snapshot before it), a few only; Blender's undo is the undo history
         st = rq._undostack
@@ -955,7 +957,7 @@ TOOL_ACTIONS = {
                    'confirm', 'confirm quick', 'delete', 'cancel', 'draw loop cut'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
     'Strokes':    COUNT + BRUSH + ['pie menu alt0', 'draw loop cut', 'cancel', 'confirm',
                                    'increase width', 'decrease width'],                         # span mode; Alt Scroll: shift a bridge
-    'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill'],
+    'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill', 'cancel', 'confirm'],
     'Patches':    COUNT + ['fill', 'strategy next', 'strategy prev', 'patch smooth more', 'patch smooth less',
                            'patch flow next', 'patch flow prev', 'increase width', 'decrease width', 'cancel',
                            'draw loop cut', 'confirm'],
@@ -1022,6 +1024,7 @@ def _on_undo_redo(*args):
     # Blender's undo / redo replaced the edit BMesh: the context is built again, right away (not on
     # the next mouse move: the symmetry display would be gone until then)
     RQToolContext.free_instance()
+    guide_store.on_undo()
     _UNDO_REBUILD[0] = True
     if not bpy.app.background and not bpy.app.timers.is_registered(_rebuild_after_undo):
         bpy.app.timers.register(_rebuild_after_undo, first_interval=0.0)

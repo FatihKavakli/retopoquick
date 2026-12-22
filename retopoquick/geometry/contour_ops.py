@@ -189,13 +189,9 @@ def _in_plane(p, o, n):
 
 # ----------------------------------------------------------------------------- Walk
 
-def slice_walk(surface, origin, normal, start):
-    '''
-    Exact section of the connected surface through `start` (a point on the surface near the
-    plane). Returns (points, closed, info). info['stop'] tells why an open result stopped
-    ('boundary' / 'non-manifold').
-    '''
-    t0 = time.perf_counter()
+def _crossing(surface, origin, normal):
+    '''Every segment where the plane crosses a triangle, as [(keyA, keyB, pA, pB, tri)], and the
+    segments at each key. Raises ContourError when there are none.'''
     o, n = Vector(origin), Vector(normal).normalized()
     V, T = surface.V, surface.T
     # only triangles whose bounding sphere reaches the plane can cross it (a triangle with a vertex
@@ -223,7 +219,7 @@ def slice_walk(surface, origin, normal, start):
         kind = np.where(slo == 0.0, 1, np.where(shi == 0.0, 2, 0))       # 1: vertex lo, 2: vertex hi, 0: edge
         with np.errstate(divide='ignore', invalid='ignore'):
             f = slo / (slo - shi)
-        P = np.where((kind == 1)[:, None], V[lo], np.where((kind == 2)[:, None], V[hi], V[lo] + (V[hi] - V[lo]) * f[:, None]))
+            P = np.where((kind == 1)[:, None], V[lo], np.where((kind == 2)[:, None], V[hi], V[lo] + (V[hi] - V[lo]) * f[:, None]))
         edges.append((hit.tolist(), lo.tolist(), hi.tolist(), kind.tolist(), P.tolist()))
     segs = []                                                # (keyA, keyB, pA, pB, tri)
     for r, t in enumerate(ids.tolist()):
@@ -240,29 +236,31 @@ def slice_walk(surface, origin, normal, start):
     for k, (ka, kb, pa, pb, t) in enumerate(segs):
         graph.setdefault(ka, []).append(k)
         graph.setdefault(kb, []).append(k)
-    # start: the segment nearest to `start`
-    P0 = np.array([sg[2] for sg in segs]); P1 = np.array([sg[3] for sg in segs])
-    st = np.asarray(Vector(start))
-    d = P1 - P0
-    L2 = np.maximum((d * d).sum(axis=1), 1e-30)
-    tt = np.clip(((st - P0) * d).sum(axis=1) / L2, 0, 1)
-    k0 = int(np.argmin(((P0 + d * tt[:, None] - st) ** 2).sum(axis=1)))
+    return segs, graph
+
+
+def _trace(segs, graph, k0):
+    '''The connected section through segment k0: (points, closed, stop, segments used).'''
+    used = set()
 
     def follow(k_first, key_from):
-        out, stop, k, key = [], None, k_first, key_from
+        out, k, key = [], k_first, key_from
         seen = {k_first}
-        while True:
-            ka, kb, pa, pb, _ = segs[k]
-            nxt = kb if key == ka else ka
-            out.append((nxt, pb if key == ka else pa))
-            links = [x for x in graph[nxt] if x != k]
-            if len(links) == 0: return out, False, 'boundary'
-            if len(links) > 1: return out, False, 'non-manifold'
-            k = links[0]
-            if k == k_first: return out, True, None
-            if k in seen: return out, False, 'non-manifold'
-            seen.add(k)
-            key = nxt
+        try:
+            while True:
+                ka, kb, pa, pb, _ = segs[k]
+                nxt = kb if key == ka else ka
+                out.append((nxt, pb if key == ka else pa))
+                links = [x for x in graph[nxt] if x != k]
+                if len(links) == 0: return out, False, 'boundary'
+                if len(links) > 1: return out, False, 'non-manifold'
+                k = links[0]
+                if k == k_first: return out, True, None
+                if k in seen: return out, False, 'non-manifold'
+                seen.add(k)
+                key = nxt
+        finally:
+            used.update(seen)
 
     ka, kb, pa, pb, _ = segs[k0]
     fwd, closed, stop = follow(k0, ka)
@@ -274,8 +272,44 @@ def slice_walk(surface, origin, normal, start):
         pts = [Vector(p) for _, p in reversed(back)][:-1] + pts if back else pts
         # (the backward walk starts with pa again: drop its duplicate)
         stop = stop or stop2
+    return pts, closed, stop, used
+
+
+def slice_walk(surface, origin, normal, start):
+    '''
+    Exact section of the connected surface through `start` (a point on the surface near the
+    plane). Returns (points, closed, info). info['stop'] tells why an open result stopped
+    ('boundary' / 'non-manifold').
+    '''
+    t0 = time.perf_counter()
+    segs, graph = _crossing(surface, origin, normal)
+    # start: the segment nearest to `start`
+    P0 = np.array([sg[2] for sg in segs]); P1 = np.array([sg[3] for sg in segs])
+    st = np.asarray(Vector(start))
+    d = P1 - P0
+    L2 = np.maximum((d * d).sum(axis=1), 1e-30)
+    tt = np.clip(((st - P0) * d).sum(axis=1) / L2, 0, 1)
+    k0 = int(np.argmin(((P0 + d * tt[:, None] - st) ** 2).sum(axis=1)))
+
+    pts, closed, stop, _ = _trace(segs, graph, k0)
     info = {'segments': len(segs), 'crossed': len(pts), 'stop': stop, 'ms': (time.perf_counter() - t0) * 1000}
     return _dedupe(pts, closed, surface.size * 1e-9), closed, info
+
+
+def slice_loops(surface, origin, normal):
+    '''Every connected section of the surface by the plane, as [(points, closed, info)] like
+    slice_walk; empty when the plane misses the surface.'''
+    try:
+        segs, graph = _crossing(surface, origin, normal)
+    except ContourError:
+        return []
+    out, used = [], set()
+    for k0 in range(len(segs)):
+        if k0 in used: continue
+        pts, closed, stop, part = _trace(segs, graph, k0)
+        used |= part
+        out.append((_dedupe(pts, closed, surface.size * 1e-9), closed, {'stop': stop}))
+    return out
 
 
 # ----------------------------------------------------------------------------- SDF
@@ -460,7 +494,8 @@ def slice_fast(surface, origin, normal, center, *, rays=128, ray_depth=1):
 
 
 def _fast_hit(surface, c, d, ray_depth):
-    hits = surface.raycast_all(c, d, limit=max(1, int(ray_depth)))
+    if ray_depth <= 1: return surface.bvh.ray_cast(c, d)[0]
+    hits = surface.raycast_all(c, d, limit=int(ray_depth))
     return Vector(hits[-1][0]) if hits else None
 
 

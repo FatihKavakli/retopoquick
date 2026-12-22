@@ -172,6 +172,7 @@ def main():
                 ('gui_build_pen3d.py', 'build_pen3d', 'Build pen: the curve is made in the model space (a perspective view of a sphere: the great circle)'),
                 ('gui_native_trace.py', 'native_trace', 'Native tools phase 3b: Trace without a session (real events): strokes, strip beside a selection, = / -, the panel counts, span pie, drag, Blender undo'),
                 ('gui_native_contour.py', 'native_contour', 'Native tools phase 3b: Contour without a session (real events): cut loops, ring, = / -, Twist panel action, R rotate, drag slide, Blender undo / redo'),
+                ('gui_guide_contour.py', 'guide_contour', 'Contour guide curve (real events): add, drag, cancel, insert, remove, apply, undo / redo, save / open, reopen, panel values'),
                 ('gui_native_patch.py', 'native_patch', 'Native tools phase 3b: Patch without a session (real events): Blender loop select, preview, strategy / rings keys, F, panel Create Patch / Density, key pass-through'),
                 ('gui_native_brush.py', 'native_brush', 'Native tools phase 3b: Sculpt and Relax without a session (real events): strokes, brush timer while held, F brush size, Blender undo'),
                 ('gui_native_extras.py', 'native_extras', 'Native phase 3c-1: pin / unpin keys, symmetry display, status bar hints, save warning, Keymap panel'),
@@ -182,7 +183,7 @@ def main():
             if not (REPO / 'tests' / 'gui' / script).exists(): continue
             sjson = OUT_DIR / (Path(script).stem + '.json')
             if sjson.exists(): sjson.unlink()
-            sim = ['--enable-event-simulate'] if script in ('gui_input_events.py', 'gui_add_mesh.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_build_pen.py', 'gui_build_pen3d.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py', 'gui_native_preview.py') else []    # (Blender then ignores real input)
+            sim = ['--enable-event-simulate'] if script in ('gui_guide_contour.py', 'gui_input_events.py', 'gui_add_mesh.py', 'gui_native_ui.py', 'gui_native_draw.py', 'gui_native_build.py', 'gui_build_pen.py', 'gui_build_pen3d.py', 'gui_native_trace.py', 'gui_native_contour.py', 'gui_native_patch.py', 'gui_native_brush.py', 'gui_native_extras.py', 'gui_native_preview.py') else []    # (Blender then ignores real input)
             with open(OUT_DIR / (Path(script).stem + '.log'), 'w', encoding='utf-8', errors='replace') as log:
                 gui_run([blender, '--factory-startup', *sim, '--python', str(REPO / 'tests' / 'gui' / script),
                                 '--', '--out', str(sjson)], stdout=log, stderr=subprocess.STDOUT, timeout=1500)

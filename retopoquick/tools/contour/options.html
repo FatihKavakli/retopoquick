@@ -1,4 +1,30 @@
 <details>
+    <summary>Mode</summary>
+    <div class="contents">
+        <label title="A curve through the inside of the source makes all rings along it, joined by quads.">
+            <input type="radio" value="GUIDE" name="contours-mode" checked="BoundString('''options['contours mode']''')">
+            Guide Curve
+        </label>
+        <label title="Every line drawn across the source makes one ring.">
+            <input type="radio" value="CUT" name="contours-mode" checked="BoundString('''options['contours mode']''')">
+            Line Cut
+        </label>
+    </div>
+</details>
+<details>
+    <summary>Guide Advanced</summary>
+    <div class="contents">
+        <div class="labeled-input-text">
+            <label for="contours-curve-resolution">Curve Resolution</label>
+            <input id="contours-curve-resolution" type="number" value="BoundInt('''options['contours curve resolution']''', min_value=4, max_value=64)" title="Samples of the guide curve between two of its points.">
+        </div>
+        <label>
+            <input type="checkbox" checked="BoundBool('''options['contours fast preview']''')" title="Shows fast approximate rings while the guide curve changes and replaces them with exact ones when the mouse rests. Applying always uses exact rings.">
+            Fast Preview
+        </label>
+    </div>
+</details>
+<details>
     <summary>Contour</summary>
     <div class="contents">
         <label>

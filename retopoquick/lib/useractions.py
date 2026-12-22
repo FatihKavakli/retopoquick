@@ -545,10 +545,11 @@ class Actions:
         if mouse_event:
             if pressed:
                 if self.mouse_lastb != event_type: self.mousedown_drag = False
-                self.mousedown = Point2D((float(event.mouse_region_x), float(event.mouse_region_y)))
-                if   event_type == 'LEFTMOUSE':   self.mousedown_left   = self.mousedown
-                elif event_type == 'MIDDLEMOUSE': self.mousedown_middle = self.mousedown
-                elif event_type == 'RIGHTMOUSE':  self.mousedown_right  = self.mousedown
+                if not self.mousemove:
+                    self.mousedown = Point2D((float(event.mouse_region_x), float(event.mouse_region_y)))
+                    if   event_type == 'LEFTMOUSE':   self.mousedown_left   = self.mousedown
+                    elif event_type == 'MIDDLEMOUSE': self.mousedown_middle = self.mousedown
+                    elif event_type == 'RIGHTMOUSE':  self.mousedown_right  = self.mousedown
                 self.mouse_lastb = event_type
             else:
                 self.mousedown = None

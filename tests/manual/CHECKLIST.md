@@ -17,7 +17,7 @@ These checks need a live Blender with a 3D View, mouse and keyboard. **None of t
 | I-03 | PolyPen, Tri/Quad mode: Ctrl-click 4 points | quad_plane | One quad. Verts on the surface. |
 | I-04 | PolyStrips: draw one stroke, then change the count | cylinder | Quad strip on the surface. Count changes. |
 | I-05 | Strokes: draw a strip, then extrude with a second stroke | quad_plane | Patch with no overlapping verts |
-| I-06 | Contours: two strokes across, then fill | cylinder, curved_cylinder | Closed loops, then a bridged patch |
+| I-06 | Contours, Mode set to Line Cut: two strokes across, then fill | cylinder, curved_cylinder | Closed loops, then a bridged patch |
 | I-07 | Patches: select an L-shaped boundary, then fill | quad_plane (after creating geometry) | Previz shown. Fill creates quads. |
 | I-08 | Tweak and Relax brushes over existing geometry | sphere | Verts stay on the surface. Masks respected. |
 | I-09 | Knife and Loops tools: one cut and one slide | quad_plane | Topology is valid. |
@@ -26,6 +26,7 @@ These checks need a live Blender with a 3D View, mouse and keyboard. **None of t
 | I-12 | Symmetry X on, then draw across the plane | sphere | Verts clamp to the plane. |
 | I-13 | Target with a mesh shared by another object, start, then edit | quad_plane linked duplicate | **Expected to delete the other object (RF3-001). Run only on a scratch file.** |
 | I-14 | Header popover in Edit Mode on a valid target | any | **Tool button row expected to error on Blender 5.x (RF3-003).** Check the console. |
+| I-15 | Contours, Mode Guide Curve: Ctrl + click 5 points from shoulder to wrist, drag the elbow point, Enter, rotate one ring with R, Ctrl + Z back to the curve edit, save, open, edit the curve again | a high-poly arm (not in the fixtures) | The preview stays visible while dragging. Only quads on the surface. Undo restores the curve step by step. The curve is there after opening the file. |
 
 ## V: visual
 

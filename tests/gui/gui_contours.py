@@ -100,6 +100,7 @@ class S:
         self.tool = next(t for t in rf.rftools if t.name == 'Contours')
         rf.select_rftool(self.tool)
         self.opts = sys.modules['retopoquick.config.options'].options
+        self.opts['contours mode'] = 'CUT'
         self.maths = sys.modules['retopoquick.lib.maths']
         self.k = rf.unit_scaling_factor
         self.rgn, self.r3d = rf.actions.region, rf.actions.r3d

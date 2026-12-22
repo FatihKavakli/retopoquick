@@ -249,24 +249,30 @@
 
         <article class="tool" id="contour">
           <div class="tool-head"><img class="tool-icon" src="icons/contour.png" alt="" width="44" height="44"><h3>Contour</h3>
-            <p class="what en">Cut across a tube-like shape to get a loop around it. Great for arms, legs, fingers and necks.</p>
-            <p class="what tr">Boru gibi bir şeklin üzerinden çizgi çekerek etrafında halka oluştur. Kol, bacak, parmak ve boyun için ideal.</p></div>
+            <p class="what en">Draw a curve through a tube-like shape and get all its loops and quads at once, or cut loops one by one. Great for arms, legs, fingers and necks.</p>
+            <p class="what tr">Boru gibi bir şeklin içinden bir eğri geçir, bütün halkalar ve dörtgenler birden oluşsun; ya da halkaları tek tek kes. Kol, bacak, parmak ve boyun için ideal.</p></div>
           <div class="tool-body">
             <figure class="media" data-file="media/15-contour.mp4" data-w="1280" data-h="686">
-              <span class="en" data-desc>Ctrl + drag a line across an arm: a loop goes all the way around.</span>
-              <span class="tr" data-desc>Kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
+              <span class="en" data-desc>Line Cut mode: Ctrl + drag a line across an arm: a loop goes all the way around.</span>
+              <span class="tr" data-desc>Line Cut modu: kolun üzerinden Ctrl + çizgi çek: halka kolun etrafını tamamen sarar.</span>
             </figure>
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
               <ul class="do">
-                <li class="en">Hold <kbd>Ctrl</kbd> and drag a line across the tube.</li><li class="tr"><kbd>Ctrl</kbd>'yi basılı tutup borunun üzerinden bir çizgi çek.</li>
-                <li class="en">A loop wraps around it, also on the back side.</li><li class="tr">Arka taraf dahil, etrafını bir halka sarar.</li>
-                <li class="en">Cut again further along to add more loops.</li><li class="tr">Daha fazla halka için biraz ileride tekrar kes.</li>
+                <li class="en">Hold <kbd>Ctrl</kbd> and click along the tube: every click puts a point in the middle of the shape.</li><li class="tr"><kbd>Ctrl</kbd> basılıyken boru boyunca tıkla: her tık şeklin ortasına bir nokta koyar.</li>
+                <li class="en">Loops and quads show up at once. Drag a point to correct the curve.</li><li class="tr">Halkalar ve dörtgenler hemen görünür. Eğriyi düzeltmek için noktayı sürükle.</li>
+                <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
+                <li class="en">Prefer single loops? Set <b>Mode</b> to <b>Line Cut</b> and <kbd>Ctrl</kbd> + drag a line across the tube.</li><li class="tr">Tek tek halka mı istiyorsun? <b>Mode</b>'u <b>Line Cut</b> yap ve <kbd>Ctrl</kbd> ile borunun üzerinden çizgi çek.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
               <table class="keys"><tbody>
-                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Cut a loop</span><span class="tr">Halka kes</span></td></tr>
-                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer points on the loop</span><span class="tr">Halkada daha çok ya da az nokta</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Add a point; on the curve: insert one; on the first point: close the curve</span><span class="tr">Nokta ekle; eğrinin üstünde: araya ekle; ilk noktada: eğriyi kapat</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move the point under the mouse</span><span class="tr">Farenin altındaki noktayı taşı</span></td></tr>
+                <tr><td><kbd>X</kbd></td><td><span class="en">Remove the point under the mouse</span><span class="tr">Farenin altındaki noktayı sil</span></td></tr>
+                <tr><td><kbd>Enter</kbd></td><td><span class="en">Make the mesh</span><span class="tr">Mesh'i oluştur</span></td></tr>
+                <tr><td><kbd>Esc</kbd></td><td><span class="en">Cancel the drag, or put the curve aside</span><span class="tr">Sürüklemeyi iptal et ya da eğriyi kenara koy</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Drag</kbd></td><td><span class="en">Line Cut: cut a loop</span><span class="tr">Line Cut: halka kes</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer points on the loops</span><span class="tr">Halkalarda daha çok ya da az nokta</span></td></tr>
                 <tr><td><kbd>F</kbd></td><td><span class="en">Bridge the selected loops</span><span class="tr">Seçili halkaları köprüle</span></td></tr>
               </tbody></table>
             </div>
