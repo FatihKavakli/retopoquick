@@ -104,5 +104,37 @@ class TestRetopologyView(unittest.TestCase):
             R.unregister()
 
 
+class TestDiagnosticsHandler(unittest.TestCase):
+    def test_without_a_window(self):
+        """While a file loads and in timers the context has no edit_object: no error, edits still seen."""
+        D = rf_headless.module('ui.topology_diagnostics')
+        ob = mesh_object('diag_target', (0, 0, 0))
+        bpy.context.view_layer.objects.active = ob
+        seen = []
+
+        def handler(scene, depsgraph):
+            with bpy.context.temp_override(window=None):
+                seen.append(hasattr(bpy.context, 'edit_object'))
+                D._on_depsgraph(scene, depsgraph)
+
+        bpy.app.handlers.depsgraph_update_post.append(handler)
+        try:
+            bpy.context.view_layer.update()
+            D._dirty[0] = False
+            ob.data.update_tag()
+            bpy.context.view_layer.update()
+            self.assertFalse(D._dirty[0], 'not in Edit Mode')
+            bpy.ops.object.mode_set(mode='EDIT')
+            D._dirty[0] = False
+            bmesh.update_edit_mesh(ob.data)
+            bpy.context.view_layer.update()
+            self.assertTrue(D._dirty[0])
+            self.assertNotIn(True, seen)
+        finally:
+            bpy.app.handlers.depsgraph_update_post.remove(handler)
+            if bpy.context.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.data.meshes.remove(ob.data)
+
+
 if __name__ == '__main__':
     unittest.main()

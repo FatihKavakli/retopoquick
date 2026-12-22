@@ -101,8 +101,9 @@ def _draw():
 
 @bpy.app.handlers.persistent
 def _on_depsgraph(scene, depsgraph):
-    obj = bpy.context.edit_object
-    if obj is None: return
+    # (bpy.context has no edit_object without a window: while a file loads, in timers)
+    obj = depsgraph.view_layer.objects.active
+    if obj is None or obj.mode != 'EDIT': return
     for u in depsgraph.updates:
         if u.is_updated_geometry and getattr(u.id, 'name', None) in (obj.name, obj.data.name):
             _dirty[0] = True
