@@ -1,10 +1,10 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: plan. Üretim kodu yazılmadı. İlk hedef yalnızca Elbow.
+Durum: Faz 0 denemeleri bitti. Üretim kodu yazılmadı. İlk hedef yalnızca Elbow.
 
 **Bilgi etiketleri**
 
-- **[Ölçüldü]**: Blender 5.3.1'de arka planda, atılabilir deney betikleriyle ve sentetik uzuvlarla denendi. Gerçek karakter taraması denenmedi.
+- **[Ölçüldü]**: Blender 5.3.1'de arka planda, atılabilir deney betikleriyle denendi. Hangi veriyle denendiği yanında yazar. Gerçek karakter taraması ve Blender 4.2 denenmedi.
 - **[Kod]**: RetopoQuick kaynağında okundu.
 - **[Doküman]**: Projenin milestone notlarında yazıyor.
 - **[Varsayım]**: Henüz doğrulanmadı. Tümü Bölüm 13'te listelenir.
@@ -105,7 +105,7 @@ Alt-orta bölgede şu anda `ui/tool_bar.py` var **[Kod]**. Aktif aracın `HEADER
 - Bar sırası: **[tip ikonları] | Rings | Segments | Extra Loops**.
 - Library yalnızca kayıtlı tipleri gösterir. Prototipte tek ikon Elbow'dur; çalışmayan ikon konmaz.
 - Commit, Cancel ve Flip, Properties panelindeki aksiyon satırındadır (Contour'un `Apply` satırı gibi).
-- Aynı ikona yeniden basmanın widget'ı yeniden kurması istenirse property update davranışı Faz 0'da denenir.
+- Aynı ikona yeniden basmanın widget'ı yeniden kurması istenirse property update davranışı Faz 2'de denenir.
 
 ## 4. Widget Framework mimarisi
 
@@ -118,7 +118,15 @@ Alt-orta bölgede şu anda `ui/tool_bar.py` var **[Kod]**. Aktif aracın `HEADER
 | **Hazır gizmo + `target_set_operator`** | Görünüm ve tıklama Blender'dan; operator bir undo adımı açar | Her sürükleme küçük bir modal operator gerektirir |
 | Mevcut FSM tutamaçları (Contour guide) | Projede kanıtlı | Döndürme halkası yok |
 
-Öneri üçüncü seçenektir. `arrow_3d`, `dial_3d` ve `move_3d` Blender 5.3'ün kendi betiklerinde kullanılıyor. Faz 0 undo veya hover çakışması gösterirse dördüncü seçeneğe dönülür.
+Öneri üçüncü seçenektir. `arrow_3d`, `dial_3d` ve `move_3d` Blender 5.3'ün kendi betiklerinde kullanılıyor.
+
+**Karar: üçüncü seçenek.** Blender 5.3.1 GUI'sinde, simüle edilmiş gerçek olaylarla yedi aracın tümünde denendi **[Ölçüldü]**:
+
+- Her sürükleme tam bir undo adımı açtı. İki undo ve iki redo widget state'ini doğru geri getirdi.
+- Esc state'i değiştirmedi. Tutamaca tıklama araca geçmedi ve mesh sayıları değişmedi.
+- Tutamacın yanındaki sürükleme araca gitti (PolyStrips ve Strokes ile denendi).
+
+FSM yedeğine gerek kalmadı. Blender 4.2'de aynı deneme Faz 2'den önce yapılmalıdır.
 
 Sınırlar: gizmo'lar "Show Gizmo" kapalıyken görünmez. Preview mesh'i gizmo değildir; mevcut `draw_patch_preview` ile çizilir.
 
@@ -145,10 +153,11 @@ Bir tutamaç şu bilgidir: `kimlik, tür (nokta / ok / halka), konum, yön`. Tip
 1. **Örnekle.** Seçim merkezlerini high-poly'ye izdüşür. Tek tıklamada nokta çevresindeki küçük bir diskten 16 ile 32 arası örnek al; tek bir üçgenin normali sculpt detayında gürültülüdür.
 2. **Normal `n`.** Alan ağırlıklı ortalama: `n = normalize(Σ Aᵢ nᵢ)`. `|Σ Aᵢ nᵢ| / Σ Aᵢ` küçükse (öneri: 0,5 altı) seçim uzvun etrafını sarıyordur. Bu durumda normal yerine seçimin merkezi kullanılır ve uyarı gösterilir.
 3. **Merkez `c`.** Noktadan içeriye, `-n` yönünde ışın at. Giriş ile karşı duvarın ortası ilk merkezdir. İsabet yoksa yüzey açıktır veya normal terstir; `+n` denenir, sonra hata verilir.
-4. **Kaba eksen.** `n`'e dik 12 yönde kesit al. En kısa çevreli kesitin normali kaba uzuv eksenidir.
-5. **Kemik yönleri.** Merkezden iki yana kesit merkezlerini izle. Son adımlar üst kol `d0` ve ön kol `d1` dışa bakan yönlerini verir.
+4. **Kaba eksen.** `n`'e dik 12 yönde kesit al. En kısa çevreli kesitin normali kaba uzuv eksenidir. Merkezi bu kesite taşı ve aramayı ±30° eğik yönlerle tekrarla. Işınlar ilk kalınlığın 2,5 katıyla sınırlanır; boşluklar komşu ışınlardan doldurulur, %40'tan fazlası boşsa kesit reddedilir.
+5. **Kemik yönleri.** Merkezden iki yana kesit merkezlerini izle. Her adımda düzlemi yaklaşık ±20° eğip en kısa çevreyi seç. Çevre 1,45 kattan fazla büyürse köşe var demektir: daha kısa adım ve daha geniş eğim, olmazsa sıradaki eksen adayı denenir. Son adımlar üst kol `d0` ve ön kol `d1` dışa bakan yönlerini verir.
 6. **Bükülme ekseni.** `d0` ve `d1` arasındaki sapma yaklaşık 15°'den büyükse `h = normalize(d0 × d1)` ve dış yön `-(d0 + d1)`. Uzuv düzse dış yön `n`'in eksene dik bileşeni, `h` bunun eksenle çarpımıdır.
-7. **Kararlılık.** Eksen işareti önceki frame'e yakın tutulur. Halkalar arası dönüş `guide_curve` içindeki rotation-minimizing frame ile taşınır.
+7. **Güven.** Köşe için geniş eğim, ikinci aday veya yarım kalan yürüyüş kullanıldıysa sonuç "emin değil" sayılır ve uyarı gösterilir.
+8. **Kararlılık.** Eksen işareti önceki frame'e yakın tutulur. Halkalar arası dönüş `guide_curve` içindeki rotation-minimizing frame ile taşınır.
 
 Dış taraf seçimi bükülmüş uzuvda kemiklerden gelir. Bu yüzden iç tarafa tıklamak sonucu bozmaz. Düz uzuvda tıklanan taraf dış kabul edilir.
 
@@ -163,7 +172,32 @@ Sentetik, oval ve 38 bin face'lik uzuvda, her bükülmede 40 rastgele tıklama *
 | 60° | 0,1° | 0,1° | 0 / 40 | 1,6 ms |
 | 90° | 0,1° | 0,2° | 2 / 40 | 1,7 ms |
 
-Bu temiz bir tüptür. Gerçek kas ve kıvrımda hata daha büyük olacaktır; kabul sınırı Bölüm 16'dadır. Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a guess" uyarısı gösterilir.
+Bu temiz bir tüptür ve yanıltıcı ölçüde iyidir. Faz 0'da ilk algoritma aynı haliyle panelli robot mankenlerde çoğunlukla başarısız oldu; yukarıdaki adımlar buna göre değişti.
+
+**Organik modeller [Ölçüldü].** Blender'ın CC0 insan modelleri: gerçekçi ve stilize, erkek ve kadın, 100 – 339 bin üçgen. Dirsek ve diz, yumuşak ağırlıkla bükülerek poz verildi. Her satır 480 tıklamadır (4 model, gürültüsüz ve gürültülü, 60'ar). "Doğru", iki kemik yönünün de 15° içinde olmasıdır.
+
+| Eklem | Bükülme | Doğru | Medyan hata (koşulara göre) | Uyarı verilen | Uyarısız yanlış |
+|---|---|---|---|---|---|
+| Dirsek | dinlenme (11 – 17°) | %97 | 3 – 6° | %6 | 0 |
+| Dirsek | 45° | %96 | 3 – 6° | %8 | 1 |
+| Dirsek | 90° | %92 | 3 – 6° | %57 | 0 |
+| Dirsek | 120° | %46 | 4 – 120° | %74 | 22 |
+| Diz | dinlenme (4 – 9°) | %99 | 4 – 7° | %0 | 0 |
+| Diz | 45° | %98 | 5 – 8° | %0 | 0 |
+| Diz | 90° | %85 | 4 – 9° | %61 | 3 |
+| Diz | 120° | %37 | 74 – 120° | %85 | 11 |
+
+"Doğru" ve "Medyan" sütunları tüm adayları deneyen sürümden, uyarı sütunları ilk adayda duran sürümden gelir; ikisi tek kodda birlikte ölçülmedi. Yönler tek tıklamada medyan 24 – 45 ms, 120° dizde 165 ms'ye kadar sürdü.
+
+Sonuç:
+
+- 45°'ye kadar tahmin güvenilir. Retopo çoğunlukla bu dinlenme pozunda yapılır.
+- 90°'de sonuç iyidir ama uyarıların çoğu gereksizdir.
+- 120°'de tahmine güvenilmez; et ete değer ve kesit iki kemiği birden görür. Widget kurulur, kullanıcı yönü elle düzeltir.
+- Panelli veya parçalı yüzey kapsam dışıdır: UE mankeninde dirsek düzlemi 7 açık parça verdi. Yeni sürüm bu modellerde denenmedi.
+- Dört model beş gerçek kol ölçütünü karşılamaz; pozlar da yapaydır. Gerçek bir sculpt ile Faz 1'de tekrarlanır.
+
+Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a guess" uyarısı gösterilir.
 
 ### Alternatifler
 
@@ -346,7 +380,7 @@ flowchart TD
 | API | Kullanım | Sınır |
 |---|---|---|
 | `GizmoGroup`, `Gizmo` | Tutamaçlar | Yalnızca viewport; Show Gizmo'ya bağlı |
-| `target_set_operator` | Sürüklemeyi operator'e bağlama | Hover operator'ü ile birlikte denenmeli |
+| `target_set_operator` | Sürüklemeyi operator'e bağlama | 5.3.1'de hover ile çakışmadı; 4.2'de denenmeli |
 | Modal operator | Tek sürükleme | Tüm araç oturumunu tutan modal kullanılmaz |
 | `gpu`, POLYLINE shader | Preview | Çizim callback'inde ağır hesap ve veri yazma yok |
 | `bmesh.from_edit_mesh` | Sınır okuma, commit | Undo sonrası eski BMVert referansları ölür |
@@ -362,7 +396,7 @@ flowchart TD
 
 | İşlem | Değer | Kaynak |
 |---|---|---|
-| Yön tahmini | 1,5 – 1,7 ms | [Ölçüldü], 38 bin face |
+| Yön tahmini, tıklama başına bir kez | medyan 24 – 45 ms (90°'ye kadar) | [Ölçüldü], 100 – 339 bin üçgen, organik |
 | Hızlı kesit, halka başına | 0,56 ms | [Ölçüldü], 701 bin üçgen |
 | 400 nearest sorgusu | 11 ms | [Ölçüldü], 701 bin üçgen |
 | Yüzey hazırlığı, bir kez | 0,6 s | [Ölçüldü], 701 bin üçgen |
@@ -389,13 +423,13 @@ Tam `validate` mesh'i kopyaladığı için sürükleme sırasında çalışmaz; 
 
 | Risk | Etki | Önlem |
 |---|---|---|
-| Gerçek kasta eksen hatası | Yanlış widget | Elle düzeltme ucuz; gerçek modellerle ölçüm |
+| 90° üzerinde eksen hatası (Bölüm 5) | Yanlış widget | Uyarı ve elle düzeltme |
+| Parçalı veya panelli yüzey | Kesit açık kalır | Uyarı; ilk sürümde kapsam dışı |
 | Kol gövdeye değiyor | Kesit birleşir | Çevreleme ve boyut sıçraması testi; hata mesajı |
 | 90° üzeri bükülme | Halkalar kesişir | Gevşetme, sonra commit'i kapatma |
-| Gizmo ve hover operator çakışması | Tıklama kaybı | Faz 0; yedek FSM |
+| Gizmo'nun Blender 4.2'de farklı davranması | Tıklama veya undo kaybı | Faz 2'den önce 4.2'de aynı deneme |
 | Desen sanatçı beklentisine uymuyor | Araç kullanılmaz | Faz 2 sonunda sanatçı testi |
 | Erken genelleştirme | Yanlış arayüz | Arayüz ikinci aile yazılmadan kesinleşmez |
-| Çalışma ağacındaki commit edilmemiş değişiklikler | Çakışma | Bunlar bitirilip commit edildikten sonra başlanır |
 
 **Varsayımlar**
 
@@ -404,7 +438,7 @@ Tam `validate` mesh'i kopyaladığı için sürükleme sırasında çalışmaz; 
 3. Prototipte sleeve uzvu tam sarar; kısmi yama yoktur.
 4. Varsayılan N, F ve dış yay değerleri başlangıç önerisidir.
 5. Ek loop'un varsayılan tarafı dıştır. Deformasyon testi bunu değiştirebilir.
-6. Gizmo operator'ü sürükleme başına bir undo adımı üretir (Faz 0'da doğrulanacak).
+6. Gizmo operator'ü sürükleme başına bir undo adımı üretir. 5.3.1'de doğrulandı, 4.2'de açık.
 
 ## 14. Modüler sistem mimarisi
 
@@ -448,7 +482,7 @@ flowchart TD
 
 | Faz | Kapsam | Çıkış ölçütü |
 |---|---|---|
-| 0. Teknik deneme | Hazır gizmo + operator + undo; gerçek modellerde yön tahmini | Sürükleme başına tek undo; karar: gizmo veya FSM |
+| 0. Teknik deneme | Hazır gizmo + operator + undo; gerçek modellerde yön tahmini | **Bitti.** Tek undo doğrulandı, karar gizmo; yön 45°'ye kadar güvenilir (Bölüm 5) |
 | 1. Çekirdek | Yön, Elbow generator, testler; UI yok | Bölüm 16 geometri testleri geçer |
 | 2. Etkileşim | Araç, library, tutamaçlar, preview, commit, undo | Brief'teki 8 adımlık prototip akışı çalışır |
 | 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
@@ -465,8 +499,9 @@ flowchart TD
 |---|---|---|
 | Topoloji | N 8–32, F 3–9, p 0–2 | %100 quad, uç halkalar N, 6'lı kutup yok, non-manifold yok |
 | Topoloji | 3'lü ve 5'li kutup sayıları | Eşit |
-| Yön | Sentetik uzuv, 0–120°, oval, gürültülü, non-uniform scale | 5° altı medyan hata veya açık uyarı |
-| Yön | En az 5 gerçek karakter kolu, 10'ar tıklama | %90'ında elle dönüş gerektirmez |
+| Yön | Sentetik uzuv, 0–90°, oval, gürültülü, non-uniform scale | 5° altı medyan hata veya açık uyarı |
+| Yön | Sentetik uzuv, 120° | Doğru yön veya açık uyarı |
+| Yön | En az 5 gerçek karakter kolu, 90°'ye kadar, 10'ar tıklama | %90'ında elle dönüş gerektirmez |
 | Yüzey | Tüm vertex'ler | Offset 0 iken yüzeyde, sayısal tolerans içinde |
 | Yüzey | Açık mesh, bitişik uzuv, iki katman | Bozuk commit yok, anlaşılır mesaj |
 | Bağlantı | 12/12, 12/16, 12/13, tek uç, dolu bölge | Bölüm 9 tablosu |
