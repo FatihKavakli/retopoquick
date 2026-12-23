@@ -253,11 +253,16 @@ class RQTool:
     def activate(self, reason=''):
         self.lifecycle.activate(reason)
 
+    def _target_alive(self):
+        '''False once Blender freed the edit mesh (undo, leaving Edit Mode): idle states read it.'''
+        bme = getattr(getattr(self.rfcontext, 'rftarget', None), 'bme', None)
+        return bme is None or bme.is_valid
+
     def cancel_operation(self, reason='cancel'):
         if not self.lifecycle.is_operating: return False
         self._undo_back_to(self.lifecycle.operation['undo_depth'])
         self.lifecycle.end_operation(reason, outcome='cancelled')
-        self._fsm.force_set_state(self._fsm._reset_state, call_exit=True)
+        self._fsm.force_set_state(self._fsm._reset_state, call_exit=True, call_enter=self._target_alive())
         return True
 
     def confirm_operation(self, reason='confirm'):

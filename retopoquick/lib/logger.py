@@ -27,6 +27,7 @@ from .globals import Globals
 class Logger:
     _log_filename = 'Logger'
     _divider = '\n\n%s\n' % ('='*80)
+    _max_lines = 5000            # the log is saved in the .blend and copied by every undo step
 
     @staticmethod
     def set_log_filename(path):
@@ -55,6 +56,7 @@ class Logger:
     def add(line):
         try:
             log = Logger.get_log()
+            if len(log.lines) > Logger._max_lines: log.clear()
             log.write('%s%s' % (Logger._divider, str(line)))
         except Exception as e:
             print(f'Logger: Caught exception while trying to write to log')

@@ -143,6 +143,19 @@ def driver():
     yield from ctrl_click(-1.0, -1.0)
     c6 = counts(tgt)
     record("Blender's own operators work while Draw is active; Draw continues on their result", c6 == (1, 0, 0), {'counts': c6})
+    # Ctrl + Z: Ctrl alone already starts Draw's insert preview, then undo frees the edit mesh under it
+    errors = lambda: M('retopoquick.lib.debug').Debugger._exception_count
+    yield from ctrl_click(-1.0, 1.0)
+    n, p = errors(), P(1.0, -1.0)
+    ev('LEFT_CTRL', 'PRESS', p, ctrl=True); yield 0.1
+    ev('MOUSEMOVE', 'NOTHING', (p[0] + 1, p[1]), ctrl=True); yield 0.2
+    state = NC().RQToolContext.instance.rftool._fsm.state
+    ev('Z', 'PRESS', p, ctrl=True); yield 0.1
+    ev('Z', 'RELEASE', p, ctrl=True); yield 0.3
+    ev('LEFT_CTRL', 'RELEASE', p); yield 0.3
+    c7 = counts(tgt)
+    record('Ctrl + Z during the insert preview undoes without an error', state == 'previs insert' and c7 == c6 and errors() == n,
+           {'state': state, 'counts': [c6, c7], 'errors': errors() - n})
     yield from driver_more()
 
 

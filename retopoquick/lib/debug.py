@@ -42,6 +42,7 @@ from .hasher import Hasher
 class Debugger:
     _error_level = 1
     _exception_count = 0
+    _exception_repeats = {}         # hash -> how many times it was caught
 
     def __init__(self):
         pass
@@ -107,13 +108,17 @@ class Debugger:
 
     @staticmethod
     def print_exception():
+        '''Prints and logs the caught exception; of the same one only the 1st, 10th, 100th, ... time.'''
         Debugger._exception_count += 1
         errormsg, errorhash = Debugger.get_exception_info_and_hash()
+        repeats = Debugger._exception_repeats[errorhash] = Debugger._exception_repeats.get(errorhash, 0) + 1
+        if str(repeats).strip('0') != '1': return
         message = []
         message += ['Exception Info']
         message += ['- Time: %s' % datetime.today().isoformat(' ')]
         message += ['- Count: %d' % Debugger._exception_count]
         message += ['- Hash: %s' % str(errorhash)]
+        message += ['- Repeats: %d' % repeats]
         message += ['- Info:']
         message += ['  - %s' % s for s in errormsg.splitlines()]
         message = '\n'.join(message)

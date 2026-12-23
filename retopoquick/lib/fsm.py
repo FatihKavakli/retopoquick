@@ -46,6 +46,7 @@ class FSM:
         self._state_next  = start
         self._state       = None
         self._reset_state = reset_state
+        self._resetting   = False
         self._transition_listeners = []     # fn(old_state, new_state), see add_transition_listener
 
         # collect and update state fns
@@ -267,4 +268,10 @@ class FSM:
         if call_enter: self._call(self._state, substate='enter')
 
     def force_reset(self, **kwargs):
-        self.force_set_state(self._reset_state, **kwargs)
+        '''Back to the reset state; a callback failing on the way does not start another reset.'''
+        if self._resetting: return
+        self._resetting = True
+        try:
+            self.force_set_state(self._reset_state, **kwargs)
+        finally:
+            self._resetting = False

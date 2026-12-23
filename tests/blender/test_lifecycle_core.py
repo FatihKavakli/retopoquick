@@ -2,6 +2,7 @@
 
 import unittest
 
+import bmesh
 import bpy
 
 from tests.blender import rf_headless
@@ -112,6 +113,64 @@ class TestBoundAreaInOtherWorkspace(unittest.TestCase):
             self.assertEqual(w.as_pointer(), win.as_pointer())
         finally:
             BS._bound_area_ptr, BS._bound_window_ptr = saved
+
+
+class TestRepeatedErrors(unittest.TestCase):
+    def setUp(self):
+        self.debugger = rf_headless.module('lib.debug').Debugger
+        self.logger = rf_headless.module('lib.logger').Logger
+        self.saved = dict(self.debugger._exception_repeats)
+
+    def tearDown(self):
+        self.debugger._exception_repeats.clear()
+        self.debugger._exception_repeats.update(self.saved)
+
+    def test_failing_reset_state_is_entered_once(self):
+        FSM = fsm_mod().FSM
+        entered = []
+
+        class Machine:
+            def __init__(self): self.fsm = FSM(self, start='main')
+
+            @FSM.on_state('main', 'enter')
+            def main_enter(self):
+                entered.append(1)
+                raise ReferenceError('BMesh data of type BMesh has been removed')
+
+            @FSM.on_state('main')
+            def main(self): pass
+
+        m = Machine()
+        m.fsm.force_reset(call_enter=True)
+        self.assertEqual(len(entered), 1)
+        self.assertFalse(m.fsm._resetting)
+
+    def test_same_error_is_logged_a_few_times_only(self):
+        lines = lambda: len(self.logger.get_log().lines)
+        def fail():
+            try: raise ValueError('test: repeated error')
+            except ValueError: self.debugger.print_exception()
+        fail()
+        once = lines()
+        for _ in range(8): fail()
+        self.assertEqual(lines(), once)
+        fail()
+        self.assertGreater(lines(), once)
+
+    def test_log_does_not_grow_without_bound(self):
+        self.logger.get_log().write('old\n' * (self.logger._max_lines + 10))
+        self.logger.add('new')
+        self.assertLess(len(self.logger.get_log().lines), 20)
+
+    def test_cancel_skips_the_idle_state_when_the_mesh_is_gone(self):
+        from types import SimpleNamespace as NS
+        alive = rf_headless.module('core.tool').RQTool._target_alive
+        bm = bmesh.new()
+        tool = NS(rfcontext=NS(rftarget=NS(bme=bm)))
+        self.assertTrue(alive(tool))
+        bm.free()
+        self.assertFalse(alive(tool))
+
 
 if __name__ == '__main__':
     unittest.main()
