@@ -31,6 +31,7 @@ TOOLS = {
     'Patches':    ('Patch',   'Create controlled topology patches inside selected boundaries'),
     'Tweak':      ('Sculpt',  'Move and reshape topology with interactive brush controls'),
     'Relax':      ('Relax',   'Even out topology while preserving the surface shape'),
+    'Anatomy':    ('Anatomy', 'Place ready-made joint topology on a limb and adjust it before it becomes mesh'),
     'Knife':      ('Cut',     'Cut topology across the surface'),
 }
 

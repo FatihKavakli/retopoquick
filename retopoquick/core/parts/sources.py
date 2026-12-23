@@ -36,7 +36,7 @@ from ...lib.timerhandler import CallGovernor
 from ...geometry.mesh import RQSource
 from ...geometry.mesh_render import RQMeshRender
 from ...geometry.source_query import SourceIndex
-from ...geometry import source_query
+from ...geometry import contour_ops, source_query
 from ...geometry.snapping import Snapper
 
 
@@ -95,6 +95,21 @@ def source_arrays_key(obj):
 def clear_source_arrays(keep_names=None):
     for name in list(_ARRAYS):
         if keep_names is None or name not in keep_names: del _ARRAYS[name]
+
+
+_surface = None
+
+def shared_surface(rf):
+    '''(key, contour_ops.Surface or None) of the snappable sources in world space, for the tools that cut sections.
+    Kept across tool contexts: the context is rebuilt after each Blender undo, a dense source takes seconds.'''
+    global _surface
+    srcs = [rfs.obj for rfs in rf.rfsources if rf.get_rfsource_snap(rfs)]
+    key = tuple(source_arrays_key(ob) for ob in srcs)
+    if _surface is None or _surface[0] != key:
+        parts = [source_arrays(ob, normals=False)[:2] for ob in srcs]
+        bvh = source_query.shared_bvh(srcs)
+        _surface = (key, contour_ops.Surface.from_parts(parts, bvh) if parts else None)
+    return _surface
 
 
 class SourceRef:

@@ -24,7 +24,7 @@ import bpy  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_native_ui.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': []}
-SEVEN = ['retopoquick.draw', 'retopoquick.build', 'retopoquick.trace', 'retopoquick.contour', 'retopoquick.patch', 'retopoquick.sculpt', 'retopoquick.relax']
+TOOL_IDS = ['retopoquick.draw', 'retopoquick.build', 'retopoquick.trace', 'retopoquick.contour', 'retopoquick.patch', 'retopoquick.sculpt', 'retopoquick.relax', 'retopoquick.anatomy']
 
 
 def M(name): return sys.modules[name]
@@ -142,8 +142,8 @@ def driver():
     walk(cls._tools['EDIT_MESH'])
     ours = [i for i in flat if i.startswith('retopoquick.')]
     labels = [N().TOOL_CLASSES[k].bl_label for k in range(len(N().TOOL_CLASSES))]
-    record('Edit Mode toolbar: exactly the seven RetopoQuick tools, in order (no Cut, Loop, Symmetry, Smart Fill, Repair, Curve tools)',
-           ours == SEVEN and labels == ['Draw', 'Build', 'Trace', 'Contour', 'Patch', 'Sculpt', 'Relax'], {'tools': ours, 'labels': labels})
+    record('Edit Mode toolbar: exactly the RetopoQuick tools, in order (no Cut, Loop, Symmetry, Smart Fill, Repair, Curve tools)',
+           ours == TOOL_IDS and labels == ['Draw', 'Build', 'Trace', 'Contour', 'Patch', 'Sculpt', 'Relax', 'Anatomy'], {'tools': ours, 'labels': labels})
 
     # --- choosing a tool: a native tool (no session exists)
     tgt = scene()
@@ -167,9 +167,9 @@ def driver():
         want = [N().prop_name(c[2]) for c in N().sidebar_controls(name)]   # (the header ones are above it)
         head = draw_panel(N().VIEW3D_PT_retopoquick_tool, 'draw_header')         # (the tool's name is the panel title)
         per_tool[name] = (head[0][1] if head else None, len(props), props == want)
-    record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel) except the header ones, for all seven',
+    record('Active Tool panel: follows the toolbar tool and shows exactly its settings (generated from its own options panel) except the header ones, for all tools',
            all(lbl == M('retopoquick.config.identity').tool_label(n) and same for n, (lbl, cnt, same) in per_tool.items()),
-           {n: v[:2] for n, v in per_tool.items()})
+           {n: v for n, v in per_tool.items()})
     # a setting changed in the panel is the tool's setting
     s = bpy.context.window_manager.retopoquick
     opts = M('retopoquick.config.options').options
@@ -198,7 +198,7 @@ def driver():
         N().draw_header_settings(name, bpy.context, Layout(log))
         hdr[name] = [x[1] for x in log if x[0] == 'prop']
     record('tool header: each tool shows its main settings there (and they are its sidebar settings too)',
-           all(hdr[n] == [N().prop_name(k) for k in N().HEADER[n]] and set(hdr[n]) <= {N().prop_name(c[2]) for c in N().CONTROLS[n]}
+           all(hdr[n] == [N().prop_name(k) for k in N().HEADER.get(n, ())] and set(hdr[n]) <= {N().prop_name(c[2]) for c in N().CONTROLS.get(n, ())}
                for n in hdr), hdr)
     rf.select_rftool(next(t for t in rf.rftools if t.name == 'Relax'))
     N().set_active_tool('retopoquick.relax')

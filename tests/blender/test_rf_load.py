@@ -81,7 +81,7 @@ class TestHeadlessLoading(unittest.TestCase):
         br = rf_headless.module('registration')
         nu = rf_headless.module('ui.interface')
         self.assertFalse(hasattr(br, 'RF_tool_classes'))
-        self.assertEqual(len(nu.TOOL_CLASSES), 7)
+        self.assertEqual(len(nu.TOOL_CLASSES), 8)
         for cls in nu.TOOL_CLASSES:
             ops = {item[0] for item in cls.bl_keymap}
             self.assertIn('retopoquick.gesture', ops, cls.bl_idname)

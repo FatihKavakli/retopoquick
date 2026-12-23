@@ -5,7 +5,7 @@
 import bpy, numpy as np, sys, os
 src_dir, dst_dir = sys.argv[-2], sys.argv[-1]
 N, SS = 96, 4
-for name in ['draw', 'build', 'trace', 'contour', 'patch', 'sculpt', 'relax']:
+for name in ['draw', 'build', 'trace', 'contour', 'patch', 'sculpt', 'relax', 'anatomy']:
     b = open(os.path.join(src_dir, name + '.dat'), 'rb').read()
     w, h = b[4], b[5]; data = b[8:]
     nt = len(data) // (6 + 12)

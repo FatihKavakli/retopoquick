@@ -126,7 +126,7 @@ def driver():
         cells, s = bar()
         x0, x1, y0 = B().free_area(area, region)
         shown = list(dict.fromkeys(c.item.label for c in cells))
-        want = [c[3] for c in N().header_controls(name)]
+        want = [c[3] for c in N().header_controls(name)] or [v[2] for v in N().SESSION_VALUES[name] if v[0] in N().LIVE[name]]
         apart = all(p.y != q.y or p.x + p.w <= q.x + 0.01 for p, q in zip(cells, cells[1:]))
         record(f'{name}: the bar shows the settings of the header, inside the free view',
                shown == want and want and apart and all(x0 <= c.x and c.x + c.w <= x1 and c.y >= y0 for c in (*cells, B().frame(cells, s))), {'shown': shown, 'header': want})

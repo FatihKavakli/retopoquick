@@ -27,7 +27,6 @@ INSET, ICON, LINE, TIP_WIDTH = 7, 20, 1.6, 56                                 # 
 MARGIN_X, MARGIN_Y = 12, 18                                                   # px to the edges of the view
 MIN_FIT = 0.6                                                                 # smallest shrink in a narrow view
 DRAG = 3                                                                      # px: less is a click
-LIVE = {'Contours': ('guide_rings', 'guide_count')}                           # session values of the tool shown while they apply
 EDGE = (0.30, 0.30, 0.32, 1.0)                                               # the outline of the frame and its dividers
 TEXT, DARK_TEXT, DIM_TEXT = (0.92, 0.92, 0.92), (0.08, 0.08, 0.08), (0.58, 0.58, 0.60)
 
@@ -42,9 +41,9 @@ def bar_items(name):
     from . import interface as ui
     out = [Item(kind, ui.prop_name(key), label, extra, False, tip) for _, kind, key, label, tip, extra in ui.header_controls(name)]
     tool = ui.session_tool(name)
-    live = [Item(kind, ui.session_prop_name(name, attr), label, (lo, hi), True, tip)
+    live = [Item(kind, ui.session_prop_name(name, attr), label, lo if kind == 'enum' else (lo, hi), True, tip)
             for attr, kind, label, tip, lo, hi in ui.SESSION_VALUES.get(name, ())
-            if attr in LIVE.get(name, ()) and tool is not None and all(ui._panel_state(tool, attr))]
+            if attr in ui.LIVE.get(name, ()) and tool is not None and all(ui._panel_state(tool, attr))]
     if live: out = [i for i in out if i.prop != ui.prop_name('contours count')] + live      # (the initial count is for a new curve)
     return out
 

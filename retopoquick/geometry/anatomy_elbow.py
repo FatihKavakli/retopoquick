@@ -23,9 +23,12 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 '''
 Elbow of the Anatomical Topology tool: a sleeve of quads around a bent limb.
 
-    Elbow    what the widget edits, as plain data
-    guess    limb frame -> Elbow with sizes that fit the limb
-    build    Elbow + surface -> Sleeve (points and faces for the patch solver, and what is wrong with them)
+    Elbow           what the widget edits, as plain data
+    guess           limb frame -> Elbow with sizes that fit the limb
+    dumps / loads   Elbow <-> JSON text
+    moved, flipped  Elbow in another space, with its ends swapped
+    handles, drag   what the user can grab, and the Elbow after a pull on it
+    build           Elbow + surface -> Sleeve (points and faces for the patch solver, and what is wrong with them)
 
 Rings run across the limb. The extra loops exist on one side only: there every column has `extra`
 edges more, and 3-to-1 quad patterns on the medial and lateral side take them back. The end rings
@@ -33,27 +36,36 @@ always have `segments` vertices, so the extra loops never reach the neighbouring
 State and surface are in the same space.
 '''
 
+import json
 import math
-from dataclasses import dataclass
+from collections import namedtuple
+from dataclasses import asdict, dataclass, fields, replace
 
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 from .anatomy import FOLDED, bend
 from .contour_ops import slice_loops
 from .guide_curve import Station, across
-from .guide_strip import CROSSED, ERROR, SMOOTH_PASSES, Status, as_arrays, build as build_strip
+from .guide_strip import CROSSED, ERROR, SMOOTH_PASSES, WARNING, Status, as_arrays, build as build_strip
 from .patch_solver import Build, _spread, connect_rows
 
 SIDES = ('OUTER', 'INNER')
 EXTRAS = (0, 2, 4)
 ROOM = 1.6                              # the fan line over the radius it must clear, above 1 for oval limbs
+KIND = 'ELBOW'
+POINTS = ('upper', 'center', 'lower', 'outer')
+
+# kind: 'point' (value: its new place), 'arrow' (value: distance pulled along direction) or 'ring'
+# (value: radians turned about direction)
+Handle = namedtuple('Handle', 'id kind position direction')
 
 
 @dataclass(frozen=True)
 class Elbow:
     '''The joint, both ends and the density. `outer` points to the tip of the elbow, `zone` is the
-    length the bend is spread over, `arc` the columns with extra loops (0: half of the segments).'''
+    length the bend is spread over, `arc` the columns with extra loops (0: half of the segments),
+    `sure` False while the bones are a guess nobody has corrected.'''
     upper: tuple
     center: tuple
     lower: tuple
@@ -66,6 +78,7 @@ class Elbow:
     arc: int = 0
     offset: float = 0.0
     smooth: float = 0.0
+    sure: bool = True
 
 
 class Sleeve:
@@ -86,7 +99,73 @@ def guess(frame, **settings):
     zone = frame.size * max(1.0, ROOM * math.tan(min(bend(frame.upper, frame.lower), FOLDED) / 2))
     reach = (zone + frame.size) / 2
     return Elbow(tuple(frame.center + frame.upper * reach), tuple(frame.center),
-                 tuple(frame.center + frame.lower * reach), tuple(frame.outer), zone, **settings)
+                 tuple(frame.center + frame.lower * reach), tuple(frame.outer), zone, sure=frame.sure, **settings)
+
+
+def dumps(e):
+    '''The Elbow as JSON text.'''
+    return json.dumps({'type': KIND, **asdict(e)})
+
+
+def loads(text):
+    '''The Elbow in a JSON text; ValueError when it is damaged.'''
+    try:
+        d = json.loads(text)
+        if d.pop('type') != KIND: raise ValueError('unknown type')
+        for f in fields(Elbow):
+            if f.name in POINTS:
+                d[f.name] = tuple(float(v) for v in d[f.name])
+                if len(d[f.name]) != 3: raise ValueError(f.name)
+            elif type(d[f.name]) is not f.type and not (f.type is float and type(d[f.name]) is int): raise ValueError(f.name)
+        e = Elbow(**d)
+        if not all(map(math.isfinite, (*e.upper, *e.center, *e.lower, *e.outer, e.zone, e.offset, e.smooth))): raise ValueError('not finite')
+        if _wrong(e): raise ValueError(_wrong(e))
+        return e
+    except (TypeError, KeyError, AttributeError, ValueError) as x:
+        raise ValueError(f'the stored elbow cannot be read ({x})') from x
+
+
+def moved(e, matrix, scale):
+    '''The Elbow in the space `matrix` leads to; lengths grow by `scale`.'''
+    return replace(e, **{k: tuple(matrix @ Vector(getattr(e, k))) for k in ('upper', 'center', 'lower')},
+                   outer=tuple((matrix.to_3x3() @ Vector(e.outer)).normalized()), zone=e.zone * scale, offset=e.offset * scale)
+
+
+def flipped(e):
+    '''The Elbow with its ends swapped.'''
+    return replace(e, upper=e.lower, lower=e.upper)
+
+
+def handles(e):
+    '''The Handles of an Elbow; the arrow stands beside the limb, on the outer side.'''
+    c, a, b = Vector(e.center), Vector(e.upper), Vector(e.lower)
+    down = (b - c).normalized()
+    return [Handle('center', 'point', c, None), Handle('upper', 'point', a, None), Handle('lower', 'point', b, None),
+            Handle('hinge', 'ring', c, (b - a).normalized()),
+            Handle('zone', 'arrow', c + down * e.zone / 2 + Vector(e.outer) * (0.4 * (b - a).length), down)]
+
+
+def drag(e, handle, value, *, alone=False):
+    '''The Elbow after a pull on a handle, from the state before the pull. `alone`: the joint moves without the ends.'''
+    e = replace(e, sure=True)
+    a, b = Vector(e.upper), Vector(e.lower)
+    if handle == 'hinge': return replace(e, outer=tuple(Quaternion((b - a).normalized(), value) @ Vector(e.outer)))
+    if handle == 'zone':
+        return replace(e, zone=max(e.zone + 2 * value, 0.01 * (b - a).length))
+    if handle == 'center' and not alone:
+        by = Vector(value) - Vector(e.center)
+        return replace(e, upper=tuple(a + by), center=tuple(value), lower=tuple(b + by))
+    out = replace(e, **{handle: tuple(value)})
+    before, after = _middle(e), _middle(out)
+    if before is None or after is None: return e
+    return replace(out, outer=tuple(before.rotation_difference(after) @ Vector(e.outer)))
+
+
+def _middle(e):
+    '''Direction along the limb at the joint, or None when a bone has no length or they fold onto each other.'''
+    a, b = Vector(e.upper) - Vector(e.center), Vector(e.lower) - Vector(e.center)
+    if min(a.length, b.length) < 1e-9 or bend(a, b) > math.radians(175): return None
+    return (b.normalized() - a.normalized()).normalized()
 
 
 def _wrong(e):
@@ -103,9 +182,9 @@ def _stations(e):
     '''Where the rings are cut: across the bones at the ends, fanned out over the joint zone.'''
     c = Vector(e.center)
     a, b = Vector(e.upper) - c, Vector(e.lower) - c
-    if min(a.length, b.length) < 1e-9 or bend(a, b) > math.radians(175): return None
+    middle = _middle(e)
+    if middle is None: return None
     d0, d1 = a.normalized(), b.normalized()
-    middle = (d1 - d0).normalized()
     outer = across(Vector(e.outer), middle)
     q0, q1 = d0 * min(e.zone / 2, a.length * 0.75), d1 * min(e.zone / 2, b.length * 0.75)
     top, first, last, bottom = (Station(o, t, across(middle.rotation_difference(t) @ outer, t), 0)
@@ -168,8 +247,14 @@ def _reasons(strip, wanted):
     return out
 
 
-def build(e, surface):
-    '''The Sleeve of an Elbow on the surface. One with an ERROR among its problems has no faces or bad ones.'''
+def _exact(surface, st):
+    '''The sections of the surface at a station.'''
+    return as_arrays(slice_loops(surface, st.origin, st.tangent))
+
+
+def build(e, surface, section=_exact):
+    '''The Sleeve of an Elbow on the surface; `section` replaces the exact cuts, section(surface, station) -> loops.
+    One with an ERROR among its problems has no faces or bad ones.'''
     B = Build(None)
     text = _wrong(e)
     mains = None if text else _stations(e)
@@ -181,8 +266,9 @@ def build(e, surface):
         stations.append(st)
         if i in slots: stations += [_between(st, mains[i + 1], f) for f in (1 / 3, 2 / 3)]
     n = e.segments
-    strip = build_strip(stations, lambda st: as_arrays(slice_loops(surface, st.origin, st.tangent)), count=2 * n)
+    strip = build_strip(stations, lambda st: section(surface, st), count=2 * n)
     problems = _reasons(strip, len(stations))
+    if not e.sure: problems.append(Status(WARNING, 'the axis is a guess, check the handles'))
     if any(s.level >= ERROR for s in problems): return Sleeve(B, ((), ()), problems)
 
     arc = e.arc or n // 2

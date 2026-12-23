@@ -34,7 +34,7 @@ from ...lib.maths import Point, Point2D, Vec, Plane
 from ...geometry import mesh_ops
 from ...lib.debug import dprint
 from ...config.options import options
-from ...geometry import contour_ops, source_query
+from ...geometry import contour_ops
 
 from .utils import (
     Contour_Loop,
@@ -52,19 +52,9 @@ class Contour_Ops:
 
     def _ct_surface(self):
         '''World-space triangles + BVH of the snappable sources, cached while their transforms hold.'''
-        rf = self.rfcontext
-        srcs = [rfs for rfs in rf.rfsources if rf.get_rfsource_snap(rfs)]
-        # (shared source arrays; the surface is kept across tool contexts: the context is rebuilt after
-        # each Blender undo, and building the BVH of a dense source took seconds each time)
-        from ...core.parts.sources import source_arrays, source_arrays_key
-        key = tuple(source_arrays_key(rfs.obj) for rfs in srcs)
-        cached = Contour_Ops._ct_surface_shared
-        if cached and cached[0] == key: return cached[1]
-        parts = [source_arrays(rfs.obj, normals=False)[:2] for rfs in srcs]
-        bvh = source_query.shared_bvh([rfs.obj for rfs in srcs])       # (built already, for snapping)
-        surface = contour_ops.Surface.from_parts(parts, bvh) if parts else None
-        Contour_Ops._ct_surface_shared = (key, surface)
-        return surface
+        from ...core.parts.sources import shared_surface
+        Contour_Ops._ct_surface_shared = shared_surface(self.rfcontext)
+        return Contour_Ops._ct_surface_shared[1]
 
     def _ct_view_rays(self, stroke2D):
         '''Fast: view rays through the stroke centre and its two sample dots.'''

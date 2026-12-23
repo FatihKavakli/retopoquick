@@ -5,7 +5,7 @@
 '''
 Native Blender UI, phase 1 (see docs/milestones/NATIVE_UI_PHASE1.md):
 
-- Edit Mode toolbar: seven WorkSpaceTools (Draw, Build, Trace, Contour, Patch, Sculpt, Relax).
+- Edit Mode toolbar: eight WorkSpaceTools (Draw, Build, Trace, Contour, Patch, Sculpt, Relax, Anatomy).
   They are native tools (native_core, phase 3b / 3c): their keymaps call the tools' gestures as
   Blender operators; there is no modal session.
 - Tool header (the bar above the 3D view): each tool's main settings (HEADER).
@@ -44,6 +44,7 @@ TOOLS = [
     ('retopoquick.patch',   'Patches',    str(_ICONS / 'patch')),
     ('retopoquick.sculpt',  'Tweak',      str(_ICONS / 'sculpt')),
     ('retopoquick.relax',   'Relax',      str(_ICONS / 'relax')),
+    ('retopoquick.anatomy', 'Anatomy',    str(_ICONS / 'anatomy')),
 ]
 IDNAME_TO_TOOL = {i: n for i, n, _ in TOOLS}
 TOOL_TO_IDNAME = {n: i for i, n, _ in TOOLS}
@@ -59,6 +60,7 @@ PANEL_FILES = {
     'Patches':    ['tools/patch/options.html'],
     'Tweak':      ['tools/sculpt/options.html'],
     'Relax':      ['tools/relax/options.html'],
+    'Anatomy':    [],                                  # (all of them are live values, SESSION_VALUES)
 }
 # brush settings that the session panels set through the brush itself (F / Shift F), not the options panel
 BRUSH = {
@@ -359,6 +361,23 @@ SESSION_VALUES = {
                    ('var_cut_count', 'int', 'Cut Count', 'Vertices around the selected loop', 3, 500)],
     'Strokes':    [('cross_count', 'int', 'Cross Count', 'Edges across the strip just made', 1, 500),
                    ('loop_count', 'int', 'Loop Count', 'Loops along the strip just made', 1, 500)],
+    'Anatomy':    [('anatomy_type', 'enum', 'Joint', 'The body part', [('ELBOW', 'Elbow', 'Elbow: a sleeve with extra loops on the outer side')], None),
+                   ('anatomy_rows', 'int', 'Rings', 'Rings from the upper to the lower end, on the side without extra loops (also Alt Wheel)', 3, 64),
+                   ('anatomy_segments', 'int', 'Segments', 'Vertices around the limb (also Shift Wheel, = / -)', 6, 256),
+                   ('anatomy_extra', 'enum', 'Extra Loops', 'Loops more on one side of the joint',
+                    [('EXTRA_0', 'No Extra Loops', 'The same loops all around'), ('EXTRA_2', '2 Extra Loops', 'Two loops more on one side of the joint'),
+                     ('EXTRA_4', '4 Extra Loops', 'Four loops more on one side of the joint')], None),
+                   ('anatomy_side', 'enum', 'Extra Side', 'Where the extra loops run',
+                    [('OUTER', 'Outer', 'Over the tip of the elbow'), ('INNER', 'Inner', 'Through the crease')], None),
+                   ('anatomy_arc', 'int', 'Outer Arc', 'Columns with extra loops, 0 for half of the segments', 0, 254),
+                   ('anatomy_offset', 'float', 'Surface Offset', 'Distance of the vertices from the source', -1000.0, 1000.0),
+                   ('anatomy_smooth', 'float', 'Smoothing', 'Evens out the quads; the vertices stay on the source', 0.0, 1.0)],
+}
+# the live values that are a tool's main settings: also in the bar at the bottom of the view and, for a tool without
+# HEADER settings, in the tool header
+LIVE = {
+    'Contours': ('guide_rings', 'guide_count'),
+    'Anatomy':  ('anatomy_type', 'anatomy_rows', 'anatomy_segments', 'anatomy_extra'),
 }
 # (tool, method, argument, label, icon): buttons of the old panels (SECTION_ACTIONS: drawn in that section)
 SESSION_ACTIONS = {
@@ -368,6 +387,8 @@ SESSION_ACTIONS = {
                  ('guide_next', None, 'Edit Curve', 'CURVE_DATA'), ('guide_delete', None, 'Delete Curve', 'TRASH'),
                  ('twist_selected', -1, 'Twist Left', 'TRIA_LEFT'), ('twist_selected', 1, 'Twist Right', 'TRIA_RIGHT')],
     'Relax':    [('reset_algorithm_options', None, 'Reset', 'LOOP_BACK'), ('disable_all_options', None, 'Disable All', 'X')],
+    'Anatomy':  [('anatomy_commit', None, 'Create', 'CHECKMARK'), ('anatomy_cancel', None, 'Cancel', 'X'),
+                 ('anatomy_from_selection', None, 'From Selection', 'FACESEL'), ('anatomy_flip', None, 'Flip Ends', 'ARROW_LEFTRIGHT')],
 }
 
 
@@ -547,6 +568,9 @@ def draw_header_settings(name, context, layout):
     s = getattr(context.window_manager, 'retopoquick', None)
     if s is None: return
     for _, _, key, label, _, _ in header_controls(name): layout.prop(s, prop_name(key), text=label)
+    if not HEADER.get(name) and session_tool(name) is not None:
+        for attr, _, label, *_ in SESSION_VALUES.get(name, ()):
+            if attr in LIVE.get(name, ()): layout.prop(s, session_prop_name(name, attr), text=label)
     from . import presets
     if name in presets.TOOLS: presets.draw_header_menu(layout, name)
 
@@ -835,12 +859,16 @@ def register():
     tool_pie.register()                 # (R held in Edit Mode: the tools pie)
     from . import tool_bar
     tool_bar.register()                 # (the tool's main settings at the bottom of the view)
+    from ..tools.anatomy import gizmos
+    gizmos.register()
     if not bpy.app.timers.is_registered(watch_tools):
         bpy.app.timers.register(watch_tools, first_interval=0.5, persistent=True)
 
 
 def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
+    from ..tools.anatomy import gizmos
+    gizmos.unregister()
     from . import tool_bar
     tool_bar.unregister()
     from . import tool_pie

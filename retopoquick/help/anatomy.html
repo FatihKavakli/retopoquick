@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RetopoQuick Guide: Anatomy</title>
+<meta name="description" content="How to use RetopoQuick, a retopology add-on for Blender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <img class="logo-on-light" src="brand/logo-dark-text.png" alt="RetopoQuick" width="147" height="34">
+      <img class="logo-on-dark" src="brand/logo-light-text.png" alt="RetopoQuick" width="147" height="34">
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-en" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" id="lang-tr" data-set-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="index" aria-label="Contents">
+    <h2><span class="en">Start</span><span class="tr">Başlangıç</span></h2>
+    <ol>
+      <li><a href="index.html#install"><span class="en">Install</span><span class="tr">Kurulum</span></a></li>
+      <li><a href="index.html#start"><span class="en">First steps</span><span class="tr">İlk adımlar</span></a></li>
+    </ol>
+    <h2><span class="en">Tools</span><span class="tr">Araçlar</span></h2>
+    <ol>
+      <li><a href="draw.html"><img class="nav-icon" src="icons/draw.png" alt="">Draw</a></li>
+      <li><a href="build.html"><img class="nav-icon" src="icons/build.png" alt="">Build</a></li>
+      <li><a href="trace.html"><img class="nav-icon" src="icons/trace.png" alt="">Trace</a></li>
+      <li><a href="contour.html"><img class="nav-icon" src="icons/contour.png" alt="">Contour</a></li>
+      <li><a href="patch.html"><img class="nav-icon" src="icons/patch.png" alt="">Patch</a></li>
+      <li><a href="sculpt.html"><img class="nav-icon" src="icons/sculpt.png" alt="">Sculpt</a></li>
+      <li><a href="relax.html"><img class="nav-icon" src="icons/relax.png" alt="">Relax</a></li>
+      <li><a href="anatomy.html" aria-current="page"><img class="nav-icon" src="icons/anatomy.png" alt="">Anatomy</a></li>
+    </ol>
+    <h2><span class="en">More</span><span class="tr">Diğer</span></h2>
+    <ol>
+      <li><a href="index.html#cheatsheet"><span class="en">Keys at a glance</span><span class="tr">Tuşlara hızlı bakış</span></a></li>
+      <li><a href="index.html#helpers"><span class="en">Helpers</span><span class="tr">Yardımcılar</span></a></li>
+      <li><a href="index.html#faq"><span class="en">Questions</span><span class="tr">Sorular</span></a></li>
+    </ol>
+  </nav>
+
+  <main>
+      <p class="crumb"><a href="index.html"><span class="en">‹ RetopoQuick Guide</span><span class="tr">‹ RetopoQuick Rehberi</span></a></p>
+      <div class="tools">
+        <!-- Anatomy -->
+        <article class="tool" id="anatomy">
+          <div class="tool-head"><img class="tool-icon" src="icons/anatomy.png" alt="" width="44" height="44"><h3>Anatomy</h3>
+            <p class="what en">Click an elbow and get a ready sleeve of quads with extra loops on the outer side. Adjust it with handles, then make the mesh.</p>
+            <p class="what tr">Dirseğe tıkla; dış tarafında ek halkaları olan hazır bir dörtgen kılıf çıksın. Tutamaçlarla ayarla, sonra mesh yap.</p></div>
+          <div class="tool-body">
+            <figure class="media" data-file="media/26-anatomy.png" data-w="1087" data-h="735">
+              <span class="en" data-desc>The preview on an elbow with its handles.</span>
+              <span class="tr" data-desc>Dirsek üzerinde önizleme ve tutamaçları.</span>
+            </figure>
+            <div>
+              <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
+              <ul class="do">
+                <li class="en">Click the elbow on the high-poly model. A preview with handles appears.</li><li class="tr">High-poly modelde dirseğe tıkla. Tutamaçlı bir önizleme çıkar.</li>
+                <li class="en">Drag the handles until the ends, the bend and the extra loops sit right.</li><li class="tr">Uçlar, büküm ve ek halkalar yerine oturana kadar tutamaçları sürükle.</li>
+                <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
+              </ul>
+              <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
+              <table class="keys"><tbody>
+                <tr><td><kbd>Click</kbd></td><td><span class="en">Pick the joint; on a retopo face: select it</span><span class="tr">Eklemi seç; retopo yüzünün üstünde: yüzü seç</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Pick one more place on the same joint, for a better guess</span><span class="tr">Daha iyi bir tahmin için aynı eklemde bir yer daha seç</span></td></tr>
+                <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Pick another joint, the settings stay</span><span class="tr">Başka bir eklem seç, ayarlar kalır</span></td></tr>
+                <tr><td><kbd>Drag</kbd></td><td><span class="en">Move a handle; Esc puts it back</span><span class="tr">Tutamacı taşı; Esc geri koyar</span></td></tr>
+                <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer rings</span><span class="tr">Daha çok ya da az halka</span></td></tr>
+                <tr><td><kbd>Shift</kbd><span class="plus">+</span><kbd>Wheel</kbd></td><td><span class="en">More or fewer segments</span><span class="tr">Daha çok ya da az segment</span></td></tr>
+                <tr><td><kbd>Enter</kbd></td><td><span class="en">Make the mesh; without a preview: use the selected faces</span><span class="tr">Mesh yap; önizleme yokken: seçili yüzleri kullan</span></td></tr>
+                <tr><td><kbd>Esc</kbd></td><td><span class="en">Take the preview away</span><span class="tr">Önizlemeyi kaldır</span></td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <section class="more-info">
+        <!-- deep -->
+        <h2><span class="en">Handles</span><span class="tr">Tutamaçlar</span></h2>
+        <table class="settings"><tbody>
+          <tr><td><b>Joint</b></td><td><span class="en">Moves the whole sleeve. With Ctrl only the joint moves and the ends stay.</span><span class="tr">Bütün kılıfı taşır. Ctrl ile sadece eklem taşınır, uçlar kalır.</span></td></tr>
+          <tr><td><b>Upper / Lower</b></td><td><span class="en">The two ends: where the sleeve starts and stops.</span><span class="tr">İki uç: kılıfın başladığı ve bittiği yer.</span></td></tr>
+          <tr><td><b>Ring</b></td><td><span class="en">Turns the side that gets the extra loops around the limb.</span><span class="tr">Ek halkaların geleceği tarafı uzvun çevresinde döndürür.</span></td></tr>
+          <tr><td><b>Arrow</b></td><td><span class="en">How far the bend and its extra loops spread along the limb.</span><span class="tr">Bükümün ve ek halkaların uzuv boyunca ne kadar yayıldığı.</span></td></tr>
+        </tbody></table>
+        <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
+        <ul class="do">
+          <li class="en">No rig is needed: the tool only looks at the surface.</li><li class="tr">Rig gerekmez: araç sadece yüzeye bakar.</li>
+          <li class="en">On a nearly straight arm the direction of the elbow can only be guessed. The tool says so; check the ring handle.</li><li class="tr">Neredeyse düz bir kolda dirseğin yönü ancak tahmin edilebilir. Araç bunu söyler; halka tutamacını kontrol et.</li>
+          <li class="en">Have a rough mesh already? Select its faces around the joint and press Enter.</li><li class="tr">Kaba bir ağın var mı? Eklemin çevresindeki yüzleri seç ve Enter bas.</li>
+          <li class="en">The preview is saved with the object and follows Undo; Undo after Enter brings it back.</li><li class="tr">Önizleme objeyle kaydedilir ve Geri Al ile birlikte gider; Enter sonrası Geri Al onu geri getirir.</li>
+        </ul>
+        <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
+        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
+        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
+        <table class="settings"><tbody>
+          <tr><td><b>Joint</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">The body part. Only the elbow for now.</span><span class="tr">Vücut bölümü. Şimdilik sadece dirsek.</span></td></tr>
+          <tr><td><b>Rings</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Rings from the upper to the lower end, on the side without extra loops.</span><span class="tr">Ek halka olmayan tarafta üst uçtan alt uca halka sayısı.</span> <span class="range">3 – 64</span></td></tr>
+          <tr><td><b>Segments</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Vertices around the limb.</span><span class="tr">Uzvun çevresindeki vertex sayısı.</span> <span class="range">6 – 256</span></td></tr>
+          <tr><td><b>Extra Loops</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">0, 2 or 4 loops more on one side of the joint.</span><span class="tr">Eklemin bir tarafında 0, 2 ya da 4 ek halka.</span></td></tr>
+          <tr><td><b>Extra Side</b></td><td><span class="en">Outer: over the tip of the elbow. Inner: through the crease.</span><span class="tr">Outer: dirseğin ucundan. Inner: iç kıvrımdan.</span></td></tr>
+          <tr><td><b>Outer Arc</b></td><td><span class="en">How many columns get the extra loops. 0: half of the segments.</span><span class="tr">Ek halkaların kaç sütunu kapsadığı. 0: segmentlerin yarısı.</span></td></tr>
+          <tr><td><b>Surface Offset</b></td><td><span class="en">Distance of the vertices from the source.</span><span class="tr">Vertexlerin kaynağa uzaklığı.</span></td></tr>
+          <tr><td><b>Smoothing</b></td><td><span class="en">Evens out the quads; the vertices stay on the source.</span><span class="tr">Dörtgenleri eşitler; vertexler kaynağın üzerinde kalır.</span> <span class="range">0 – 1</span></td></tr>
+        </tbody></table>
+        <h2><span class="en">Limits and troubleshooting</span><span class="tr">Sınırlar ve sorun giderme</span></h2>
+        <table class="settings"><tbody>
+          <tr class="group"><th><span class="en">Problem</span><span class="tr">Sorun</span></th><th><span class="en">Cause and fix</span><span class="tr">Neden ve çözüm</span></th></tr>
+          <tr><td><span class="en">No preview appears</span><span class="tr">Önizleme çıkmıyor</span></td><td><span class="en">The place has no closed round section there. Click nearer to the middle of the joint, or add a place with Shift + click.</span><span class="tr">O yerde kapalı, yuvarlak bir kesit yok. Eklemin ortasına daha yakın tıkla ya da Shift + tıkla ile bir yer ekle.</span></td></tr>
+          <tr><td><span class="en">The preview is red</span><span class="tr">Önizleme kırmızı</span></td><td><span class="en">The text beside it says why. Move the ends away from the body or the hand, or change the number of rings.</span><span class="tr">Yanındaki yazı nedenini söyler. Uçları gövdeden ya da elden uzaklaştır ya da halka sayısını değiştir.</span></td></tr>
+          <tr><td><span class="en">The new part is not joined to the rest</span><span class="tr">Yeni parça ağın kalanına bağlı değil</span></td><td><span class="en">Connecting to the mesh around it is not automatic. Set the same number of segments and bridge the open borders with Contour (F).</span><span class="tr">Çevresindeki ağa bağlanma otomatik değil. Segment sayısını aynı yap ve açık sınırları Contour ile köprüle (F).</span></td></tr>
+          <tr><td><span class="en">A sharp bend looks uneven</span><span class="tr">Keskin büküm düzensiz görünüyor</span></td><td><span class="en">Bends over about 90° are weak. Make the zone wider, or even the result out with Relax.</span><span class="tr">Yaklaşık 90° üstü bükümler zayıf. Bölgeyi genişlet ya da sonucu Relax ile düzelt.</span></td></tr>
+        </tbody></table>
+        <!-- /deep -->
+      </section> <!-- /more-info -->
+      <nav class="pager" aria-label="Tools">
+        <a href="relax.html">‹ Relax</a>
+        <a href="index.html"><span class="en">Overview</span><span class="tr">Genel bakış</span> ›</a>
+      </nav>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span class="en">RetopoQuick is based on RetopoFlow by CG Cookie / Orange Turbine and is free software under the GNU GPL.</span>
+    <span class="tr">RetopoQuick, CG Cookie / Orange Turbine'in RetopoFlow'u temel alınarak yapılmıştır ve GNU GPL lisanslı özgür yazılımdır.</span>
+  </div>
+</footer>
+
+<script src="guide.js"></script>
+</body>
+</html>

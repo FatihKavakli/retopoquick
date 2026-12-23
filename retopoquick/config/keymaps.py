@@ -181,6 +181,7 @@ default_rf_keymaps = {
     'strokes tool': ['THREE', 'CTRL+ALT+B'],
     'patches tool': ['FOUR', 'CTRL+ALT+F'],
     'polypen tool': ['FIVE', 'CTRL+ALT+V'],
+    'anatomy tool': ['SIX', 'CTRL+ALT+A'],
     'tweak tool': ['EIGHT', 'CTRL+ALT+G'],
     'tweak quick': ['C'],
     'relax tool': ['NINE', 'CTRL+ALT+X'],

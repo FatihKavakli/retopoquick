@@ -25,6 +25,7 @@ with its name on the page.
 | `23-smart-fill.mp4` | Smart Fill: ghost fill on hover, double-click to create |
 | `24-curve.mp4` | Curve: Alt + C handles, dragging bends the strip |
 | `25-repair.mp4` | Repair and Topology Health panel |
+| `26-anatomy.png` | Anatomy: the preview on an elbow with its handles |
 
 Any size works; the page scales them to its width. About 1200 px wide (16 : 10) looks best.
 

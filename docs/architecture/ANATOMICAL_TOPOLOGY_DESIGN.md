@@ -1,6 +1,6 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: Faz 1 (çekirdek) yazıldı: `geometry/anatomy.py` ve `geometry/anatomy_elbow.py`. Widget ve bağlantı yok. İlk hedef yalnızca Elbow.
+Durum: Faz 2 yazıldı: `tools/anatomy/` altında araç, tutamaçlar, preview, commit ve undo. Yeni sleeve komşu mesh'e henüz bağlanmaz (Faz 3). İlk hedef yalnızca Elbow.
 
 **Bilgi etiketleri**
 
@@ -79,9 +79,9 @@ flowchart LR
 | Giriş | Nasıl çalışır |
 |---|---|
 | Retopo mesh'inde seçili face'ler | Native Blender seçimi. Merkezler high-poly'ye izdüşürülür. |
-| High-poly'ye tıklama | Raycast ile yüzey noktası alınır. Shift + tık ek örnek ekler. |
+| High-poly'ye tıklama | Raycast ile yüzey noktası alınır. Shift + tık ek örnek ekler. Ctrl + tık yeni bir eklem seçer. Retopo mesh'indeki face'e tıklama onu seçer. |
 
-- Seçim varsa Elbow ikonu widget'ı hemen kurar. Yoksa araç yüzeye tıklama bekler.
+- Seçim, Enter veya `From Selection` ile kullanılır; araç açılınca kendiliğinden kurulmaz. Seçim yoksa araç yüzeye tıklama bekler.
 - High-poly'yi Edit Mode'a sokmak reddedildi: milyon face'lik mesh'te ağırdır ve kaynak nesneyi değiştirme riski taşır.
 
 | Girdi | İşlem |
@@ -89,7 +89,7 @@ flowchart LR
 | Tutamaç sürükleme | Widget'ı düzenler |
 | Alt + Wheel | Halka sayısı (Contour ile aynı) |
 | Shift + Wheel | Çevre segment sayısı (Contour ile aynı) |
-| Enter | Commit |
+| Enter | Commit; widget yoksa seçili face'lerden kurar |
 | Esc | Sürüklemeyi, yoksa widget'ı iptal eder |
 
 ## 3. Topology Library tasarımı
@@ -126,7 +126,7 @@ Alt-orta bölgede şu anda `ui/tool_bar.py` var **[Kod]**. Aktif aracın `HEADER
 - Esc state'i değiştirmedi. Tutamaca tıklama araca geçmedi ve mesh sayıları değişmedi.
 - Tutamacın yanındaki sürükleme araca gitti (PolyStrips ve Strokes ile denendi).
 
-FSM yedeğine gerek kalmadı. Blender 4.2'de aynı deneme Faz 2'den önce yapılmalıdır.
+FSM yedeğine gerek kalmadı. Aynı deneme Blender 4.2.23'te de geçti (5/5). Yön oku uzvun yanında durur; nokta tutamaçları halkaya göre önceliklidir.
 
 Sınırlar: gizmo'lar "Show Gizmo" kapalıyken görünmez. Preview mesh'i gizmo değildir; mevcut `draw_patch_preview` ile çizilir.
 
@@ -428,7 +428,7 @@ Tam `validate` mesh'i kopyaladığı için sürükleme sırasında çalışmaz; 
 | Parçalı veya panelli yüzey | Kesit açık kalır | Uyarı; ilk sürümde kapsam dışı |
 | Kol gövdeye değiyor | Kesit birleşir | Çevreleme ve boyut sıçraması testi; hata mesajı |
 | 90° üzeri bükülme | Halkalar kesişir | Gevşetme, sonra commit'i kapatma |
-| Gizmo'nun Blender 4.2'de farklı davranması | Tıklama veya undo kaybı | Faz 2'den önce 4.2'de aynı deneme |
+| Gizmo'nun Blender 4.2'de farklı davranması | Tıklama veya undo kaybı | Çözüldü: 4.2.23'te deneme ve `gui_anatomy` testi geçti |
 | Desen sanatçı beklentisine uymuyor | Araç kullanılmaz | Faz 2 sonunda sanatçı testi |
 | Erken genelleştirme | Yanlış arayüz | Arayüz ikinci aile yazılmadan kesinleşmez |
 
@@ -439,7 +439,7 @@ Tam `validate` mesh'i kopyaladığı için sürükleme sırasında çalışmaz; 
 3. Prototipte sleeve uzvu tam sarar; kısmi yama yoktur.
 4. Varsayılan N, F ve dış yay değerleri başlangıç önerisidir.
 5. Ek loop'un varsayılan tarafı dıştır. Deformasyon testi bunu değiştirebilir.
-6. Gizmo operator'ü sürükleme başına bir undo adımı üretir. 5.3.1'de doğrulandı, 4.2'de açık.
+6. Gizmo operator'ü sürükleme başına bir undo adımı üretir. 5.3.1 ve 4.2.23'te doğrulandı.
 
 ## 14. Modüler sistem mimarisi
 
@@ -484,8 +484,8 @@ flowchart TD
 | Faz | Kapsam | Çıkış ölçütü |
 |---|---|---|
 | 0. Teknik deneme | Hazır gizmo + operator + undo; gerçek modellerde yön tahmini | **Bitti.** Tek undo doğrulandı, karar gizmo; yön 45°'ye kadar güvenilir (Bölüm 5) |
-| 1. Çekirdek | Yön, Elbow generator, testler; UI yok | Bölüm 16 geometri testleri geçer |
-| 2. Etkileşim | Araç, library, tutamaçlar, preview, commit, undo | Brief'teki 8 adımlık prototip akışı çalışır |
+| 1. Çekirdek | Yön, Elbow generator, testler; UI yok | **Bitti.** Bölüm 16 geometri testleri geçer |
+| 2. Etkileşim | Araç, library, tutamaçlar, preview, commit, undo | **Bitti.** Brief'teki 8 adımlık prototip akışı çalışır (`tests/gui/gui_anatomy.py`) |
 | 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
 | 4. Karar noktası | Sanatçı ve poz testi | Devam, desen değişikliği veya durdurma |
 | 5. Sleeve ailesi | Knee (inset ile), Wrist, Ankle, Neck | Ortak widget kodu değişmeden eklenir |

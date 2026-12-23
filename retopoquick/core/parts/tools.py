@@ -29,6 +29,7 @@ from ...tools.draw.tool       import DrawTool
 from ...tools.knife.tool           import KnifeTool
 from ...tools.sculpt.tool           import SculptTool
 from ...tools.relax.tool           import RelaxTool
+from ...tools.anatomy.tool         import AnatomyTool
 
 
 from ...config.options import options

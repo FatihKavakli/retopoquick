@@ -21,9 +21,9 @@ Modified for RetopoQuick by Fatih Kavaklı, 2026 (see README.md, Attribution).
 '''
 
 '''
-The guide curves of a retopo object, stored on it and following Blender's undo.
+Tool states of a retopo object (guide curves, anatomy widget), stored on it and following Blender's undo.
 
-The curves are JSON in an object property. Edit Mode undo restores the edit mesh only, not object
+A state is JSON in an object property. Edit Mode undo restores the edit mesh only, not object
 properties, so every write also names one custom data layer after its revision: undo and redo bring
 that name back, and `on_undo` puts the matching JSON into the property again. The layer sits on the
 face corners because adding a vertex layer would invalidate every BMVert held elsewhere.
@@ -40,15 +40,71 @@ KEY = 'retopoquick_guides'
 LAYER = '.rq_guide_'
 KEEP = 512
 
-# revision -> JSON of this session's writes, and object name -> JSON from before its first layer
-_revisions = {}
-_base = {}
+
+class Store:
+    '''One JSON property `key` whose revisions are layers named `layer` + number.'''
+
+    def __init__(self, key, layer):
+        self.key, self.layer = key, layer
+        self.revisions = {}             # revision -> JSON of this session's writes
+        self.base = {}                  # object name -> JSON from before its first layer
+
+    def text(self, ob):
+        '''The stored JSON of the object ('' without any).'''
+        v = ob.get(self.key, '')
+        return v if isinstance(v, str) else ''
+
+    def _put(self, ob, t):
+        '''Sets the property, or removes it for ''.'''
+        if t: ob[self.key] = t
+        elif self.key in ob: del ob[self.key]
+
+    def _names(self, bm):
+        '''Names of the revision layers in the mesh.'''
+        return [k for k in bm.loops.layers.int.keys() if k.startswith(self.layer)]
+
+    def _revision_in(self, bm):
+        '''The revision the mesh carries, or None.'''
+        for k in self._names(bm):
+            if k[len(self.layer):].isdigit(): return int(k[len(self.layer):])
+        return None
+
+    def write(self, ob, bm, t, revision=None):
+        '''Stores the JSON under a new revision, in the object and in its edit mesh; returns the revision.'''
+        revision = revision or new_revision()
+        before, current = self.text(ob), self._revision_in(bm)
+        if current is None: self.base[ob.name] = before
+        else: self.revisions.setdefault(current, before)
+        self.revisions[revision] = t
+        while len(self.revisions) > KEEP: del self.revisions[next(iter(self.revisions))]
+        layers = bm.loops.layers.int
+        for k in self._names(bm): layers.remove(layers[k])
+        layers.new(f'{self.layer}{revision}')
+        self._put(ob, t)
+        bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+        return revision
+
+    def on_undo(self, ob):
+        '''The property follows the revision the edit mesh now carries.'''
+        now, current = self.text(ob), self._revision_in(bmesh.from_edit_mesh(ob.data))
+        if current is not None: t = self.revisions.get(current, now)
+        elif any(now == v for v in self.revisions.values()): t = self.base.get(ob.name, now)
+        else: t = now
+        if t != now: self._put(ob, t)
+
+
+GUIDES = Store(KEY, LAYER)
+ANATOMY = Store('retopoquick_anatomy', '.rq_anatomy_')
+
+
+def new_revision():
+    '''A number no other write has.'''
+    return random.getrandbits(31) or 1
 
 
 def text(ob):
-    '''The stored JSON of the object ('' without guides).'''
-    v = ob.get(KEY, '')
-    return v if isinstance(v, str) else ''
+    '''The stored guide curve JSON of the object ('' without guides).'''
+    return GUIDES.text(ob)
 
 
 def read(ob):
@@ -61,42 +117,14 @@ def read(ob):
         return GuideSet(), str(e)
 
 
-def _layer_names(bm):
-    '''Names of the revision layers in the mesh.'''
-    return [k for k in bm.loops.layers.int.keys() if k.startswith(LAYER)]
-
-
-def _revision_in(bm):
-    '''The revision the mesh carries, or None.'''
-    for k in _layer_names(bm):
-        if k[len(LAYER):].isdigit(): return int(k[len(LAYER):])
-    return None
-
-
 def write(ob, bm, guides):
     '''Stores the guides as a new revision, in the object and in its edit mesh.'''
-    before, current = text(ob), _revision_in(bm)
-    if current is None: _base[ob.name] = before
-    else: _revisions.setdefault(current, before)
-    guides.revision = random.getrandbits(31) or 1
-    t = guides.dumps()
-    _revisions[guides.revision] = t
-    while len(_revisions) > KEEP: del _revisions[next(iter(_revisions))]
-    layers = bm.loops.layers.int
-    for k in _layer_names(bm): layers.remove(layers[k])
-    layers.new(f'{LAYER}{guides.revision}')
-    ob[KEY] = t
-    bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+    guides.revision = new_revision()
+    GUIDES.write(ob, bm, guides.dumps(), guides.revision)
 
 
 def on_undo():
-    '''After Blender's undo or redo: the property follows the revision the edit mesh now carries.'''
+    '''After Blender's undo or redo: every stored state follows the edit meshes.'''
     for ob in bpy.context.view_layer.objects:
         if ob.type != 'MESH' or ob.mode != 'EDIT': continue
-        now, current = text(ob), _revision_in(bmesh.from_edit_mesh(ob.data))
-        if current is not None: t = _revisions.get(current, now)
-        elif any(now == v for v in _revisions.values()): t = _base.get(ob.name, now)
-        else: t = now
-        if t == now: continue
-        if t: ob[KEY] = t
-        else: del ob[KEY]
+        for store in (GUIDES, ANATOMY): store.on_undo(ob)

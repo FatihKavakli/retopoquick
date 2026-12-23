@@ -91,8 +91,8 @@ class TestTerminology(unittest.TestCase):
         self.assertEqual(identity.PRODUCT_NAME, 'RetopoQuick')
         labels = [v[0] for v in identity.TOOLS.values()]
         self.assertEqual(len(labels), len(set(labels)), 'duplicate tool display names')
-        self.assertEqual({identity.tool_label(n) for n in ('PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax', 'Knife')},
-                         {'Draw', 'Build', 'Trace', 'Contour', 'Patch', 'Sculpt', 'Relax', 'Cut'})
+        self.assertEqual({identity.tool_label(n) for n in ('PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax', 'Anatomy', 'Knife')},
+                         {'Draw', 'Build', 'Trace', 'Contour', 'Patch', 'Sculpt', 'Relax', 'Anatomy', 'Cut'})
         for label in labels + list(identity.FEATURES.values()):
             self.assertEqual(bad(label), [], label)
 

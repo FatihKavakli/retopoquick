@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import bmesh
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from tests.blender import rf_headless
 from tests.blender.test_guide_contour import merged, tube
@@ -200,3 +200,47 @@ class TestElbow(unittest.TestCase):
         self.refused(replace(e, arc=11), surface, 'free')
         V, T, *bones = limb(50, cut=True)
         self.refused(E().guess(frame_of(*bones)), merged((V, T)), 'closed limb')
+
+
+class TestWidget(unittest.TestCase):
+    """The stored form of an Elbow, and what its handles do."""
+
+    def setUp(self):
+        self.e = E().Elbow((-0.4, 0, 1.0), (0, 0, 0), (-0.4, 0, -1.0), (1, 0, 0), 0.8, offset=0.1)
+
+    def near(self, a, b): self.assertLess((Vector(a) - Vector(b)).length, 1e-5)
+
+    def test_text(self):
+        self.assertEqual(E().loads(E().dumps(self.e)), self.e)
+        for text in ('', '{', '[]', '{"kind": "KNEE"}', E().dumps(self.e).replace('0.8', '"x"'), E().dumps(self.e)[:-9]):
+            with self.assertRaises(ValueError, msg=text): E().loads(text)
+
+    def test_moved_and_back(self):
+        m = Matrix.Translation((3, 1, 2)) @ Matrix.Rotation(0.7, 4, 'X') @ Matrix.Scale(2, 4)
+        there = E().moved(self.e, m, 2)
+        self.assertAlmostEqual(there.zone, 1.6)
+        self.assertAlmostEqual(there.offset, 0.2)
+        self.assertAlmostEqual(Vector(there.outer).length, 1, places=5)
+        back = E().moved(there, m.inverted(), 0.5)
+        for name in E().POINTS: self.near(getattr(back, name), getattr(self.e, name))
+
+    def test_drag(self):
+        e, drag = self.e, E().drag
+        self.assertEqual([h.id for h in E().handles(e)], ['center', 'upper', 'lower', 'hinge', 'zone'])
+        moved = drag(e, 'center', (0, 1, 0))
+        self.near(moved.upper, (-0.4, 1, 1)); self.near(moved.lower, (-0.4, 1, -1))
+        self.assertEqual(drag(e, 'center', (0.1, 0, 0), alone=True).upper, e.upper)
+        self.near(drag(e, 'hinge', math.pi / 2).outer, (0, -1, 0))     # (about the line from the upper to the lower end)
+        self.assertAlmostEqual(drag(e, 'zone', 0.1).zone, 1.0)
+        self.assertGreater(drag(e, 'zone', -50).zone, 0)
+        self.assertEqual(drag(e, 'upper', e.lower).upper, e.upper)       # (no joint left: refused)
+        turned = drag(e, 'upper', (0, 0.4, 1.0))
+        self.assertAlmostEqual(Vector(turned.outer).length, 1, places=5)
+
+    def test_a_drag_confirms_the_guess(self):
+        guess = replace(self.e, sure=False)
+        self.assertTrue(E().drag(guess, 'zone', 0.1).sure)
+
+    def test_flipped(self):
+        f = E().flipped(self.e)
+        self.assertEqual((f.upper, f.lower, f.outer), (self.e.lower, self.e.upper, self.e.outer))

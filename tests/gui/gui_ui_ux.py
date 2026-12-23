@@ -27,7 +27,7 @@ from mathutils import Quaternion  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else REPO / 'tests' / '_out' / 'gui_ui_ux.json'
 results = {'meta': {'blender': bpy.app.version_string}, 'scenarios': [], 'errors': [], 'profile': {}}
-TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Tweak', 'Relax']     # (phase 3c: the native tools)     # (Loops: Shift in Draw; Cut: Alt in Draw)
+TOOLS = ['Contours', 'PolyStrips', 'Strokes', 'Patches', 'PolyPen', 'Tweak', 'Relax', 'Anatomy']     # (phase 3c: the native tools)     # (Loops: Shift in Draw; Cut: Alt in Draw)
 
 
 def view3d():
@@ -175,8 +175,8 @@ def phase_settings_panels(rf):
     record('Sculpt settings: brush type and radius in the tool header, the masking settings in Properties',
            'o_tweak_brush_mode' in hdr and 'o_tweak_radius' in hdr and 'o_tweak_mask_boundary' in tw, {'settings': len([x for x in tw if isinstance(x, str)]), 'header': hdr})
     built = {n: len(cs) for n, cs in NU.CONTROLS.items()}
-    record('every toolbar tool has its settings in Properties (Patch: its split angle and its live values)',
-           all(v >= 1 for v in built.values()) and len(built) == 7, built)
+    record('every toolbar tool has its settings in Properties (Patch: its split angle and its live values, Anatomy: live values)',
+           all(v or NU.SESSION_VALUES.get(n) for n, v in built.items()) and len(built) == 8, built)
     record('Properties shows only the active tool\'s settings (Sculpt: no Relax settings)',
            not any(isinstance(x, str) and x.startswith('o_relax') for x in tw), {})
 

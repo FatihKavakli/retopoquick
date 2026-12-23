@@ -55,7 +55,7 @@ from ..geometry.source_query import SourceIndex
 from ..geometry.snapping import Snapper
 
 # the internal names of the tools (all of them run natively)
-NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax']
+NATIVE_TOOLS = ['PolyPen', 'PolyStrips', 'Strokes', 'Contours', 'Patches', 'Tweak', 'Relax', 'Anatomy']
 # tools a native tool hands over to internally (Draw: K for Cut)
 NATIVE_HELPERS = {'PolyPen': ('Knife',)}
 # states in which a tool only shows what a click would do (hover / modifier previews): a gesture
@@ -69,6 +69,7 @@ HOVER_STATES = {
     'Patches':    {'main'},
     'Tweak':      {'main'},
     'Relax':      {'main'},
+    'Anatomy':    {'main'},
 }
 # the tool's own snapshots kept between gestures (Trace's = / - re-make the strip just made from the one
 # before it); Blender's undo is the undo history
@@ -963,6 +964,7 @@ TOOL_ACTIONS = {
                            'draw loop cut', 'confirm'],
     'Tweak':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0', 'draw loop cut', 'cancel', 'confirm'],          # presets pie
     'Relax':      BRUSH + ['brush falloff', 'brush strength', 'pie menu alt0', 'draw loop cut', 'cancel', 'confirm'],
+    'Anatomy':    COUNT + ['increase width', 'decrease width', 'cancel', 'confirm'],      # Alt Scroll: rings
 }
 MOUSE_BUTTONS = {'LEFTMOUSE', 'RIGHTMOUSE', 'MIDDLEMOUSE'}       # (LMB is the gesture key itself)
 
