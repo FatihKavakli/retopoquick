@@ -46,6 +46,7 @@ RELAX_ROUNDS = 4
 SMOOTH_PASSES = 4
 # a jump of the section's length between neighbours that means the source probably branches there
 BRANCH_RATIO = 2.0
+CROSSED = 'the bend is too sharp, its cuts cross each other'
 
 Status = namedtuple('Status', 'level text')
 FINE = Status(OK, '')
@@ -298,7 +299,7 @@ def build(stations, section, *, count, closed=False, twist=0.0, fixed_axis=False
             notes.append(Status(WARNING, f'{len(rings) - (found[-1] - found[0] + 1)} ring(s) past the end of the source left out'))
             rings = rings[found[0]:found[-1] + 1]
         elif not found: return Strip([], [], [], [Status(ERROR, 'The curve does not cross the source')])
-    for i in _crossed(rings, closed): rings[i].flag(ERROR, 'the bend is too sharp, its cuts cross each other')
+    for i in _crossed(rings, closed): rings[i].flag(ERROR, CROSSED)
     for _, _, a, b in _pairs(rings, closed):
         if a.closed != b.closed:
             for r in (a, b): r.flag(ERROR, 'an open section next to a closed one')

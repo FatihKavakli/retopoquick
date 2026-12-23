@@ -134,6 +134,12 @@ class TestArchitecture(unittest.TestCase):
         """geometry/guide_strip.py (rings and quads along a guide) builds on the curve and the sections."""
         self.assertEqual(sorted(self.g['geometry.guide_strip']), ['geometry.contour_ops', 'geometry.guide_curve'])
 
+    def test_anatomy_dependencies(self):
+        """geometry/anatomy*.py (limb frame, elbow sleeve) build on the sections, rings and patterns: no tool, UI or GPU."""
+        self.assertEqual(sorted(self.g['geometry.anatomy']), ['geometry.contour_ops', 'geometry.guide_curve'])
+        self.assertEqual(sorted(self.g['geometry.anatomy_elbow']),
+                         ['geometry.anatomy', 'geometry.contour_ops', 'geometry.guide_curve', 'geometry.guide_strip', 'geometry.patch_solver'])
+
     def test_mirror_viz_has_no_addon_dependencies(self):
         """geometry/mirror_viz.py (mirror display geometry) is pure numpy."""
         self.assertEqual(sorted(self.g['geometry.mirror_viz']), [])

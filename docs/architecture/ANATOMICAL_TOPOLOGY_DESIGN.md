@@ -1,6 +1,6 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: Faz 0 denemeleri bitti. Üretim kodu yazılmadı. İlk hedef yalnızca Elbow.
+Durum: Faz 1 (çekirdek) yazıldı: `geometry/anatomy.py` ve `geometry/anatomy_elbow.py`. Widget ve bağlantı yok. İlk hedef yalnızca Elbow.
 
 **Bilgi etiketleri**
 
@@ -174,20 +174,20 @@ Sentetik, oval ve 38 bin face'lik uzuvda, her bükülmede 40 rastgele tıklama *
 
 Bu temiz bir tüptür ve yanıltıcı ölçüde iyidir. Faz 0'da ilk algoritma aynı haliyle panelli robot mankenlerde çoğunlukla başarısız oldu; yukarıdaki adımlar buna göre değişti.
 
-**Organik modeller [Ölçüldü].** Blender'ın CC0 insan modelleri: gerçekçi ve stilize, erkek ve kadın, 100 – 339 bin üçgen. Dirsek ve diz, yumuşak ağırlıkla bükülerek poz verildi. Her satır 480 tıklamadır (4 model, gürültüsüz ve gürültülü, 60'ar). "Doğru", iki kemik yönünün de 15° içinde olmasıdır.
+**Organik modeller [Ölçüldü], Faz 1 üretim koduyla.** Blender'ın CC0 insan modelleri: gerçekçi ve stilize, erkek ve kadın, 100 – 339 bin üçgen. Dirsek ve diz, yumuşak ağırlıkla bükülerek poz verildi. Her satır 320 tıklamadır (4 model, gürültüsüz ve gürültülü, 40'ar). "Doğru", iki kemik yönünün de 15° içinde olmasıdır. "Kol kuruldu", doğru tıklamalarda varsayılan ayarların geçerli mesh verme oranıdır.
 
-| Eklem | Bükülme | Doğru | Medyan hata (koşulara göre) | Uyarı verilen | Uyarısız yanlış |
+| Eklem | Bükülme | Doğru | Uyarı verilen | Uyarısız yanlış | Kol kuruldu |
 |---|---|---|---|---|---|
-| Dirsek | dinlenme (11 – 17°) | %97 | 3 – 6° | %6 | 0 |
-| Dirsek | 45° | %96 | 3 – 6° | %8 | 1 |
-| Dirsek | 90° | %92 | 3 – 6° | %57 | 0 |
-| Dirsek | 120° | %46 | 4 – 120° | %74 | 22 |
-| Diz | dinlenme (4 – 9°) | %99 | 4 – 7° | %0 | 0 |
-| Diz | 45° | %98 | 5 – 8° | %0 | 0 |
-| Diz | 90° | %85 | 4 – 9° | %61 | 3 |
-| Diz | 120° | %37 | 74 – 120° | %85 | 11 |
+| Dirsek | dinlenme (11 – 17°) | %96 | %7 | 0 | 307 / 307 |
+| Dirsek | 45° | %97 | %7 | 0 | 305 / 309 |
+| Dirsek | 90° | %92 | %57 | 2 | 295 / 295 |
+| Dirsek | 120° | %47 | %70 | 25 | 137 / 151 |
+| Diz | dinlenme (4 – 9°) | %99 | %1 | 1 | 317 / 317 |
+| Diz | 45° | %99 | %1 | 1 | 316 / 316 |
+| Diz | 90° | %85 | %59 | 2 | 264 / 273 |
+| Diz | 120° | %39 | %88 | 10 | 106 / 124 |
 
-"Doğru" ve "Medyan" sütunları tüm adayları deneyen sürümden, uyarı sütunları ilk adayda duran sürümden gelir; ikisi tek kodda birlikte ölçülmedi. Yönler tek tıklamada medyan 24 – 45 ms, 120° dizde 165 ms'ye kadar sürdü.
+Süre, 8 süreç aynı anda çalışırken medyan: yön 22 – 33 ms, kol 50 – 170 ms.
 
 Sonuç:
 
@@ -195,7 +195,7 @@ Sonuç:
 - 90°'de sonuç iyidir ama uyarıların çoğu gereksizdir.
 - 120°'de tahmine güvenilmez; et ete değer ve kesit iki kemiği birden görür. Widget kurulur, kullanıcı yönü elle düzeltir.
 - Panelli veya parçalı yüzey kapsam dışıdır: UE mankeninde dirsek düzlemi 7 açık parça verdi. Yeni sürüm bu modellerde denenmedi.
-- Dört model beş gerçek kol ölçütünü karşılamaz; pozlar da yapaydır. Gerçek bir sculpt ile Faz 1'de tekrarlanır.
+- Dört model beş gerçek kol ölçütünü karşılamaz; pozlar da yapaydır. Gerçek bir sculpt ile hâlâ denenmedi.
 
 Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a guess" uyarısı gösterilir.
 
@@ -232,7 +232,7 @@ Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a gue
 |---|---|---|
 | Rings (F) | 5 | İç taraftaki satır sayısı, en az 3 |
 | Segments (N) | 12 | Komşu sınır varsa onun sayısı |
-| Extra Loops (2p) | 2 | 0, 2, 4; `2p ≤ F` |
+| Extra Loops (2p) | 2 | 0, 2, 4; `2p < F` |
 | Extra Side | Outer | Outer veya Inner |
 | Outer Arc | N / 2 sütun | Ek satırların kapladığı yay |
 | Offset, Smooth | 0 | Yüzeyden mesafe ve gevşetme |
@@ -272,13 +272,14 @@ Mevcut `connect_rows` ile kurulan desen **[Ölçüldü]**:
 Hepsinde non-manifold kenar ve ters face sayısı sıfır. **Uç halkalar her zaman N kaldığı için ek loop'lar komşu topolojiye taşmaz.**
 
 - **Kural:** Bölünen satırlar yan yana gelmemeli. Yan yana geldiklerinde 6'lı kutup oluştu **[Ölçüldü]**.
+- **Kural:** F, 2p'den büyük olmalı. F = 4 ve 4 ek loop'ta 5'li kutup uç halkaya düştü **[Ölçüldü]**.
 - Tek ek çift ancak F tek sayıysa ekleme tam ortalanır. Hazır ayarlar: 3+2, 5+2, 5+4, 6+4.
 
 ### Adımlar
 
-1. Üç noktadan eksen eğrisi (`guide_curve.evaluate`).
-2. Halka düzlemleri: uçlarda kemiğe dik, eklem bölgesinde iki kemik yönü arasında yelpaze. İç kenarda sıkışır, dışta açılır.
-3. Halkaların yüzey kesiti ve ortak başlangıç hizası (`guide_strip`). Başlangıç noktası `h` eksenine bağlanır; geçiş sütunları böylece her halkada aynı yanda kalır.
+1. Üç noktadan iki kemik; eklem bölgesinde ikisini birleştiren yay.
+2. Halka düzlemleri: uçlarda kemiğe dik, eklem bölgesinde tek bir çizgi etrafında yelpaze. Çizgi uzvun dışında kaldıkça düzlemler kesişmez; varsayılan Joint Zone boyu buna göre `1,6 × kalınlık × tan(bükülme / 2)` seçilir (en az bir kalınlık).
+3. Halkaların yüzey kesiti ve ortak başlangıç hizası (`guide_strip`). Başlangıç noktası dış yöne (`outer`) bağlanır; geçiş sütunları böylece her halkada aynı yanda kalır.
 4. Halka, yay uzunluğuna göre N noktaya bölünür.
 5. Dış yaydaki ek satırlar için ara düzlemlerden kesit alınır.
 6. `connect_rows` ile yüzler, sonra geçiş vertex'lerinin yüzeye oturtulması.
