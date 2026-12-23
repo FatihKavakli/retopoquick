@@ -5,9 +5,11 @@ Joins the end rings of an Anatomical Topology sleeve to the open loops of the me
 
     borders         the closed open loops of a BMesh in world space
     facing          the Border a station looks at, and how far away it is
+    around          the Border a patch lies in
     phase           how far a ring turns to meet a Border of the same size vertex by vertex
     counts          vertices per row on the way from one count to another
     join            faces between a ring and a Border
+    weld            the vertices of a Border in place of a ring
 
 A row takes the difference between two counts back with 3-to-1 quad patterns, never two of them next to
 each other: what does not fit goes to the next row, the first one right at the Border, away from the
@@ -61,6 +63,24 @@ def facing(found, station, side, size, low, high):
         turn = 1 if _area(x, y) > 0 else -1
         best = Facing(b.verts[::turn], b.points[::turn], distance)
     return best
+
+
+def around(found, station, ring, *, least=0.9):
+    '''
+    The smallest Border around the outer loop `ring` (n x 3) of a patch, or None; the station is in the middle of the patch and
+    looks out of the surface, `least` is how long the Border is at least beside the ring. Its `distance` is the mean gap between the two.
+    '''
+    best, size, length = None, float(np.linalg.norm(np.ptp(ring, axis=0))), loop_length(ring, True)
+    for b in found:
+        x, y = _flat(b.points, station)
+        long = loop_length(b.points, True)
+        if not _encloses(x, y) or not least <= long / length <= BRANCH_RATIO or (best and best[0] <= long): continue
+        if abs(float(((b.points - np.asarray(station.origin)) @ np.asarray(station.tangent)).mean())) > size / 2: continue
+        turn = 1 if _area(x, y) > 0 else -1
+        dense = at(b.points, np.arange(8 * len(b.points)) / 8)
+        gap = float(np.linalg.norm(ring[:, None] - dense[None], axis=2).min(axis=1).mean())
+        best = long, Facing(b.verts[::turn], b.points[::turn], gap)
+    return best and best[1]
 
 
 def at(P, i):
@@ -118,3 +138,11 @@ def join(B, row, border, side, edge, *, plain=False):
         connect_rows(B, *((row, after) if side > 0 else (after, row)), cyclic=True)
         row = after
     return row
+
+
+def weld(B, row, border):
+    '''Puts the vertices of a Facing in the Build in place of a ring with as many.'''
+    s = _start(np.array([tuple(B.pos(i)) for i in row]), border.points)
+    for k, i in enumerate(row):
+        B.items[i] = v = border.verts[(s + k) % len(row)]
+        B.index[v] = i

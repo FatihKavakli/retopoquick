@@ -194,7 +194,7 @@ def driver():
     if first is None: return
     yield 0.6
     shot('picked')
-    names = [N().session_prop_name('Anatomy', v[0]) for v in N().SESSION_VALUES['Anatomy']]
+    names = [N().session_prop_name('Anatomy', v[0]) for v in N().SESSION_VALUES['Anatomy'] if 'count' not in v[0]]
     head, side = drawn(), drawn(N().VIEW3D_PT_retopoquick_tool)
     record('the header shows the main settings, the sidebar all of them and the actions',
            head == [n for n in names if n[len('s_Anatomy_'):] in N().LIVE['Anatomy']] and set(names) <= set(side)
@@ -348,4 +348,4 @@ def tick():
     return None
 
 
-bpy.app.timers.register(tick, first_interval=1.0, persistent=True)
+if __name__ == '__main__': bpy.app.timers.register(tick, first_interval=1.0, persistent=True)

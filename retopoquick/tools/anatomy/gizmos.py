@@ -13,7 +13,7 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_locat
 from mathutils import Matrix, Vector
 from mathutils.geometry import intersect_line_line, intersect_line_plane
 
-from ...geometry import anatomy_elbow
+from ...geometry.anatomy_preset import MAX_POINTS
 
 EDGE_ON = 0.15                          # sine of the angle between the view and a ring below which its plane is of no use
 GIZMOS = {'point': 'GIZMO_GT_move_3d', 'ring': 'GIZMO_GT_dial_3d', 'arrow': 'GIZMO_GT_arrow_3d'}
@@ -23,6 +23,8 @@ LOOK = {
     'hinge': ((1.0, 0.45, 0.25), 0.9), 'zone': ((0.8, 0.5, 1.0), 0.45),
 }
 KINDS = {'center': 'point', 'upper': 'point', 'lower': 'point', 'hinge': 'ring', 'zone': 'arrow'}
+LOOK.update({f'point{i}': ((1.0, 0.45, 0.85), 0.09) for i in range(MAX_POINTS)})        # (the points of a preset)
+KINDS.update({f'point{i}': 'point' for i in range(MAX_POINTS)})
 
 
 def _tool():
@@ -59,8 +61,10 @@ class RETOPOQUICK_OT_anatomy_drag(bpy.types.Operator):
         tool = _tool()
         if tool is None or tool.elbow is None or context.region_data is None: return {'CANCELLED'}
         self.start = tool.elbow_world()
-        self.grabbed = next((h for h in anatomy_elbow.handles(self.start) if h.id == self.handle), None)
+        self.grabbed = next((h for h in tool.anatomy_handles() if h.id == self.handle), None)
         if self.grabbed is None: return {'CANCELLED'}
+        sleeve = tool.anatomy_preview()[0]
+        self.spots = list(sleeve.spots) if sleeve else []
         self.xy = (event.mouse_region_x, event.mouse_region_y)
         at = location_3d_to_region_2d(context.region, context.region_data, self.grabbed.position)
         self.by = (at - Vector(self.xy)).to_3d() if at else Vector((0, 0, 0))
@@ -80,7 +84,9 @@ class RETOPOQUICK_OT_anatomy_drag(bpy.types.Operator):
             value = pull(self.grabbed, context.region, context.region_data, self.xy, now, self.by)
             if value is not None and (self.moved or now != self.xy):
                 self.moved = True
-                tool.elbow_live = tool.elbow_local(anatomy_elbow.drag(self.start, self.handle, value, alone=event.ctrl))
+                xy = Vector(now) + self.by.to_2d()
+                ray = region_2d_to_origin_3d(context.region, context.region_data, xy), region_2d_to_vector_3d(context.region, context.region_data, xy)
+                tool.anatomy_pull(self.start, self.grabbed, self.spots, value, ray, alone=event.ctrl)
                 context.area.tag_redraw()
         elif event.type == 'LEFTMOUSE' and event.value == 'RELEASE':
             if not self.moved: return {'CANCELLED'}
@@ -125,9 +131,10 @@ class RETOPOQUICK_GGT_anatomy(bpy.types.GizmoGroup):
 
     def draw_prepare(self, context):
         tool = _tool()
-        e = tool.elbow_world() if tool is not None else None
-        if e is None: return
-        for h in anatomy_elbow.handles(e):
+        found = tool.anatomy_handles() if tool is not None else []
+        shown = {h.id for h in found}
+        for name, g in self.shown.items(): g.hide = name not in shown
+        for h in found:
             m = Matrix.Translation(h.position)
             if h.direction is not None: m = m @ h.direction.to_track_quat('Z', 'Y').to_matrix().to_4x4()
             self.shown[h.id].matrix_basis = m

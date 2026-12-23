@@ -258,6 +258,8 @@ def _build_settings():
     for action in native_actions(): ann[keymap_prop_name(action)] = _make_keymap_prop(action)
     from . import presets
     ann.update(presets.annotations())
+    from . import anatomy_presets
+    ann.update(anatomy_presets.annotations())
     RetopoQuickSettings.__annotations__ = ann
     return ctl, glob
 
@@ -334,8 +336,25 @@ class RETOPOQUICK_OT_keymap_reset(bpy.types.Operator):
 
 # ----------------------------------------------------------------------------- session values / actions of the tools
 
+JOINTS = [('ELBOW', 'Elbow', 'Elbow: a sleeve whose cap has a 5-pole on either side of the tip'),
+          ('KNEE', 'Knee', 'Knee: a sleeve whose cap is a ring of quads around the kneecap')]
+_preset_items = {}                      # name -> item: Blender needs the texts of a changing enum to stay alive
+
+
+def _joints():
+    '''The joints and the user's presets.'''
+    from ..core import anatomy_presets
+    from ..tools.anatomy.tool import PRESET
+    return JOINTS + [_preset_items.setdefault(n, (PRESET + n, n, 'Your preset')) for n in anatomy_presets.usable()]
+
+
+def enum_items(items):
+    '''The items of an enum of SESSION_VALUES, where a function makes the ones that change.'''
+    return items() if callable(items) else items
+
+
 # (tool, attribute, kind, label, tooltip, min, max): the tool's own attribute (its setter re-solves / rebuilds);
-# an enum has its items in the place of min
+# an enum has its items, or a function that makes them, in the place of min
 SESSION_VALUES = {
     'Patches':    [('var_solution', 'int', 'Strategy', 'Which of the valid topology strategies (also Shift Wheel)', 0, 100),
                    ('var_rings', 'int', 'Density (rings)', 'Rings of quads inside a hole (also = / -)', 0, 20),
@@ -361,8 +380,9 @@ SESSION_VALUES = {
                    ('var_cut_count', 'int', 'Cut Count', 'Vertices around the selected loop', 3, 500)],
     'Strokes':    [('cross_count', 'int', 'Cross Count', 'Edges across the strip just made', 1, 500),
                    ('loop_count', 'int', 'Loop Count', 'Loops along the strip just made', 1, 500)],
-    'Anatomy':    [('anatomy_type', 'enum', 'Joint', 'The body part', [('ELBOW', 'Elbow', 'Elbow: a sleeve whose cap has a 5-pole on either side of the tip'),
-                                                                         ('KNEE', 'Knee', 'Knee: a sleeve whose cap is a ring of quads around the kneecap')], None),
+    'Anatomy':    [('anatomy_type', 'enum', 'Joint', 'The body part or one of your presets', lambda: _joints(), None),
+                   *((f'anatomy_count_{i}', 'int', f'Loops {i}', 'How many edges of the preset lie side by side here' + tip, 1, 64)
+                     for i, tip in enumerate((' (also Alt Wheel)', ' (also Shift Wheel, = / -)', '', ''), 1)),
                    ('anatomy_rows', 'int', 'Rings', 'Rings from the upper to the lower end, on the side without extra loops (also Alt Wheel)', 3, 64),
                    ('anatomy_segments', 'int', 'Segments', 'Vertices around the limb (also Shift Wheel, = / -)', 6, 256),
                    ('anatomy_extra', 'enum', 'Pattern', 'How the loops run over the joint',
@@ -379,7 +399,7 @@ SESSION_VALUES = {
 # HEADER settings, in the tool header
 LIVE = {
     'Contours': ('guide_rings', 'guide_count'),
-    'Anatomy':  ('anatomy_type', 'anatomy_rows', 'anatomy_segments', 'anatomy_extra'),
+    'Anatomy':  ('anatomy_type', 'anatomy_count_1', 'anatomy_count_2', 'anatomy_count_3', 'anatomy_count_4', 'anatomy_rows', 'anatomy_segments', 'anatomy_extra'),
 }
 # (tool, method, argument, label, icon): buttons of the old panels (SECTION_ACTIONS: drawn in that section)
 SESSION_ACTIONS = {
@@ -406,17 +426,18 @@ def session_prop_name(tool, attr): return f's_{tool}_{attr}'
 
 
 def _make_session_prop(tool, attr, kind, label, tip, lo, hi):
-    values = [i[0] for i in lo] if kind == 'enum' else None
-    cast = {'int': int, 'float': float, 'bool': bool, 'enum': values and values.index}[kind]
+    values = lambda: [i[0] for i in enum_items(lo)]
+    cast = {'int': int, 'float': float, 'bool': bool, 'enum': lambda v: values().index(v)}[kind]
+    zero = 0 if kind == 'enum' else cast(0)
     def get(self):
         t = session_tool(tool)
-        try: return cast(getattr(t, attr)) if t is not None else cast(values[0] if values else 0)
-        except Exception: return cast(values[0] if values else 0)
+        try: return cast(getattr(t, attr)) if t is not None else zero
+        except Exception: return zero
     def set(self, v):
         t = session_tool(tool)
         if t is None: return
         try:
-            setattr(t, attr, values[v] if values else cast(v))
+            setattr(t, attr, values()[v] if kind == 'enum' else cast(v))
             from ..lib.blender import tag_redraw_all
             # the change is written to the edit mesh and is one Blender undo step
             from ..core.context import RQToolContext
@@ -428,7 +449,7 @@ def _make_session_prop(tool, attr, kind, label, tip, lo, hi):
             tag_redraw_all('RetopoQuick panel value')
         except Exception as e:
             print(f'RetopoQuick: {tool}.{attr}: {e}')
-    if kind == 'enum': return EnumProperty(name=label, description=tip, items=lo, get=get, set=set)
+    if kind == 'enum': return EnumProperty(name=label, description=tip, items=(lambda self, context: lo()) if callable(lo) else lo, get=get, set=set)
     if kind == 'bool': return BoolProperty(name=label, description=tip, get=get, set=set)
     return (FloatProperty if kind == 'float' else IntProperty)(name=label, description=tip, min=lo, max=hi, get=get, set=set)
 
@@ -571,8 +592,7 @@ def draw_header_settings(name, context, layout):
     if s is None: return
     for _, _, key, label, _, _ in header_controls(name): layout.prop(s, prop_name(key), text=label)
     if not HEADER.get(name) and session_tool(name) is not None:
-        for attr, _, label, *_ in SESSION_VALUES.get(name, ()):
-            if attr in LIVE.get(name, ()): layout.prop(s, session_prop_name(name, attr), text=label)
+        _draw_values(layout, s, session_tool(name), [v for v in SESSION_VALUES.get(name, ()) if v[0] in LIVE.get(name, ())])
     from . import presets
     if name in presets.TOOLS: presets.draw_header_menu(layout, name)
 
@@ -651,6 +671,12 @@ def _panel_state(t, attr):
     return True, True
 
 
+def session_label(t, attr, label):
+    '''The label of a live value; a tool can have its own.'''
+    own = getattr(t, 'panel_label', None)
+    return own(attr, label) if own else label
+
+
 def _draw_values(layout, s, t, values):
     '''Live values of the tool, greyed out where they do not apply.'''
     for attr, kind, label, tip, lo, hi in values:
@@ -658,7 +684,7 @@ def _draw_values(layout, s, t, values):
         if not shown: continue
         bv = getattr(t, ('_' + attr) if attr.startswith('var_') else ('_var_' + attr), None)   # the tool's own enable state
         row = layout.row(); row.enabled = enabled and not getattr(bv, 'disabled', False)
-        row.prop(s, session_prop_name(t.name, attr), text=label)
+        row.prop(s, session_prop_name(t.name, attr), text=session_label(t, attr, label))
 
 
 def _draw_session(layout, s, name):
@@ -706,6 +732,9 @@ class VIEW3D_PT_retopoquick_tool(RQPanel, bpy.types.Panel):
             return
         s = context.window_manager.retopoquick
         _draw_session(layout, s, name)
+        if name == 'Anatomy':
+            from . import anatomy_presets
+            anatomy_presets.draw(layout, s)
         controls = sidebar_controls(name)
         if controls: _draw_tool_settings(layout, s, name, controls)
         elif not CONTROLS.get(name): layout.label(text='This tool has no settings')
@@ -863,12 +892,16 @@ def register():
     tool_bar.register()                 # (the tool's main settings at the bottom of the view)
     from ..tools.anatomy import gizmos
     gizmos.register()
+    from . import anatomy_presets
+    anatomy_presets.register()
     if not bpy.app.timers.is_registered(watch_tools):
         bpy.app.timers.register(watch_tools, first_interval=0.5, persistent=True)
 
 
 def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
+    from . import anatomy_presets
+    anatomy_presets.unregister()
     from ..tools.anatomy import gizmos
     gizmos.unregister()
     from . import tool_bar

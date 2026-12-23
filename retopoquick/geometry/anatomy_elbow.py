@@ -97,7 +97,9 @@ class Elbow:
 
 class Sleeve:
     '''`build` (patch_solver.Build), `ends` (point indices of the first and last ring), `problems` [Status],
-    `joined` (whether each end meets the mesh).'''
+    `joined` (whether each end meets the mesh), `spots` (of a preset: anatomy_preset.build).'''
+
+    spots = ()
 
     def __init__(self, build, ends, problems, joined=(False, False)):
         self.build, self.ends, self.joined = build, ends, joined
@@ -150,7 +152,7 @@ def loads(text):
         if not all(map(math.isfinite, (*e.upper, *e.center, *e.lower, *e.outer, e.zone, e.offset, e.smooth))): raise ValueError('not finite')
         if _wrong(e): raise ValueError(_wrong(e))
         return e
-    except (TypeError, KeyError, AttributeError, ValueError) as x:
+    except (TypeError, KeyError, AttributeError, ValueError, OverflowError) as x:
         raise ValueError(f'the stored elbow cannot be read ({x})') from x
 
 
@@ -303,18 +305,19 @@ def _exact(surface, st):
     return as_arrays(slice_loops(surface, st.origin, st.tangent))
 
 
-def _borders_at(e, strip, borders):
-    '''The loops at the upper and the lower end (Facing or None), and what keeps them from being joined.'''
+def _borders_at(e, strip, borders, counts=None):
+    '''The loops at the upper and the lower end (Facing or None), and what keeps them from being joined. `counts`: the vertices of
+    the ends of a preset.'''
     out, problems = [], []
-    for name, side, end, inner in (('upper', -1, 0, 1), ('lower', 1, -1, -2)):
+    for name, side, end, inner, n in zip(('upper', 'lower'), (-1, 1), (0, -1), (1, -2), counts or (e.segments,) * 2):
         ring = strip.rings[end]
         row = float(np.linalg.norm(ring.points - strip.rings[inner].points, axis=1).mean())
-        close = min(ring.length / e.segments, row) / 2
+        close = min(ring.length / n, row) / 2 if counts is None else ring.length / n / 2
         size = ring.length / math.pi
         f = facing(borders, ring.station, side, size, -close, size)
-        if f and (len(f.verts) - e.segments) % 2 and not e.triangle:
-            problems.append(Status(ERROR, f'{e.segments} segments cannot meet the {len(f.verts)} vertices at the {name} end in quads: '
-                                          'change Segments by one or turn on Allow Triangle'))
+        if f and (len(f.verts) - n) % 2 and not e.triangle:
+            problems.append(Status(ERROR, f'{n} segments cannot meet the {len(f.verts)} vertices at the {name} end in quads: change '
+                                          f'{"Segments by one" if counts is None else "a loop count"} or turn on Allow Triangle'))
             f = None
         out.append((f, bool(f) and f.distance <= close))
     return out, problems

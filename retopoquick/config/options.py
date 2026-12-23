@@ -367,7 +367,7 @@ class Options:
         #######################################
         # TOOL SETTINGS
 
-        'anatomy type':                 'ELBOW',    # what the next widget starts with: ELBOW / KNEE
+        'anatomy type':                 'ELBOW',    # what the next widget starts with: ELBOW / KNEE / 'P:' and the name of a preset
         'anatomy rows':                 6,
         'anatomy segments':             12,
         'anatomy extra':                -1,         # (the cap)

@@ -41,7 +41,7 @@ def bar_items(name):
     from . import interface as ui
     out = [Item(kind, ui.prop_name(key), label, extra, False, tip) for _, kind, key, label, tip, extra in ui.header_controls(name)]
     tool = ui.session_tool(name)
-    live = [Item(kind, ui.session_prop_name(name, attr), label, lo if kind == 'enum' else (lo, hi), True, tip)
+    live = [Item(kind, ui.session_prop_name(name, attr), ui.session_label(tool, attr, label), ui.enum_items(lo) if kind == 'enum' else (lo, hi), True, tip)
             for attr, kind, label, tip, lo, hi in ui.SESSION_VALUES.get(name, ())
             if attr in ui.LIVE.get(name, ()) and tool is not None and all(ui._panel_state(tool, attr))]
     if live: out = [i for i in out if i.prop != ui.prop_name('contours count')] + live      # (the initial count is for a new curve)

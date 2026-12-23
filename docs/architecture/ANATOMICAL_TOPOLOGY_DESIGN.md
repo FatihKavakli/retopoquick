@@ -1,6 +1,6 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: Faz 3 yazıldı: sleeve, uçlarının yanındaki açık loop'lara bağlanır (`geometry/anatomy_join.py`). Faz 4: poz ve sanatçı testi yapıldı, karar desen değişikliği (Elbow Cap, Bölüm 7 ve 16); sanatçı onayladı. Faz 5: Knee yazıldı (Kneecap, Bölüm 7), sanatçı onayladı.
+Durum: Faz 3 yazıldı: sleeve, uçlarının yanındaki açık loop'lara bağlanır (`geometry/anatomy_join.py`). Faz 4: poz ve sanatçı testi yapıldı, karar desen değişikliği (Elbow Cap, Bölüm 7 ve 16); sanatçı onayladı. Faz 5: Knee yazıldı (Kneecap, Bölüm 7), sanatçı onayladı. Faz 6 ve 7 yapılmıyor: sanatçı kendi topolojisini preset yapar (Bölüm 17).
 
 **Bilgi etiketleri**
 
@@ -524,8 +524,7 @@ flowchart TD
 | 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | **Bitti.** Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
 | 4. Karar noktası | Sanatçı ve poz testi | Poz ve sanatçı testi yapıldı (Bölüm 16). Karar: desen değişikliği (Elbow Cap); sanatçı yeni deseni onayladı |
 | 5. Sleeve ailesi | Knee (Kneecap deseniyle). Wrist, Ankle ve Neck kullanıcı kararıyla kapsam dışı | **Bitti.** Knee ölçüldü, sanatçı onayladı |
-| 6. Radial | Eye, Mouth | Tip arayüzü kesinleşir |
-| 7. Junction | Shoulder, Hip, Hand | Ayrı araştırma ve ayrı onay |
+| 6. Radial, 7. Junction | Eye, Mouth, Shoulder, Hip, Hand | **Kapsam dışı**, kullanıcı kararı. Yerine preset sistemi (Bölüm 17) |
 
 İlk prototip Faz 0 – 2'dir. Bağlantı, prototipin minimum hedefinde yoktur; ama aracın değerini belirlediği için hemen ardından gelir.
 
@@ -584,6 +583,20 @@ Mevcut test düzeni kullanılır: `tests/unit`, `tests/blender`, `tests/gui`.
 Bir sanatçı, CC0 gerçekçi erkek kolu, iki açık loop arası (12 / 12). Elle: Patches, Contours, Knife ve merge ile "birkaç dakika". Araçla: "çok kolay, hemen oluştu". İtiraz topoloji akışınaydı: dirsek ucunu saran halka istendi. Karar: **desen değişikliği**, yukarıdaki Elbow Cap.
 
 Kaydedilen sonuçlar aynı poz testiyle ölçüldü (tek model): elle 280 üçgen 2,12; araç, eski desen 10 ring ile 368 üçgen 1,43; aynı loop'lar arasında 6 + Elbow Cap 296 üçgen 1,70. Elle yapılanda 4 üçgen ve iki 6'lı kutup vardı. Süre ve tıklama sayılmadı; plan 3 sanatçıydı, 1 yapıldı.
+
+## 17. Kullanıcı preset'leri
+
+Kod: `geometry/anatomy_preset.py` (şekil, yerleştirme), `core/anatomy_presets.py` (dosyalar), `ui/anatomy_presets.py` (panel).
+
+- **Veri:** preset başına bir JSON, Blender'ın DATAFILES klasöründe `RetopoQuick_anatomy/`. Vertexler, yüzler, noktalar ve halka sayıları. Dosya güvenilmez girdidir: indeksler, sonlu sayılar ve sınırlar okunurken denetlenir.
+- **Tüp:** iki açık uçlu, çepeçevre dönen şekil. (cos, sin, eksen boyunca yer) olarak tutulur ve uzvun kesitlerine sarılır.
+- **Parça:** diğer her şekil. Tıklanan yere, modellendiği boyda serilir ve yüzeye bastırılır.
+- **Nokta:** kayması Wendland çekirdeğiyle çevresine yayılır; nokta sürüklendiği yerde kalır.
+- **Halka sayısı:** işaretli quad bandı yeni sayıya bölünür. İki sayı aynı bandı paylaşamaz.
+- **Bağlantı:** tüp uçları yerleşik kılıf gibi; parçanın dış kenarı onu çevreleyen açık loop'a (`anatomy_join.around`). İç delikler açık kalır.
+- **Sınırlar:** tek parça, 5000 vertex, 32 nokta, 4 sayı. Üç açık kenarlı şekil (omuz, kalça) parça olarak yerleşir.
+
+**[Ölçüldü]** Yerleşik dizin çıktısı preset yapılıp CC0 bacaklarda yeniden yerleştirildi (4 tıklama): hepsi geçerli, yerleşik dizden ortalama sapma uzuv kalınlığının %4 – 7'si, en çok %14. CC0 yüzde göz halkası 6 tıklamada geçerli ve yüzeyde. En büyük boyda (yaklaşık 4900 vertex) bir yeniden hesap tüpte 0,2 sn, parçada 0,12 sn.
 
 ## Kaynaklar
 
