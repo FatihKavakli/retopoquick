@@ -344,7 +344,7 @@ SESSION_VALUES = {
                    ('var_steps', 'int', 'Steps', 'Steps of an open fill', 1, 500),
                    ('var_twist', 'int', 'Twist', 'Twist of a bridge between loops', -50, 50)],
     'PolyStrips': [('var_cut_count', 'int', 'Cut Count', 'Segments along the selected strip', 2, 500)],
-    'Contours':   [('guide_rings', 'int', 'Rings', 'Rings along the guide curve; the spacing is kept when the curve gets longer', 2, 500),
+    'Contours':   [('guide_rings', 'int', 'Rings', 'Rings along the guide curve; the spacing is kept when the curve gets longer (also Alt Wheel, Alt = / -)', 2, 500),
                    ('guide_count', 'int', 'Radial Count', 'Vertices around every ring (also Shift Wheel, = / -)', 3, 500),
                    ('guide_twist', 'float', 'Twist', 'Degrees the rings turn from the start of the curve to its end', -180, 180),
                    ('guide_closed', 'bool', 'Closed', 'Join the end of the curve to its start (three points or more)', None, None),
@@ -536,14 +536,17 @@ def _draw_controls(layout, settings, controls, heading=None):
             layout.prop(settings, prop_name(key), text=label)
 
 
+def header_controls(name):
+    '''The controls of a tool's HEADER keys, in that order (the tool header and the bar in the view).'''
+    controls = {c[2]: c for c in CONTROLS.get(name, [])}
+    return [controls[key] for key in HEADER.get(name, []) if key in controls and prop_name(key) in RetopoQuickSettings.__annotations__]
+
+
 def draw_header_settings(name, context, layout):
     '''The tool header (the bar above the 3D view): the tool's main settings (HEADER).'''
     s = getattr(context.window_manager, 'retopoquick', None)
     if s is None: return
-    labels = {c[2]: c[3] for c in CONTROLS.get(name, [])}
-    for key in HEADER.get(name, []):
-        if key in labels and prop_name(key) in RetopoQuickSettings.__annotations__:
-            layout.prop(s, prop_name(key), text=labels[key])
+    for _, _, key, label, _, _ in header_controls(name): layout.prop(s, prop_name(key), text=label)
     from . import presets
     if name in presets.TOOLS: presets.draw_header_menu(layout, name)
 
@@ -830,12 +833,16 @@ def register():
     presets.register()
     from . import tool_pie
     tool_pie.register()                 # (R held in Edit Mode: the tools pie)
+    from . import tool_bar
+    tool_bar.register()                 # (the tool's main settings at the bottom of the view)
     if not bpy.app.timers.is_registered(watch_tools):
         bpy.app.timers.register(watch_tools, first_interval=0.5, persistent=True)
 
 
 def unregister():
     if bpy.app.timers.is_registered(watch_tools): bpy.app.timers.unregister(watch_tools)
+    from . import tool_bar
+    tool_bar.unregister()
     from . import tool_pie
     tool_pie.unregister()
     from ..core import context as native_core

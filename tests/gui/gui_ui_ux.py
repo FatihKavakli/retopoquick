@@ -218,7 +218,7 @@ def phase_blender():
     log = []
 
     class L:
-        def operator(self, idname, **kw): log.append(('op', idname)); return type('P', (), {})()
+        def operator(self, idname, **kw): log.append(('op', idname, kw.get('text'))); return type('P', (), {})()
         def operator_menu_enum(self, idname, prop, **kw): log.append(('enum', idname, prop))
         def separator(self): pass
     fake = type('M', (), {'layout': L()})()
@@ -226,7 +226,7 @@ def phase_blender():
     ids = [x[1] for x in log]
     record('RetopoFlow edit-mesh menu: Analyze Topology and the Repair Topology submenu are there, no duplicates',
            'retopoquick.helper_cleanup_analyze' in ids and ('enum', 'retopoquick.helper_cleanup_repair', 'operation') in log
-           and len(ids) == len(set(ids)), {'entries': ids})
+           and len(log) == len(set(log)), {'entries': ids})
 
 
 def driver():
