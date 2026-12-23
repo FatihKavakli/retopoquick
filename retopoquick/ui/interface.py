@@ -371,7 +371,8 @@ SESSION_VALUES = {
                     [('OUTER', 'Outer', 'Over the tip of the elbow'), ('INNER', 'Inner', 'Through the crease')], None),
                    ('anatomy_arc', 'int', 'Outer Arc', 'Columns with extra loops, 0 for half of the segments', 0, 254),
                    ('anatomy_offset', 'float', 'Surface Offset', 'Distance of the vertices from the source', -1000.0, 1000.0),
-                   ('anatomy_smooth', 'float', 'Smoothing', 'Evens out the quads; the vertices stay on the source', 0.0, 1.0)],
+                   ('anatomy_smooth', 'float', 'Smoothing', 'Evens out the quads; the vertices stay on the source', 0.0, 1.0),
+                   ('anatomy_triangle', 'bool', 'Allow Triangle', 'Join a loop whose vertex count is odd against Segments with one triangle', None, None)],
 }
 # the live values that are a tool's main settings: also in the bar at the bottom of the view and, for a tool without
 # HEADER settings, in the tool header

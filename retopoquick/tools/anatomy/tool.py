@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Fatih Kavaklı (RetopoQuick)
 '''
 Anatomical Topology tool: a joint is picked on the source, a widget with handles shows the topology it
-will get, Enter makes it into mesh.
+will get, Enter makes it into mesh, joined to the open loops of the retopo mesh next to its ends.
 
 The widget is an `Elbow` (geometry/anatomy_elbow.py) in the space of the retopo object, stored on it by
 core/guide_store.py: every change is one Blender undo step and the mesh stays as it is until the commit.
@@ -12,7 +12,6 @@ The handles are gizmos (gizmos.py); `elbow_live` is the widget while one of them
 import time
 from dataclasses import replace
 
-import bmesh
 import bpy
 from mathutils import Vector
 
@@ -21,7 +20,7 @@ from ...config.options import options
 from ...core import guide_store
 from ...core.parts.sources import shared_surface
 from ...core.tool import RQTool
-from ...geometry import anatomy, anatomy_elbow, contour_ops, guide_strip, mesh_ops, topology_check
+from ...geometry import anatomy, anatomy_elbow, anatomy_join, contour_ops, guide_strip, mesh_ops, patch_solver, topology_check
 from ...lib import gpustate
 from ...lib.blender import tag_redraw_all
 from ...lib.drawing import DrawCallbacks
@@ -79,6 +78,7 @@ class AnatomyTool(RQTool):
     anatomy_arc      = _setting('arc')
     anatomy_offset   = _setting('offset')
     anatomy_smooth   = _setting('smooth')
+    anatomy_triangle = _setting('triangle')
     _extra           = _setting('extra', 'anatomy extra')
 
     @property
@@ -97,6 +97,7 @@ class AnatomyTool(RQTool):
         self.elbow_live = None
         self._read = ('', None)
         self._picks = []
+        self._borders = ((), [])
         self._preview = None
         self._exact = False
         self._changed = 0.0
@@ -166,8 +167,10 @@ class AnatomyTool(RQTool):
         try: frame = anatomy.estimate(surface, hits, along=down)
         except anatomy.FrameError as x: return self._say(str(x))
         old = self.elbow
-        keep = {k: getattr(old, k) for k in ('side', 'arc', 'smooth')} if old else {}
+        keep = {k: getattr(old, k) for k in ('side', 'arc', 'smooth', 'triangle')} if old else {}
         world = anatomy_elbow.guess(frame, rows=self.anatomy_rows, segments=self.anatomy_segments, extra=self._extra, **keep)
+        world = anatomy_elbow.fit(world, frame.size, self.anatomy_borders())
+        world = replace(world, arc=min(world.arc, world.segments - 2))
         if old: world = replace(world, offset=self.elbow_world(old).offset)
         self.anatomy_store(self.elbow_local(world))
         if not frame.sure: self._say('the axis is a guess, check the handles')
@@ -210,23 +213,54 @@ class AnatomyTool(RQTool):
         except contour_ops.ContourError:
             return []
 
+    def anatomy_borders(self):
+        '''The open loops of the retopo mesh, read again only after a change of it.'''
+        target = self.rfcontext.rftarget
+        key = target.get_version(selection=False), id(target.bme), tuple(map(tuple, target.obj.matrix_world))
+        if key != self._borders[0] or not all(v.is_valid for b in self._borders[1] for v in b.verts):
+            self._borders = key, anatomy_join.borders(target.bme, self.rfcontext.target_space()[0])
+        return self._borders[1]
+
+    def _build(self, world, surface, **kw):
+        '''The sleeve of a world space Elbow, joined to the retopo mesh.'''
+        return anatomy_elbow.build(world, surface, borders=self.anatomy_borders(), to_world=self.rfcontext.target_space()[0], **kw)
+
+    def _checked(self, world, surface):
+        '''(the sleeve with exact sections, the retopo faces it lies on); what a copy of the mesh says against it is
+        among its problems.'''
+        rf, covered = self.rfcontext, set()
+        sleeve = self._build(world, surface)
+        if not sleeve.valid: return sleeve, covered
+        made = sleeve.build
+        if rf.rftarget.obj.matrix_world.determinant() < 0: made.faces = [f[::-1] for f in made.faces]
+        patch_solver.orient_like_neighbours(made)
+        to_world, to_local, _, _ = rf.target_space()
+        axes, threshold = topology_check.mirror_spec(rf.rftarget)
+        text = patch_solver.validate(rf.rftarget.bme, made, to_world=to_world, to_local=to_local, mirror_axes=axes,
+                                     mirror_threshold=threshold, covered=covered)
+        if covered: text.insert(0, f'{len(covered)} face(s) are in the way, move the ends or delete them')
+        sleeve.problems[:0] = [guide_strip.Status(guide_strip.ERROR, t) for t in text]
+        return sleeve, covered
+
     def anatomy_preview(self):
         '''(Sleeve, data for draw_patch_preview) of the widget, built again only after a change.'''
         surface = shared_surface(self.rfcontext)[1]
         if surface is None or self.elbow is None: return None, None
-        world = self.elbow_world()
-        if self._preview is None or self._preview[0] != (world, id(surface)):
+        world, _ = self.elbow_world(), self.anatomy_borders()
+        if self._preview is None or self._preview[0] != (world, id(surface), self._borders[0]):
             self._exact, self._changed = False, time.monotonic()
-            self._show(world, surface, anatomy_elbow.build(world, surface, self._fast))
+            self._show(world, surface, self._build(world, surface, section=self._fast))
         if not self._exact and self.elbow_live is None and not bpy.app.background and not bpy.app.timers.is_registered(_settle):
             bpy.app.timers.register(_settle, first_interval=SETTLE)
         return self._preview[1:]
 
-    def _show(self, world, surface, sleeve):
-        '''Keeps a sleeve as the preview.'''
-        b = sleeve.build
-        self._preview = ((world, id(surface)), sleeve, {
-            'points': b.items, 'faces': b.faces, 'new': [True] * len(b.items), 'poles': [], 'valid': sleeve.valid})
+    def _show(self, world, surface, sleeve, covered=()):
+        '''Keeps a sleeve as the preview, and the places of the retopo faces it lies on.'''
+        b, to_world = sleeve.build, self.rfcontext.target_space()[0]
+        ids = range(len(b.items))
+        self._preview = ((world, id(surface), self._borders[0]), sleeve, {
+            'points': [b.pos(i) for i in ids], 'faces': b.faces, 'new': [b.is_new(i) for i in ids], 'poles': [], 'valid': sleeve.valid,
+            'covered': [[to_world(v.co) for v in f.verts] for f in covered]})
 
     def anatomy_settle(self):
         '''Cuts the exact sections of the preview; the seconds to wait while the widget still changes.'''
@@ -236,40 +270,24 @@ class AnatomyTool(RQTool):
         surface = shared_surface(self.rfcontext)[1]
         if surface is None: return None
         world = self.elbow_world()
-        self._show(world, surface, anatomy_elbow.build(world, surface))
+        self._show(world, surface, *self._checked(world, surface))
         self._exact = True
         return None
 
     def anatomy_commit(self):
-        '''Makes the widget into mesh: exact sections, checked in a copy, then one undo step.'''
+        '''Makes the widget into mesh and joins it to its neighbours: checked in a copy, then one undo step.'''
         rf = self.rfcontext
         surface = shared_surface(self.rfcontext)[1]
         if self.elbow is None or surface is None: return
-        sleeve = anatomy_elbow.build(self.elbow_world(), surface)
+        sleeve = self._checked(self.elbow_world(), surface)[0]
         if not sleeve.valid: return self._say(f'not created: {sleeve.problems[0].text}')
-        bme, made = rf.rftarget.bme, sleeve.build
-        to_world, to_local, _, _ = rf.target_space()
-        axes, threshold = topology_check.mirror_spec(rf.rftarget)
-        turn = -1 if rf.rftarget.obj.matrix_world.determinant() < 0 else 1
-
-        def build(bm):
-            '''The sleeve in a BMesh, and what is wrong with it there.'''
-            verts = [mesh_ops.create_vert(bm, to_local(p)) for p in made.items]
-            faces = [mesh_ops.create_face(bm, [verts[i] for i in f[::turn]], covering_face='error') for f in made.faces]
-            return verts, faces, topology_check.check(bm, faces, to_world=to_world, mirror_axes=axes, mirror_threshold=threshold)
-
-        alone = bmesh.new()
+        bme = rf.rftarget.bme
         try:
-            problems = build(alone)[2]
-            if problems: raise mesh_ops.MeshOpError(problems[0])
-            with mesh_ops.transaction(bme, self.label): verts, faces, over = build(bme)
+            with mesh_ops.transaction(bme, self.label): faces = patch_solver.build_into(bme, sleeve.build, rf.target_space()[1])
         except mesh_ops.MeshOpError as x:
             rf.dirty()
             return self._say(f'not created: {x}')
-        finally:
-            alone.free()
-        if over: self._say(f'created over geometry that was already there: {over[0]}')
-        for v in verts: v.normal_update()
+        for v in {v for f in faces for v in f.verts}: v.normal_update()
         rf.deselect_all()
         rf.select([rf.rftarget._wrap_bmface(f) for f in faces], supparts=False, only=False)
         self.anatomy_store(None)
@@ -313,6 +331,15 @@ class AnatomyTool(RQTool):
             elif rf.rftarget.obj.data.total_face_sel: self.anatomy_from_selection()
         elif actions.pressed('cancel'): self.anatomy_cancel()
 
+    def _draw_covered(self, data):
+        '''Red over the retopo faces that are in the way.'''
+        rf, tris = self.rfcontext, []
+        for face in data['covered'] if data else ():
+            co = [rf.Point_to_Point2D(Point(p)) for p in face]
+            if all(co):
+                for a, b in zip(co[1:], co[2:]): tris += (co[0], a, b)
+        rf._draw2D_batch('TRIS', tris, (1.0, 0.1, 0.1, 0.5))
+
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate({'main'})
     def draw_widget(self):
@@ -323,10 +350,12 @@ class AnatomyTool(RQTool):
         gpustate.blend('ALPHA')
         sleeve, data = self.anatomy_preview()
         if sleeve is not None and sleeve.build.faces: rf.draw_patch_preview(data, fill_alpha=0.15, point_size=3)
+        self._draw_covered(data)
         bones = [rf.Point_to_Point2D(Point(p)) for p in (e.upper, e.center, e.lower)]
         if None not in bones: draw.draw2D_linestrip(bones, BONE_COLOR, width=2, stipple=[6, 3])
         if sleeve is None or bones[0] is None: return
-        lines = [(f'Rings {e.rows} \u00b7 {e.segments}', (1, 1, 1, 0.9))]
+        joined = ' and '.join(name for name, on in zip(('upper', 'lower'), sleeve.joined) if on)
+        lines = [(f'Rings {e.rows} \u00b7 {e.segments}' + (f' \u00b7 joins the {joined} loop' if joined else ''), (1, 1, 1, 0.9))]
         lines += [(s.text, STATUS_COLORS[s.level]) for s in sleeve.problems[:1]]
         rf.drawing.set_font_size(12)
         for n, (line, color) in enumerate(lines):

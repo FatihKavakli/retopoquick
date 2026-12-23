@@ -1,6 +1,6 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: Faz 2 yazıldı: `tools/anatomy/` altında araç, tutamaçlar, preview, commit ve undo. Yeni sleeve komşu mesh'e henüz bağlanmaz (Faz 3). İlk hedef yalnızca Elbow.
+Durum: Faz 3 yazıldı: sleeve, uçlarının yanındaki açık loop'lara bağlanır (`geometry/anatomy_join.py`). Sırada karar noktası var (Faz 4). İlk hedef yalnızca Elbow.
 
 **Bilgi etiketleri**
 
@@ -342,18 +342,20 @@ flowchart TD
 1. **Boundary detection:** `mesh_ops.boundary_loops`. Kapalı olmayanlar prototipte kullanılmaz.
 2. **Matching:** Loop, eksen eğrisini çevrelemeli, widget ucunun dışında ve arama mesafesinde olmalı. İki uç aynı loop'u alamaz.
 3. **N seçimi:** İki komşu eşitse N odur. Farklıysa yakın olan N'i verir, öteki uç geçişle kapanır. Hiç yoksa kullanıcı değeri.
-4. **Correspondence:** Aynı yön, en küçük toplam kare mesafeyi veren başlangıç kayması. Kullanıcı `Twist` ile düzeltir. Tek vertex'in en yakınını almak gürültülü loop'ta burulma üretir.
-5. **Birleştirme:** Uç halka ile sınır arasındaki mesafe yarım kenardan azsa mevcut BMVert'ler doğrudan kullanılır. Fazlaysa araya geçiş satırları girer. Mevcut vertex'ler taşınmaz.
-6. **Geçişin yeri:** 3'e 1 desenleri eklem bölgesinin dışındaki satırlara konur; kemik üzerindeki kutup daha az deforme olur.
+4. **Correspondence:** Aynı yön, en küçük toplam kare mesafeyi veren başlangıç kayması. Tek vertex'in en yakınını almak gürültülü loop'ta burulma üretir. Sayılar eşitse halkalar da en çok yarım segment dönerek loop'un vertex'lerine oturur; iki ucun farkı sleeve boyunca yayılır. Bu yüzden ayrı bir `Twist` ayarı yok, Hinge yeterli.
+5. **Uçların yeri:** Widget kurulurken bir loop'un üzerine taşan uç o loop'a çekilir. Loop'un kendi face'leri ekleme doğru uzanıyorsa ya da boyu uzvun yarısından küçük, iki katından büyükse eşleşmez.
+6. **Birleştirme:** Uç halka ile sınır arasındaki mesafe yarım kenardan azsa mevcut BMVert'ler doğrudan kullanılır. Fazlaysa araya geçiş satırları girer. Mevcut vertex'ler taşınmaz.
+7. **Geçişin yeri:** 3'e 1 desenleri sınıra en yakın satıra konur, sığmayan bir sonrakine geçer; kemik üzerindeki kutup daha az deforme olur.
 
 `patch_solver.Build` eski BMVert'leri ve yeni noktaları birlikte tutuyor **[Kod]**. Sleeve ve bağlantı bu nedenle tek yapıda üretilir; sonradan "merge by distance" gerekmez.
 
 | Durum | Davranış |
 |---|---|
 | Bölgede face var | Commit kapanır, çakışan face'ler vurgulanır. Otomatik silinmez |
+| Uç, sınırın üstünde ve sayılar eşit | Son halkanın yerini sınırın vertex'leri alır |
 | Yalnızca bir uçta komşu | O uç bağlanır, diğeri açık kalır |
-| Fark tek | Varsayılan ret; kullanıcı izin verirse tek kontrollü üçgen |
-| Fark çok büyük | Sayı önerisi; bir satıra sığmayan geçiş birkaç satıra yayılır |
+| Fark tek | Varsayılan ret; `Allow Triangle` açıksa uç başına tek üçgen |
+| Fark çok büyük | Bir satıra sığmayan geçiş birkaç satıra yayılır; satırlar incelebilir |
 | Uzuv simetri düzlemini kesiyor | Prototipte desteklenmez, açık mesaj |
 
 ## 10. Preview ve Commit mimarisi
@@ -456,7 +458,8 @@ flowchart TD
 
 | Yeni dosya | İçerik |
 |---|---|
-| `geometry/anatomy.py` | Tip kaydı, yön tahmini, sınır eşleme |
+| `geometry/anatomy.py` | Yön tahmini |
+| `geometry/anatomy_join.py` | Sınır bulma, eşleme ve geçiş satırları |
 | `geometry/anatomy_elbow.py` | Elbow parametreleri, tutamaçları, generator'ı |
 | `tools/anatomy/tool.py` | Araç durumu, preview önbelleği, commit |
 | `tools/anatomy/gizmos.py` | Ortak tutamaç grubu ve sürükleme operator'ü |
@@ -486,7 +489,7 @@ flowchart TD
 | 0. Teknik deneme | Hazır gizmo + operator + undo; gerçek modellerde yön tahmini | **Bitti.** Tek undo doğrulandı, karar gizmo; yön 45°'ye kadar güvenilir (Bölüm 5) |
 | 1. Çekirdek | Yön, Elbow generator, testler; UI yok | **Bitti.** Bölüm 16 geometri testleri geçer |
 | 2. Etkileşim | Araç, library, tutamaçlar, preview, commit, undo | **Bitti.** Brief'teki 8 adımlık prototip akışı çalışır (`tests/gui/gui_anatomy.py`) |
-| 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
+| 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | **Bitti.** Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
 | 4. Karar noktası | Sanatçı ve poz testi | Devam, desen değişikliği veya durdurma |
 | 5. Sleeve ailesi | Knee (inset ile), Wrist, Ankle, Neck | Ortak widget kodu değişmeden eklenir |
 | 6. Radial | Eye, Mouth | Tip arayüzü kesinleşir |

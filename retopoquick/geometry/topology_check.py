@@ -65,11 +65,13 @@ def _world(to_world, co):
     return Vector(to_world(co)) if to_world else Vector(co)
 
 
-def check(bme, faces, *, to_world=None, mirror_axes=(), mirror_threshold=0.0, eps=None, overlap=True):
+def check(bme, faces, *, to_world=None, mirror_axes=(), mirror_threshold=0.0, eps=None, overlap=True,
+          covered=None):
     '''
     Problems with the new `faces` (plain-language strings; empty list = OK).
     mirror_axes: enabled mirror axes ('x', 'y', 'z'); mirror_threshold: target-local distance.
     eps: world distance under which points are "the same" (default: 1e-4 x mean new edge length).
+    covered: a set that gets the existing faces the new ones lie on.
     '''
     faces = _faces(faces)
     problems = []
@@ -168,6 +170,7 @@ def check(bme, faces, *, to_world=None, mirror_axes=(), mirror_threshold=0.0, ep
                         g = old[idx]
                         if fverts & set(g.verts): continue      # neighbours touch, they do not overlap
                         hits += 1
+                        if covered is not None: covered.add(g)
                         break
                     else:
                         continue

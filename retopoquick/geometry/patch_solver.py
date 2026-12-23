@@ -1050,7 +1050,7 @@ def orient_like_neighbours(B):
     if votes > 0: _flip_faces(B)
 
 
-def _build_into(bme, B, to_local, replace_faces=()):
+def build_into(bme, B, to_local, replace_faces=()):
     '''Create the solution in `bme` (the real mesh or a copy). Returns the new faces.'''
     if replace_faces:
         mesh_ops.delete_faces(bme, [f for f in replace_faces if f.is_valid])
@@ -1066,10 +1066,12 @@ def _build_into(bme, B, to_local, replace_faces=()):
     return faces
 
 
-def validate(bme, B, *, to_world, to_local, replace_faces=(), mirror_axes=(), mirror_threshold=0.0, settings=None):
+def validate(bme, B, *, to_world, to_local, replace_faces=(), mirror_axes=(), mirror_threshold=0.0, settings=None,
+             covered=None):
     '''
     Build the solution in a COPY of the BMesh and run the shared topology validation; plus the
     solution's own quality limits. Returns a list of problems (empty = valid).
+    `covered`: a set that gets the faces of `bme` the solution lies on.
     '''
     problems = []
     vs, fs = list(bme.verts), list(bme.faces)
@@ -1078,16 +1080,18 @@ def validate(bme, B, *, to_world, to_local, replace_faces=(), mirror_axes=(), mi
     cp = bme.copy()
     try:
         cp.verts.ensure_lookup_table(); cp.faces.ensure_lookup_table()
+        was, under = list(cp.faces), set()
         C = Build(B.to_world)
         C.items = [cp.verts[vidx[it]] if hasattr(it, 'co') else it for it in B.items]
         C.faces = list(B.faces)
         rep = [cp.faces[fidx[f]] for f in replace_faces if f in fidx]
         try:
-            new = _build_into(cp, C, to_local, rep)
+            new = build_into(cp, C, to_local, rep)
         except mesh_ops.MeshOpError as e:
             return [f'cannot build: {e}']
         problems += topology_check.check(cp, new, to_world=to_world, mirror_axes=mirror_axes,
-                                         mirror_threshold=mirror_threshold)
+                                         mirror_threshold=mirror_threshold, covered=under)
+        if covered is not None: covered |= {f for f, c in zip(fs, was) if c in under}
     finally:
         cp.free()
     if settings is not None:
@@ -1242,7 +1246,7 @@ def commit(bme, solution, pin, *, to_local):
     '''Create the chosen (validated) solution in the real BMesh, atomically. Returns new faces.'''
     if not solution.valid: raise PatchError('the solution is not valid: ' + '; '.join(solution.problems or []))
     with mesh_ops.transaction(bme, 'Patch'):
-        return _build_into(bme, solution.B, to_local, pin.replace_faces)
+        return build_into(bme, solution.B, to_local, pin.replace_faces)
 
 
 def autofill(bme, *, edges=(), verts=(), faces=(), settings, to_world, to_local, project=None,

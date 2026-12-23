@@ -25,14 +25,16 @@ Elbow of the Anatomical Topology tool: a sleeve of quads around a bent limb.
 
     Elbow           what the widget edits, as plain data
     guess           limb frame -> Elbow with sizes that fit the limb
+    fit             that Elbow between the open loops of the mesh around it
     dumps / loads   Elbow <-> JSON text
     moved, flipped  Elbow in another space, with its ends swapped
     handles, drag   what the user can grab, and the Elbow after a pull on it
-    build           Elbow + surface -> Sleeve (points and faces for the patch solver, and what is wrong with them)
+    build           Elbow + surface -> Sleeve (points and faces for the patch solver, and what is wrong with them),
+                    joined to the open loops next to its ends (anatomy_join.py)
 
 Rings run across the limb. The extra loops exist on one side only: there every column has `extra`
 edges more, and 3-to-1 quad patterns on the medial and lateral side take them back. The end rings
-always have `segments` vertices, so the extra loops never reach the neighbouring topology.
+have `segments` vertices, so the extra loops never reach the neighbouring topology.
 State and surface are in the same space.
 '''
 
@@ -45,6 +47,7 @@ import numpy as np
 from mathutils import Quaternion, Vector
 
 from .anatomy import FOLDED, bend
+from .anatomy_join import at, facing, join, phase
 from .contour_ops import slice_loops
 from .guide_curve import Station, across
 from .guide_strip import CROSSED, ERROR, SMOOTH_PASSES, WARNING, Status, as_arrays, build as build_strip
@@ -53,6 +56,7 @@ from .patch_solver import Build, _spread, connect_rows
 SIDES = ('OUTER', 'INNER')
 EXTRAS = (0, 2, 4)
 ROOM = 1.6                              # the fan line over the radius it must clear, above 1 for oval limbs
+NEAR = 0.25                             # of the thickness: a loop closer to the joint is not where an end goes
 KIND = 'ELBOW'
 POINTS = ('upper', 'center', 'lower', 'outer')
 
@@ -65,7 +69,8 @@ Handle = namedtuple('Handle', 'id kind position direction')
 class Elbow:
     '''The joint, both ends and the density. `outer` points to the tip of the elbow, `zone` is the
     length the bend is spread over, `arc` the columns with extra loops (0: half of the segments),
-    `sure` False while the bones are a guess nobody has corrected.'''
+    `sure` False while the bones are a guess nobody has corrected, `triangle` whether an end may
+    join a loop with one triangle when an odd number of vertices is between their counts.'''
     upper: tuple
     center: tuple
     lower: tuple
@@ -79,13 +84,15 @@ class Elbow:
     offset: float = 0.0
     smooth: float = 0.0
     sure: bool = True
+    triangle: bool = False
 
 
 class Sleeve:
-    '''`build` (patch_solver.Build), `ends` (point indices of the first and last ring), `problems` [Status].'''
+    '''`build` (patch_solver.Build), `ends` (point indices of the first and last ring), `problems` [Status],
+    `joined` (whether each end meets the mesh).'''
 
-    def __init__(self, build, ends, problems):
-        self.build, self.ends = build, ends
+    def __init__(self, build, ends, problems, joined=(False, False)):
+        self.build, self.ends, self.joined = build, ends, joined
         self.problems = sorted(problems, key=lambda s: -s.level)
 
     @property
@@ -100,6 +107,21 @@ def guess(frame, **settings):
     reach = (zone + frame.size) / 2
     return Elbow(tuple(frame.center + frame.upper * reach), tuple(frame.center),
                  tuple(frame.center + frame.lower * reach), tuple(frame.outer), zone, sure=frame.sure, **settings)
+
+
+def fit(e, size, borders):
+    '''The Elbow with its ends moved in to the loops they would run over, and with the density of the nearest loop.'''
+    middle = _middle(e)
+    if middle is None: return e
+    c, near = Vector(e.center), []
+    for name in ('upper', 'lower'):
+        bone = Vector(getattr(e, name)) - c
+        way = bone.normalized()
+        f = facing(borders, Station(c, way, across(way.orthogonal(), way), 0), 1, size, NEAR * size, bone.length + size)
+        if f is None: continue
+        near.append((abs(f.distance - bone.length), len(f.verts)))
+        if f.distance < bone.length: e = replace(e, **{name: tuple(c + way * f.distance)})
+    return replace(e, segments=max(6, min(near)[1])) if near else e
 
 
 def dumps(e):
@@ -207,10 +229,10 @@ def _between(a, b, f, near=None):
 
 def _finish(e, B, outward, locked, surface):
     '''Even out the points on the surface, the locked ones stay; then offset along its normals.'''
-    P = np.array([tuple(p) for p in B.items])
+    P = np.array([tuple(B.pos(i)) for i in range(len(B.items))])
     if e.smooth > 0:
         edges = np.array(sorted({tuple(sorted(x)) for f in B.faces for x in zip(f, f[1:] + f[:1])}))
-        count = np.bincount(edges.ravel(), minlength=len(P))[:, None]
+        count = np.bincount(edges.ravel(), minlength=len(P)).clip(1)[:, None]
         for _ in range(SMOOTH_PASSES):
             total = np.zeros_like(P)
             np.add.at(total, edges[:, 0], P[edges[:, 1]])
@@ -219,6 +241,7 @@ def _finish(e, B, outward, locked, surface):
             move[locked] = 0
             P += move * e.smooth
     for i, out in enumerate(outward):
+        if not B.is_new(i): continue
         hit = surface.nearest(B.items[i])
         if e.smooth > 0:
             moved = surface.nearest(P[i])
@@ -229,8 +252,8 @@ def _finish(e, B, outward, locked, surface):
 
 def _folded(B, outward):
     '''Number of faces that look into the limb.'''
-    P, O = np.array([tuple(p) for p in B.items]), np.array([tuple(o) for o in outward])
-    F = np.array(B.faces)
+    P, O = np.array([tuple(B.pos(i)) for i in range(len(B.items))]), np.array([tuple(o) for o in outward])
+    F = np.array([f if len(f) == 4 else (*f, f[2]) for f in B.faces])
     n = np.cross(P[F[:, 2]] - P[F[:, 0]], P[F[:, 3]] - P[F[:, 1]])
     return int(((n * O[F].sum(axis=1)).sum(axis=1) <= 0).sum())
 
@@ -252,10 +275,38 @@ def _exact(surface, st):
     return as_arrays(slice_loops(surface, st.origin, st.tangent))
 
 
-def build(e, surface, section=_exact):
+def _borders_at(e, strip, borders):
+    '''The loops at the upper and the lower end (Facing or None), and what keeps them from being joined.'''
+    out, problems = [], []
+    for name, side, end, inner in (('upper', -1, 0, 1), ('lower', 1, -1, -2)):
+        ring = strip.rings[end]
+        row = float(np.linalg.norm(ring.points - strip.rings[inner].points, axis=1).mean())
+        close = min(ring.length / e.segments, row) / 2
+        size = ring.length / math.pi
+        f = facing(borders, ring.station, side, size, -close, size)
+        if f and (len(f.verts) - e.segments) % 2 and not e.triangle:
+            problems.append(Status(ERROR, f'{e.segments} segments cannot meet the {len(f.verts)} vertices at the {name} end in quads: '
+                                          'change Segments by one or turn on Allow Triangle'))
+            f = None
+        out.append((f, bool(f) and f.distance <= close))
+    return out, problems
+
+
+def _without(B, drop, rings):
+    '''Takes the points in `drop` out of the Build; the rings with the new indices.'''
+    keep = [i for i in range(len(B.items)) if i not in drop]
+    to = {old: new for new, old in enumerate(keep)}
+    B.items = [B.items[i] for i in keep]
+    B.index = {v: to[i] for v, i in B.index.items()}
+    B.faces = [tuple(to[i] for i in f) for f in B.faces]
+    return tuple(tuple(to[i] for i in r) for r in rings)
+
+
+def build(e, surface, section=_exact, *, borders=(), to_world=None):
     '''The Sleeve of an Elbow on the surface; `section` replaces the exact cuts, section(surface, station) -> loops.
+    An end next to one of the `borders` (anatomy_join.Border, `to_world` places its vertices) is joined to it.
     One with an ERROR among its problems has no faces or bad ones.'''
-    B = Build(None)
+    B = Build(to_world)
     text = _wrong(e)
     mains = None if text else _stations(e)
     if mains is None: return Sleeve(B, ((), ()), [Status(ERROR, text or 'the bones fold onto each other')])
@@ -273,13 +324,18 @@ def build(e, surface, section=_exact):
 
     arc = e.arc or n // 2
     first = (0 if e.side == 'OUTER' else n) - (arc - 1)
+    steps = first + 2 * np.arange(n)
+    found, unmet = _borders_at(e, strip, borders)
+    problems += unmet
+    turns = [2 * phase(at(strip.rings[i].points, steps), f.points) if f else None for i, (f, _) in zip((0, -1), found)]
+    turns = [t if t is not None else other or 0.0 for t, other in zip(turns, turns[::-1])]
+    points = [at(ring.points, steps + turn) for ring, turn in zip(strip.rings, np.linspace(*turns, len(stations)))]
     outward, columns = [], []
     for k in range(n):
         column = []
         for i in range(len(stations)) if k < arc else main:
-            ring = strip.rings[i]
-            column.append(B.new(ring.points[(first + 2 * k) % (2 * n)]))
-            outward.append(B.items[-1] - ring.station.origin)
+            column.append(B.new(points[i][k]))
+            outward.append(B.items[-1] - strip.rings[i].station.origin)
         columns.append(column)
     for k, column in enumerate(columns):
         after = columns[(k + 1) % n]
@@ -287,8 +343,21 @@ def build(e, surface, section=_exact):
         if len(after) != len(column):
             short = min(after, column, key=len)
             outward += [outward[short[s]] for s in slots for _ in range(2)]
-    ends = tuple(c[0] for c in columns), tuple(c[-1] for c in columns)
-    _finish(e, B, outward, list(ends[0] + ends[1]), surface)
+    ends, drop = [], set()
+    for (f, close), side, end, inner, split in zip(found, (-1, 1), (0, -1), (1, -2), (1, e.rows - 2)):
+        ring = strip.rings[end]
+        row = [c[end] for c in columns]
+        if f:
+            if close:
+                drop |= set(row)
+                B.faces = [q for q in B.faces if drop.isdisjoint(q)]
+                row = [c[inner] for c in columns]
+            row = join(B, row, f, side, ring.length / n, plain=close and split in slots)
+            for i in range(len(outward), len(B.items)):
+                away = B.pos(i) - ring.station.origin
+                outward.append(away - ring.station.tangent * away.dot(ring.station.tangent))
+        ends.append(row)
+    _finish(e, B, outward, ends[0] + ends[1], surface)
     folded = _folded(B, outward)
     if folded: problems.append(Status(ERROR, f'{folded} face(s) fold over, lengthen the Joint Zone or lower the density'))
-    return Sleeve(B, ends, problems)
+    return Sleeve(B, _without(B, drop, ends), problems, tuple(bool(f) for f, _ in found))

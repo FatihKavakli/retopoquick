@@ -152,6 +152,25 @@ def drawn(panel=None):
     return log
 
 
+def cuffs(*sizes, start=0.8):
+    """Replaces the retopo mesh by a tube of three rings on every bone, `start` from the joint, with these vertex counts."""
+    mesh, a, y = bm(), math.radians(BEND) / 2, Vector((0, 1, 0))
+    mesh.clear()
+    for n, z in zip(sizes, (1, -1)):
+        way = Vector((-math.sin(a), 0, z * math.cos(a)))
+        x = y.cross(way)
+        rings = [[mesh.verts.new(way * (start + 0.25 * r) + (x * math.cos(w) + y * math.sin(w)) * 0.45)
+                  for w in (2 * math.pi * (k + 0.3) / n for k in range(n))] for r in range(3)]
+        for lo, hi in zip(rings, rings[1:]):
+            for k in range(n): mesh.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k]))
+    mesh.normal_update()
+    bmesh.update_edit_mesh(bpy.data.objects['nc_target'].data)
+    with bpy.context.temp_override(**ov()): bpy.ops.ed.undo_push(message='cuffs')
+
+
+def open_edges(): return sum(len(e.link_faces) == 1 for e in bm().edges)
+
+
 def shot(name):
     if '--shots' not in ARGS: return
     with bpy.context.temp_override(**ov()): bpy.ops.screen.screenshot_area(filepath=str(OUT.with_name(f'anatomy_{name}.png')))
@@ -253,6 +272,44 @@ def driver():
     at = px(face.calc_center_median()); i = face.index
     yield from click(at)
     record('a click on a retopo face selects it', [f.index for f in bm().faces if f.select] == [i] and elbow() is None, {'selected': [f.index for f in bm().faces if f.select], 'face': i})
+
+    # neighbours: a loop of 12 above the joint, one of 16 below it
+    cuffs(12, 16); yield 0.8
+    count, joint = len(bm().faces), px((0.1, 0, 0))
+    yield from click(joint)
+    yield 0.6
+    e, (sleeve, data) = elbow(), tool().anatomy_preview()
+    record('between two open loops the ends stop there and the segments are those of a loop',
+           e and e.segments in (12, 16) and far(e.upper, (0, 0, 0)) < 1.0 and sleeve.valid and sleeve.joined == (True, True), {'elbow': e, 'problems': [p.text for p in sleeve.problems]})
+    record('the preview leaves the mesh as it is', len(bm().faces) == count and open_edges() == 2 * (12 + 16))
+    shot('joined')
+    yield from key('RET', free)
+    record('Enter joins both loops in quads, only the outer ends stay open',
+           elbow() is None and len(bm().faces) > count and open_edges() == 12 + 16 and all(len(f.verts) == 4 for f in bm().faces)
+           and all(e.is_contiguous for e in bm().edges if len(e.link_faces) == 2), {'open': open_edges(), 'faces': len(bm().faces)})
+    shot('joined_created')
+    yield from key('Z', free, ctrl=True)
+    record('Ctrl Z: the loops are open again, the widget is back', elbow() == e and len(bm().faces) == count and open_edges() == 2 * (12 + 16))
+    yield 0.6
+    yield from key('WHEELUPMOUSE', free, shift=True)
+    yield from key('RET', free)
+    record('an odd difference is not made', elbow() is not None and len(bm().faces) == count, {'problems': [p.text for p in tool().anatomy_preview()[0].problems]})
+    tool().anatomy_triangle = True
+    yield 0.6
+    yield from key('RET', free)
+    record('Allow Triangle: one triangle per odd loop', elbow() is None and sum(len(f.verts) == 3 for f in bm().faces) == 2 and open_edges() == 12 + 16)
+
+    cuffs(12, 12, start=0.3); yield 0.8
+    count = len(bm().faces)
+    m = M('retopoquick.geometry.anatomy_elbow')
+    way = Vector((-math.sin(math.radians(BEND) / 2), 0, math.cos(math.radians(BEND) / 2)))
+    tool().anatomy_store(m.Elbow(tuple(way), (0, 0, 0), (way.x, 0, -way.z), (1, 0, 0), 0.9))
+    yield 1.2
+    sleeve, data = tool().anatomy_preview()
+    record('faces in the way are shown', not sleeve.valid and data['covered'] and 'in the way' in sleeve.problems[0].text, {'problems': [p.text for p in sleeve.problems]})
+    shot('covered')
+    yield from key('RET', free)
+    record('and nothing is made over them', elbow() is not None and len(bm().faces) == count)
 
 
 GEN = None

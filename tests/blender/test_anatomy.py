@@ -16,6 +16,7 @@ from tests.blender.test_guide_contour import merged, tube
 def A(): return rf_headless.module('geometry.anatomy')
 def E(): return rf_headless.module('geometry.anatomy_elbow')
 def P(): return rf_headless.module('geometry.patch_solver')
+def J(): return rf_headless.module('geometry.anatomy_join')
 
 
 def limb(bend, *, noise=0.0, scale=(1, 1, 1), cut=False, **kw):
@@ -200,6 +201,152 @@ class TestElbow(unittest.TestCase):
         self.refused(replace(e, arc=11), surface, 'free')
         V, T, *bones = limb(50, cut=True)
         self.refused(E().guess(frame_of(*bones)), merged((V, T)), 'closed limb')
+
+
+class TestJoin(unittest.TestCase):
+    """The ends of the sleeve and the open loops of the mesh around it."""
+
+    def setUp(self):
+        V, T, self.up, self.low = limb(50)
+        self.surface = merged((V, T))
+        self.bm = bmesh.new()
+
+    def tearDown(self): self.bm.free()
+
+    def cuff(self, way, start, count, *, rings=3, turn=0.0, flip=False, wire=False, radius=0.5):
+        """Rings of `count` vertices of a retopo tube around a bone from `start` on outward; the vertices of the first."""
+        x = Vector((0, 1, 0)).cross(way).normalized()
+        loops = []
+        for r in range(rings):
+            loop = []
+            for k in range(count):
+                w = 2 * math.pi * (k + turn) / count
+                p = way * (start + 0.25 * r) + (x * math.cos(w) + Vector((0, 1, 0)) * math.sin(w)) * radius
+                loop.append(self.bm.verts.new(self.surface.nearest(p)[0] if radius == 0.5 else p))
+            loops.append(loop)
+        for a, b in zip(loops, loops[1:]):
+            for k in range(count):
+                f = (a[k], a[(k + 1) % count], b[(k + 1) % count], b[k])
+                self.bm.faces.new(f[::-1] if flip else f)
+        if wire:
+            for a, b in zip(loops[0], loops[0][1:] + loops[0][:1]): self.bm.edges.new((a, b))
+        self.bm.normal_update()
+        return loops[0]
+
+    def elbow(self, **kw):
+        """An Elbow whose ends are 1.0 from the joint."""
+        return replace(E().guess(frame_of(self.up, self.low), **kw), upper=tuple(self.up), lower=tuple(self.low))
+
+    def build(self, e): return E().build(e, self.surface, borders=J().borders(self.bm, Vector), to_world=Vector)
+
+    def problems(self, sleeve):
+        """What a commit would say; the winding first follows the mesh."""
+        P().orient_like_neighbours(sleeve.build)
+        return P().validate(self.bm, sleeve.build, to_world=Vector, to_local=Vector)
+
+    def assertJoined(self, sleeve, loops, tris=0):
+        """The ends of the sleeve are the given loops (None: open); a clean mesh with nothing left open between."""
+        self.assertTrue(sleeve.valid, sleeve.problems)
+        self.assertEqual(sleeve.joined, tuple(l is not None for l in loops))
+        B = sleeve.build
+        for end, loop in zip(sleeve.ends, loops):
+            if loop is not None: self.assertEqual({B.items[i] for i in end}, set(loop))
+        edges = Counter(frozenset(x) for f in B.faces for x in zip(f, f[1:] + f[:1]))
+        border = set().union(*(e for e, k in edges.items() if k == 1))
+        self.assertEqual(border, set(sleeve.ends[0]) | set(sleeve.ends[1]))
+        self.assertEqual(set(i for e in edges for i in e), set(range(len(B.items))))
+        self.assertEqual(sum(len(f) == 3 for f in B.faces), tris)
+        self.assertLess(max(self.surface.nearest(p)[3] for i, p in enumerate(B.items) if B.is_new(i)), 1e-3)
+        before = [v.co.copy() for v in self.bm.verts]
+        self.assertEqual(self.problems(sleeve), [])
+        self.assertEqual(before, [v.co for v in self.bm.verts])
+        valence = Counter(i for e in edges for i in e)
+        return max(k for i, k in valence.items() if i not in border)
+
+    def test_counts(self):
+        for n in range(6, 70):
+            for m in range(3, 70):
+                c = J().counts(n, m)
+                self.assertEqual((c[0], c[-1]), (n, m))
+                odd = 0
+                for a, b in zip(c, c[1:]):
+                    odd += (a - b) % 2
+                    self.assertLessEqual((abs(a - b) + 1) // 2, min(a, b) // 2, (n, m, c))
+                self.assertEqual(odd, (n - m) % 2, (n, m, c))
+
+    def test_every_count(self):
+        """Loops on the end, a bit inside or outside of it and farther away, with other counts than the sleeve."""
+        for start in (0.95, 1.0, 1.1, 1.3, 1.6):
+            for up, low in ((12, 12), (12, 16), (16, 8), (10, 24), (30, 12), (12, 40)):
+                for extra in (0, 2, 4):
+                    with self.subTest(start=start, up=up, low=low, extra=extra):
+                        self.bm.clear()
+                        loops = self.cuff(self.up, start, up, turn=0.3), self.cuff(self.low, start, low, turn=0.4)
+                        high = self.assertJoined(self.build(self.elbow(extra=extra)), loops)
+                        self.assertLessEqual(high, 6 if max(up, low) > 24 else 5)
+
+    def test_equal_loops_meet_vertex_by_vertex(self):
+        loops = self.cuff(self.up, 1.0, 12, turn=0.45), self.cuff(self.low, 1.0, 12, turn=0.45)
+        s = self.build(self.elbow())
+        self.assertJoined(s, loops)
+        self.assertEqual(len(s.build.faces), len(E().build(self.elbow(), self.surface).build.faces))
+        P_ = s.build.pos
+        for f in s.build.faces:
+            old = [i for i in f if not s.build.is_new(i)]
+            if len(old) != 2: continue
+            a, b = old
+            new = [i for i in f if i not in old]
+            across = (P_(new[0]) + P_(new[1]) - P_(a) - P_(b)).normalized()
+            self.assertLess(abs(across.dot((P_(b) - P_(a)).normalized())), 0.25)
+
+    def test_one_end(self):
+        loop = self.cuff(self.low, 1.2, 16)
+        self.assertJoined(self.build(self.elbow()), (None, loop))
+
+    def test_odd(self):
+        loop = self.cuff(self.up, 1.2, 13)
+        s = self.build(self.elbow())
+        self.assertFalse(s.valid)
+        self.assertIn('Allow Triangle', s.problems[0].text)
+        self.assertJoined(self.build(self.elbow(triangle=True)), (loop, None), tris=1)
+        self.assertJoined(self.build(self.elbow(segments=13)), (loop, None))
+
+    def test_winding_and_wire(self):
+        loop = self.cuff(self.up, 1.2, 12, flip=True)
+        self.assertJoined(self.build(self.elbow()), (loop, None))
+        self.bm.clear()
+        loop = self.cuff(self.up, 1.2, 12, rings=1, wire=True)
+        self.assertJoined(self.build(self.elbow()), (loop, None))
+
+    def test_loops_of_something_else(self):
+        """Too far, too big, facing away, beside the limb or not closed: the end stays open."""
+        for make in (lambda: self.cuff(self.up, 2.3, 12), lambda: self.cuff(self.up, 1.2, 12, radius=1.2),
+                     lambda: self.cuff(self.up, 0.55, 12, rings=4)):
+            self.bm.clear(); make()
+            self.assertEqual(self.build(self.elbow()).joined, (False, False))
+        self.bm.clear(); self.cuff(self.up, 1.2, 12)
+        for v in self.bm.verts: v.co.y += 1.1
+        self.assertEqual(self.build(self.elbow()).joined, (False, False))
+        self.bm.clear(); self.cuff(self.up, 1.2, 12, rings=1, wire=True); self.bm.edges.ensure_lookup_table()
+        self.bm.edges.remove(self.bm.edges[0])
+        self.assertEqual(self.build(self.elbow()).joined, (False, False))
+
+    def test_over_existing_faces(self):
+        self.cuff(self.up, 0.5, 12, rings=5, turn=0.5)
+        s, covered = self.build(self.elbow()), set()
+        P().orient_like_neighbours(s.build)
+        text = P().validate(self.bm, s.build, to_world=Vector, to_local=Vector, covered=covered)
+        self.assertTrue(any('overlap existing' in t for t in text), text)
+        self.assertTrue(covered and covered <= set(self.bm.faces))
+
+    def test_fit(self):
+        """The ends stop at loops they would run over, the nearest loop gives the density."""
+        up, low = self.cuff(self.up, 0.7, 14), self.cuff(self.low, 1.4, 18)
+        e = E().fit(self.elbow(), 1.0, J().borders(self.bm, Vector))
+        self.assertAlmostEqual(Vector(e.upper).length, 0.7, delta=0.03)
+        self.assertEqual((e.lower, e.segments), (tuple(self.low), 14))
+        self.assertJoined(self.build(e), (up, low))
+        self.assertEqual(E().fit(self.elbow(), 1.0, []), self.elbow())
 
 
 class TestWidget(unittest.TestCase):
