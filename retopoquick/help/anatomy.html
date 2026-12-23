@@ -57,8 +57,8 @@
         <!-- Anatomy -->
         <article class="tool" id="anatomy">
           <div class="tool-head"><img class="tool-icon" src="icons/anatomy.png" alt="" width="44" height="44"><h3>Anatomy</h3>
-            <p class="what en">Click an elbow and get a ready sleeve of quads with extra loops on the outer side. Adjust it with handles, then make the mesh.</p>
-            <p class="what tr">Dirseğe tıkla; dış tarafında ek halkaları olan hazır bir dörtgen kılıf çıksın. Tutamaçlarla ayarla, sonra mesh yap.</p></div>
+            <p class="what en">Click an elbow or a knee and get a ready sleeve of quads with a ring of quads around the tip. Adjust it with handles, then make the mesh.</p>
+            <p class="what tr">Dirseğe ya da dize tıkla; ucunu saran bir halkası olan hazır bir dörtgen kılıf çıksın. Tutamaçlarla ayarla, sonra mesh yap.</p></div>
           <div class="tool-body">
             <figure class="media" data-file="media/26-anatomy.png" data-w="1087" data-h="735">
               <span class="en" data-desc>The preview on an elbow with its handles.</span>
@@ -67,8 +67,8 @@
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
               <ul class="do">
-                <li class="en">Click the elbow on the high-poly model. A preview with handles appears.</li><li class="tr">High-poly modelde dirseğe tıkla. Tutamaçlı bir önizleme çıkar.</li>
-                <li class="en">Drag the handles until the ends, the bend and the extra loops sit right.</li><li class="tr">Uçlar, büküm ve ek halkalar yerine oturana kadar tutamaçları sürükle.</li>
+                <li class="en">Pick Elbow or Knee under Joint and click it on the high-poly model. A preview with handles appears.</li><li class="tr">Joint'ten Elbow ya da Knee seç ve high-poly modelde o ekleme tıkla. Tutamaçlı bir önizleme çıkar.</li>
+                <li class="en">Drag the handles until the ends, the bend and the cap sit right.</li><li class="tr">Uçlar, büküm ve kapak yerine oturana kadar tutamaçları sürükle.</li>
                 <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
@@ -93,13 +93,13 @@
         <table class="settings"><tbody>
           <tr><td><b>Joint</b></td><td><span class="en">Moves the whole sleeve. With Ctrl only the joint moves and the ends stay.</span><span class="tr">Bütün kılıfı taşır. Ctrl ile sadece eklem taşınır, uçlar kalır.</span></td></tr>
           <tr><td><b>Upper / Lower</b></td><td><span class="en">The two ends: where the sleeve starts and stops.</span><span class="tr">İki uç: kılıfın başladığı ve bittiği yer.</span></td></tr>
-          <tr><td><b>Ring</b></td><td><span class="en">Turns the side that gets the extra loops around the limb.</span><span class="tr">Ek halkaların geleceği tarafı uzvun çevresinde döndürür.</span></td></tr>
+          <tr><td><b>Ring</b></td><td><span class="en">Turns the side that gets the cap or the extra loops around the limb.</span><span class="tr">Kapağın ya da ek halkaların geleceği tarafı uzvun çevresinde döndürür.</span></td></tr>
           <tr><td><b>Arrow</b></td><td><span class="en">How far the bend and its extra loops spread along the limb.</span><span class="tr">Bükümün ve ek halkaların uzuv boyunca ne kadar yayıldığı.</span></td></tr>
         </tbody></table>
         <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
         <ul class="do">
           <li class="en">No rig is needed: the tool only looks at the surface.</li><li class="tr">Rig gerekmez: araç sadece yüzeye bakar.</li>
-          <li class="en">On a nearly straight arm the direction of the elbow can only be guessed. The tool says so; check the ring handle.</li><li class="tr">Neredeyse düz bir kolda dirseğin yönü ancak tahmin edilebilir. Araç bunu söyler; halka tutamacını kontrol et.</li>
+          <li class="en">On a nearly straight limb the direction of the bend can only be guessed. The tool says so; check the ring handle.</li><li class="tr">Neredeyse düz bir uzuvda bükülmenin yönü ancak tahmin edilebilir. Araç bunu söyler; halka tutamacını kontrol et.</li>
           <li class="en">Open loops above and below the joint are joined by themselves: the ends stop there and Segments takes the count of the nearest one. Another even count is taken back in quads; for an odd difference change Segments or turn on Allow Triangle.</li><li class="tr">Eklemin üstündeki ve altındaki açık halkalar kendiliğinden bağlanır: uçlar orada durur, Segments en yakın halkanın sayısını alır. Çift farklar dörtgenlerle kapatılır; tek farkta Segments değerini değiştir veya Allow Triangle ayarını aç.</li>
           <li class="en">Faces in the way turn red and nothing is created over them: move the ends or delete those faces.</li><li class="tr">Yoldaki yüzler kırmızı görünür ve üzerlerine bir şey oluşturulmaz: uçları taşı veya o yüzleri sil.</li>
           <li class="en">Have a rough mesh already? Select its faces around the joint and press Enter.</li><li class="tr">Kaba bir ağın var mı? Eklemin çevresindeki yüzleri seç ve Enter bas.</li>
@@ -109,12 +109,12 @@
         <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
         <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
         <table class="settings"><tbody>
-          <tr><td><b>Joint</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">The body part. Only the elbow for now.</span><span class="tr">Vücut bölümü. Şimdilik sadece dirsek.</span></td></tr>
+          <tr><td><b>Joint</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">The body part, elbow or knee. It decides the shape of the cap.</span><span class="tr">Vücut bölümü, dirsek ya da diz. Kapağın biçimini belirler.</span></td></tr>
           <tr><td><b>Rings</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Rings from the upper to the lower end, on the side without extra loops.</span><span class="tr">Ek halka olmayan tarafta üst uçtan alt uca halka sayısı.</span> <span class="range">3 – 64</span></td></tr>
           <tr><td><b>Segments</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Vertices around the limb.</span><span class="tr">Uzvun çevresindeki vertex sayısı.</span> <span class="range">6 – 256</span></td></tr>
-          <tr><td><b>Extra Loops</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">0, 2 or 4 loops more on one side of the joint.</span><span class="tr">Eklemin bir tarafında 0, 2 ya da 4 ek halka.</span></td></tr>
-          <tr><td><b>Extra Side</b></td><td><span class="en">Outer: over the tip of the elbow. Inner: through the crease.</span><span class="tr">Outer: dirseğin ucundan. Inner: iç kıvrımdan.</span></td></tr>
-          <tr><td><b>Outer Arc</b></td><td><span class="en">How many columns get the extra loops. 0: half of the segments.</span><span class="tr">Ek halkaların kaç sütunu kapsadığı. 0: segmentlerin yarısı.</span></td></tr>
+          <tr><td><b>Pattern</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Cap: a ring of quads around the tip of the elbow or the kneecap. Plain Rings: the same loops all around. 2 or 4 Extra Loops: more loops on one side of the joint.</span><span class="tr">Cap: dirsek ucunu ya da diz kapağını saran dörtgen halka. Plain Rings: her yanda aynı halkalar. 2 ya da 4 Extra Loops: eklemin bir tarafında ek halkalar.</span></td></tr>
+          <tr><td><b>Pattern Side</b></td><td><span class="en">Outer: over the tip of the elbow or the kneecap. Inner: through the crease.</span><span class="tr">Outer: dirseğin ucundan ya da diz kapağından. Inner: iç kıvrımdan.</span></td></tr>
+          <tr><td><b>Outer Arc</b></td><td><span class="en">How many columns get the cap or the extra loops. A cap has at least 5, on a knee 3. 0: half of the segments.</span><span class="tr">Desenin kaç sütunu kapsadığı. Cap dirsekte en az 5, dizde en az 3 sütundur. 0: segmentlerin yarısı.</span></td></tr>
           <tr><td><b>Surface Offset</b></td><td><span class="en">Distance of the vertices from the source.</span><span class="tr">Vertexlerin kaynağa uzaklığı.</span></td></tr>
           <tr><td><b>Smoothing</b></td><td><span class="en">Evens out the quads; the vertices stay on the source.</span><span class="tr">Dörtgenleri eşitler; vertexler kaynağın üzerinde kalır.</span> <span class="range">0 – 1</span></td></tr>
           <tr><td><b>Allow Triangle</b></td><td><span class="en">Joins a loop whose vertex count is odd against Segments with one triangle.</span><span class="tr">Segments ile arasındaki fark tek olan bir halkayı bir üçgenle bağlar.</span></td></tr>

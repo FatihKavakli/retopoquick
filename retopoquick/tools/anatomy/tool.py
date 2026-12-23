@@ -71,7 +71,7 @@ class AnatomyTool(RQTool):
 
     RQWidget_Default = RQWidget_Default_Factory.create()
 
-    anatomy_type     = property(lambda self: anatomy_elbow.KIND, lambda self, value: None)
+    anatomy_type     = _setting('type', 'anatomy type')
     anatomy_rows     = _setting('rows', 'anatomy rows')
     anatomy_segments = _setting('segments', 'anatomy segments')
     anatomy_side     = _setting('side')
@@ -83,7 +83,7 @@ class AnatomyTool(RQTool):
 
     @property
     def anatomy_extra(self):
-        '''The extra loops as an item of the panel.'''
+        '''The pattern as an item of the panel.'''
         return f'EXTRA_{self._extra}'
 
     @anatomy_extra.setter
@@ -149,8 +149,8 @@ class AnatomyTool(RQTool):
             if name in changes: changes[name] = min(max(changes[name], lo), hi)
         e = self.elbow
         rows, extra = changes.get('rows', self.anatomy_rows), changes.get('extra', self._extra)
-        if extra >= rows: changes['rows'] = extra + 1
-        for name in ('rows', 'segments', 'extra'):
+        if rows < anatomy_elbow.least_rows(extra): changes['rows'] = anatomy_elbow.least_rows(extra)
+        for name in ('type', 'rows', 'segments', 'extra'):
             if name in changes: options[f'anatomy {name}'] = changes[name]
         if e is None: return
         out = replace(e, **changes)
@@ -168,7 +168,7 @@ class AnatomyTool(RQTool):
         except anatomy.FrameError as x: return self._say(str(x))
         old = self.elbow
         keep = {k: getattr(old, k) for k in ('side', 'arc', 'smooth', 'triangle')} if old else {}
-        world = anatomy_elbow.guess(frame, rows=self.anatomy_rows, segments=self.anatomy_segments, extra=self._extra, **keep)
+        world = anatomy_elbow.guess(frame, rows=self.anatomy_rows, segments=self.anatomy_segments, extra=self._extra, type=self.anatomy_type, **keep)
         world = anatomy_elbow.fit(world, frame.size, self.anatomy_borders())
         world = replace(world, arc=min(world.arc, world.segments - 2))
         if old: world = replace(world, offset=self.elbow_world(old).offset)

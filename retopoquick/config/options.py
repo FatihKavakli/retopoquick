@@ -367,9 +367,10 @@ class Options:
         #######################################
         # TOOL SETTINGS
 
-        'anatomy rows':                 5,          # what the next widget starts with
+        'anatomy type':                 'ELBOW',    # what the next widget starts with: ELBOW / KNEE
+        'anatomy rows':                 6,
         'anatomy segments':             12,
-        'anatomy extra':                2,
+        'anatomy extra':                -1,         # (the cap)
 
         'contours mode':                'GUIDE',    # GUIDE (a curve through the source makes the rings) / CUT (line cuts)
         'contours fast preview':        True,       # guide curve: fast sections first, exact ones when idle

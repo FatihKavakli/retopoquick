@@ -132,16 +132,17 @@ class TestElbow(unittest.TestCase):
         surface, frame = merged((V, T)), frame_of(*bones)
         for n in (8, 9, 12, 16, 32):
             for rows in range(3, 10):
-                for extra in (0, 2, 4):
+                for extra in (-1, 0, 2, 4):
                     for side in ('OUTER', 'INNER'):
-                        if extra >= rows or (side == 'INNER' and n != 12): continue
+                        if rows < E().least_rows(extra) or (side == 'INNER' and n != 12): continue
                         with self.subTest(n=n, rows=rows, extra=extra, side=side):
                             s = E().build(E().guess(frame, segments=n, rows=rows, extra=extra, side=side), surface)
                             self.assertClean(s, surface)
                             v = self.poles(s, n)
-                            self.assertEqual((v[3], v[5]), (2 * extra, 2 * extra))
+                            self.assertEqual((v[3], v[5]), (2 * abs(extra),) * 2)
                             self.assertEqual(set(v) - {3, 4, 5}, set())
-                            self.assertEqual(len(s.build.faces), n * rows + (extra // 2) * (2 * (n // 2 - 1) + 6))
+                            more = 4 * max(n // 2, 5) - 8 if extra < 0 else (extra // 2) * (2 * (n // 2 - 1) + 6)
+                            self.assertEqual(len(s.build.faces), n * rows + more)
 
     def test_bends(self):
         for bend in (0, 30, 60, 90, 120):
@@ -154,9 +155,52 @@ class TestElbow(unittest.TestCase):
     def test_extra_loops_are_on_their_side(self):
         V, T, *bones = limb(60)
         surface = merged((V, T))
-        front = {side: sum(p.x > 0 for p in E().build(E().guess(frame_of(*bones), side=side), surface).build.items)
-                 for side in ('OUTER', 'INNER')}
-        self.assertGreater(front['OUTER'], front['INNER'] + 6)
+        for extra in (-1, 2):
+            front = {side: sum(p.x > 0 for p in E().build(E().guess(frame_of(*bones), side=side, extra=extra), surface).build.items)
+                     for side in ('OUTER', 'INNER')}
+            self.assertGreater(front['OUTER'], front['INNER'] + 6)
+
+    def test_cap(self):
+        """The poles of a cap are at the joint: 5-poles beside the limb, 3-poles toward the tip; every width is clean."""
+        V, T, *bones = limb(0, segments=32, spacing=0.2)
+        surface, e = merged((V, T)), E().guess(frame_of(*bones), segments=16)
+        s = E().build(replace(e, segments=12), surface)
+        edges = {frozenset(x) for f in s.build.faces for x in zip(f, f[1:] + f[:1])}
+        valence = Counter(i for x in edges for i in x)
+        border = set(s.ends[0]) | set(s.ends[1])
+        for i, p in enumerate(s.build.items):
+            if i in border or valence[i] == 4: continue
+            self.assertLess(abs(p.z), 0.02)
+            if valence[i] == 5: self.assertLess(abs(p.x), 0.05)
+            else: self.assertGreater(p.x, 0.35)
+        for arc in range(1, 15):
+            with self.subTest(arc=arc): self.assertClean(E().build(replace(e, arc=arc), surface), surface)
+        self.refused(replace(e, segments=6), surface, 'at least 7 segments')
+        self.refused(replace(e, rows=3), surface, 'at least 4 rows')
+
+    def test_kneecap(self):
+        """The cap of a knee is an inset of the block over the joint: 5-poles at its corners, 3-poles inside, every density clean."""
+        V, T, *bones = limb(0, segments=32, spacing=0.2)
+        surface, e = merged((V, T)), replace(E().guess(frame_of(*bones)), type='KNEE')
+        for n, rows, arc in ((12, 6, 0), (12, 4, 0), (12, 5, 0), (16, 8, 0), (9, 6, 0), (6, 4, 0), (32, 6, 5), (12, 6, 10)):
+            with self.subTest(n=n, rows=rows, arc=arc):
+                s = E().build(replace(e, segments=n, rows=rows, arc=arc), surface)
+                self.assertClean(s, surface)
+                v = self.poles(s, n)
+                self.assertEqual((v[3], v[5], set(v) - {3, 4, 5}), (4, 4, set()))
+                self.assertEqual(len(s.build.faces), n * rows + 2 * (arc or max(n // 2, 3)) + 4)
+        s = E().build(e, surface)
+        edges = {frozenset(x) for f in s.build.faces for x in zip(f, f[1:] + f[:1])}
+        valence = Counter(i for x in edges for i in x)
+        three, five = ([p for i, p in enumerate(s.build.items) if valence[i] == k and i not in s.ends[0] + s.ends[1]] for k in (3, 5))
+        self.assertGreater(min(abs(p.z) for p in five), max(abs(p.z) for p in three))
+        self.assertGreater(min(p.x for p in three), max(p.x for p in five))
+        self.refused(replace(e, type='HIP'), surface, 'unknown joint')
+        for bend in (30, 60, 90, 120):
+            with self.subTest(bend=bend):
+                V, T, *bones = limb(bend)
+                surface = merged((V, T))
+                self.assertClean(E().build(replace(E().guess(frame_of(*bones)), type='KNEE'), surface), surface)
 
     def test_offset_and_smooth(self):
         V, T, *bones = limb(60)
@@ -278,7 +322,7 @@ class TestJoin(unittest.TestCase):
         """Loops on the end, a bit inside or outside of it and farther away, with other counts than the sleeve."""
         for start in (0.95, 1.0, 1.1, 1.3, 1.6):
             for up, low in ((12, 12), (12, 16), (16, 8), (10, 24), (30, 12), (12, 40)):
-                for extra in (0, 2, 4):
+                for extra in (-1, 0, 2, 4):
                     with self.subTest(start=start, up=up, low=low, extra=extra):
                         self.bm.clear()
                         loops = self.cuff(self.up, start, up, turn=0.3), self.cuff(self.low, start, low, turn=0.4)
@@ -298,6 +342,20 @@ class TestJoin(unittest.TestCase):
             new = [i for i in f if i not in old]
             across = (P_(new[0]) + P_(new[1]) - P_(a) - P_(b)).normalized()
             self.assertLess(abs(across.dot((P_(b) - P_(a)).normalized())), 0.25)
+
+    def test_cap_stays_on_the_tip(self):
+        """A cap between loops with any turn has its middle within a quarter column of the outer side."""
+        for turn in np.arange(0, 1, 0.125):
+            with self.subTest(turn=turn):
+                self.bm.clear()
+                loops = self.cuff(self.up, 1.2, 12, turn=turn), self.cuff(self.low, 1.2, 12, turn=turn)
+                s = self.build(self.elbow())
+                self.assertJoined(s, loops)
+                edges = {frozenset(x) for f in s.build.faces for x in zip(f, f[1:] + f[:1])}
+                valence = Counter(i for x in edges for i in x)
+                poles = [s.build.pos(i) for i, k in valence.items() if k == 3 and i not in set(s.ends[0]) | set(s.ends[1])]
+                self.assertEqual(len(poles), 2)
+                self.assertLess(abs((poles[0] + poles[1]).y / 2), 0.09)
 
     def test_one_end(self):
         loop = self.cuff(self.low, 1.2, 16)

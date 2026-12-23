@@ -243,6 +243,14 @@ def driver():
     record('Alt Wheel changes the rings, Shift Wheel the segments', (elbow().rows, elbow().segments) == (first.rows + 1, first.segments + 1),
            {'before': (first.rows, first.segments), 'after': (elbow().rows, elbow().segments)})
     yield from key('WHEELDOWNMOUSE', free, shift=True)
+    for _ in range(3): tool().anatomy_change(rows=tool().anatomy_rows - 1)
+    tool().anatomy_type = 'KNEE'
+    yield 0.6
+    sleeve = tool().anatomy_preview()[0]
+    record('Joint turns the widget into a knee', tool().elbow.type == 'KNEE' and sleeve.valid, {'problems': [p.text for p in sleeve.problems]})
+    shot('knee')
+    tool().anatomy_type = 'ELBOW'
+    yield 0.3
     tool().anatomy_extra = 'EXTRA_4'
     with bpy.context.temp_override(**ov()): bpy.ops.ed.undo_push(message='extra')
     yield 0.6
@@ -323,7 +331,7 @@ def tick():
             retopoquick.register()
             o = M('retopoquick.config.options').options
             o['welcome'] = False
-            for key, value in (('rows', 5), ('segments', 12), ('extra', 2)): o[f'anatomy {key}'] = value     # (saved by the last run)
+            for key, value in (('type', 'ELBOW'), ('rows', 6), ('segments', 12), ('extra', -1)): o[f'anatomy {key}'] = value     # (saved by the last run)
             GEN = driver()
             return 0.5
         return next(GEN)

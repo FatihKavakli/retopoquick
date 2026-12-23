@@ -1,6 +1,6 @@
 # Anatomical Topology: teknik tasarım
 
-Durum: Faz 3 yazıldı: sleeve, uçlarının yanındaki açık loop'lara bağlanır (`geometry/anatomy_join.py`). Sırada karar noktası var (Faz 4). İlk hedef yalnızca Elbow.
+Durum: Faz 3 yazıldı: sleeve, uçlarının yanındaki açık loop'lara bağlanır (`geometry/anatomy_join.py`). Faz 4: poz ve sanatçı testi yapıldı, karar desen değişikliği (Elbow Cap, Bölüm 7 ve 16); sanatçı onayladı. Faz 5: Knee yazıldı (Kneecap, Bölüm 7), sanatçı onayladı.
 
 **Bilgi etiketleri**
 
@@ -102,7 +102,7 @@ Alt-orta bölgede şu anda `ui/tool_bar.py` var **[Kod]**. Aktif aracın `HEADER
 | Pie menu | Kalıcı görünmez, brief'e uymaz |
 | **Mevcut bar'da bir enum** | İkon seçimi, tooltip ve satıra bölme hazır; bar mimarisi değişmez |
 
-- Bar sırası: **[tip ikonları] | Rings | Segments | Extra Loops**.
+- Bar sırası: **[tip ikonları] | Rings | Segments | Pattern**.
 - Library yalnızca kayıtlı tipleri gösterir. Prototipte tek ikon Elbow'dur; çalışmayan ikon konmaz.
 - Commit, Cancel ve Flip, Properties panelindeki aksiyon satırındadır (Contour'un `Apply` satırı gibi).
 - Aynı ikona yeniden basmanın widget'ı yeniden kurması istenirse property update davranışı Faz 2'de denenir.
@@ -230,11 +230,12 @@ Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a gue
 
 | Parametre | Varsayılan | Not |
 |---|---|---|
-| Rings (F) | 5 | İç taraftaki satır sayısı, en az 3 |
+| Rings (F) | 6 | İç taraftaki satır sayısı, en az 3; Elbow Cap ile en az 4 |
 | Segments (N) | 12 | Komşu sınır varsa onun sayısı |
-| Extra Loops (2p) | 2 | 0, 2, 4; `2p < F` |
-| Extra Side | Outer | Outer veya Inner |
-| Outer Arc | N / 2 sütun | Ek satırların kapladığı yay |
+| Joint | Elbow | Elbow veya Knee; Cap deseninin biçimini belirler |
+| Pattern | Cap | Cap (Elbow'da Elbow Cap, Knee'de Kneecap), Plain Rings, 2 veya 4 Extra Loops (2p); `2p < F` |
+| Pattern Side | Outer | Outer veya Inner |
+| Outer Arc | N / 2 sütun | Kapağın veya ek satırların kapladığı yay; kapak en az 5 sütun |
 | Offset, Smooth | 0 | Yüzeyden mesafe ve gevşetme |
 | Flip | kapalı | Üst kol ve ön kolu değiştirir |
 
@@ -243,7 +244,38 @@ Başarısız durumda widget `n` ve görünüm yönünden kurulur, "Axis is a gue
 
 ## 7. Elbow Topology Generator algoritması
 
-### Desen
+### Diz deseni: Kneecap
+
+Kaynak: kullanıcının verdiği CGTyphoon "Human Knee Topology" görseli. Joint = Knee iken Cap deseni bunu kurar. Eklemin iki yanındaki iki satırlık blok, ön taraftaki sütunlarda bir kez içeri alınır (inset): bloğun dört köşesinde 5'li, içlerinde dört 3'lü kutup oluşur, diz kapağını kapalı bir quad halkası sarar. Arka taraftaki halkalar değişmez. Face sayısı `N*F + 2a + 4` (a = kapak sütunları, varsayılan N/2, en az 3); 12 segment, 6 ring ile 88.
+
+Poz testi (4 CC0 gövde, 90 ve 120 derece, 12 segment, uzuv kalınlığının yüzdesi olarak ortalama sapma): Plain 6 (72 face) 1,61; Plain 7 (84) 1,41; **6 + Kneecap (88) 1,54**; 8 + Kneecap (112) 1,33; Plain 8 (96) 1,29; 16 segment 6 + Kneecap (116) 1,17. Kneecap en büyük ön sapmaları azaltır (%95 değeri 3,21; Plain 7'de 3,74), diz arkası biraz daha kötüdür (1,52 / 1,87; Plain 7'de 1,22 / 1,44). Seçilme nedeni istenen akıştır, sayı değil. 4 ring çok seyrektir (2,77). Halkaları görseldeki kadar çok eğmek (0,35 ve 0,5) sonucu kötüleştirdi (1,64 ve 1,79), bu yüzden dirsekteki 0,2 kaldı.
+
+### Varsayılan desen: Elbow Cap
+
+Dirsek ucunu kapalı bir quad halkası sarar. Orta ring, uzvun iki yanındaki 5'li kutuplarda (P5) açılıp kapağa dönüşür; kapağın içinde iki 3'lü kutup (P3) vardır. Bir yarısı, uç ortada olacak şekilde:
+
+```
+U0 ───── U1 ───── U2 ───── U3
+│        │        │         │
+│        q1 ───── a ─────── a
+│      ╱ │        │         │
+│    ╱   │        b ─────── b
+│  ╱     │      ╱ │         │
+P5 ──┐   q2 ──╱   P3 ────── c   (dirsek ucu)
+│  ╲     │      ╲ │         │
+│    ╲   │        d ─────── d
+│      ╲ │        │         │
+│        q3 ───── e ─────── e
+│        │        │         │
+L0 ───── L1 ───── L2 ───── L3
+```
+
+- P5; q1 ve q3'e bağlıdır, `P5 q1 q2 q3` halkanın yan quad'ıdır. q2; b ve d'ye bağlıdır.
+- Kutup sayısı N ve F'den bağımsızdır: iki 3'lü, iki 5'li. Face sayısı `N × F + 4a − 8` (a: kapağın sütun sayısı). 12 / 6 için 88.
+- Düz uzuvda komşu ring'ler kapaktan uzağa yatar (`CAP_FAN`), böylece kapak boyu enine yaklaşır. 23°'den fazla bükülü uzuvda ring'ler zaten yelpazedir, ek yatma sıfırlanır.
+- Komşu loop'un fazı kapağı yarım sütun kaydıracaksa kapak bir sütun daralır; orta nokta uçtan en çok çeyrek sütun uzak kalır.
+
+### Ek loop deseni
 
 Her sütun, uzuv boyunca giden bir vertex dizisidir. İç yaydaki sütunlar F, dış yaydakiler F + 2p kenarlıdır. Komşu sütunlar `patch_solver.connect_rows` ile bağlanır. Sayılar farklıysa fonksiyon 3'e 1 quad desenini kullanır.
 
@@ -292,9 +324,9 @@ Hepsinde non-manifold kenar ve ters face sayısı sıfır. **Uç halkalar her za
 
 | Desen | Karar |
 |---|---|
-| Yalnızca halkalar | `Extra Loops = 0` ile zaten var |
-| **Kısmi dış loop** | Varsayılan |
-| Dirsek ucunda kapalı halka (inset) | Sonra; Knee ile birlikte gerekli olacak |
+| Yalnızca halkalar | `Plain Rings` ile zaten var |
+| **Dirsek ucunda kapalı halka (Elbow Cap)** | Varsayılan; Knee kendi kapağını kullanır (Kneecap) |
+| Kısmi dış loop | Seçenek; Faz 4'e kadar varsayılandı |
 | Çapraz loop yönü | Ertelendi; bağlantıyı ve deformasyonu zorlaştırır |
 
 ## 8. Surface Adaptation sistemi
@@ -440,7 +472,7 @@ Tam `validate` mesh'i kopyaladığı için sürükleme sırasında çalışmaz; 
 2. Kaynak uzuv dirsek çevresinde kapalı bir kesit verir.
 3. Prototipte sleeve uzvu tam sarar; kısmi yama yoktur.
 4. Varsayılan N, F ve dış yay değerleri başlangıç önerisidir.
-5. Ek loop'un varsayılan tarafı dıştır. Deformasyon testi bunu değiştirebilir.
+5. Desenin varsayılan tarafı dıştır. Deformasyon testi bunu değiştirebilir.
 6. Gizmo operator'ü sürükleme başına bir undo adımı üretir. 5.3.1 ve 4.2.23'te doğrulandı.
 
 ## 14. Modüler sistem mimarisi
@@ -490,8 +522,8 @@ flowchart TD
 | 1. Çekirdek | Yön, Elbow generator, testler; UI yok | **Bitti.** Bölüm 16 geometri testleri geçer |
 | 2. Etkileşim | Araç, library, tutamaçlar, preview, commit, undo | **Bitti.** Brief'teki 8 adımlık prototip akışı çalışır (`tests/gui/gui_anatomy.py`) |
 | 3. Bağlantı | Sınır eşleme, N seçimi, geçişler | **Bitti.** Eşit, çift farklı ve tek farklı sınırlar doğru davranır |
-| 4. Karar noktası | Sanatçı ve poz testi | Devam, desen değişikliği veya durdurma |
-| 5. Sleeve ailesi | Knee (inset ile), Wrist, Ankle, Neck | Ortak widget kodu değişmeden eklenir |
+| 4. Karar noktası | Sanatçı ve poz testi | Poz ve sanatçı testi yapıldı (Bölüm 16). Karar: desen değişikliği (Elbow Cap); sanatçı yeni deseni onayladı |
+| 5. Sleeve ailesi | Knee (Kneecap deseniyle). Wrist, Ankle ve Neck kullanıcı kararıyla kapsam dışı | **Bitti.** Knee ölçüldü, sanatçı onayladı |
 | 6. Radial | Eye, Mouth | Tip arayüzü kesinleşir |
 | 7. Junction | Shoulder, Hip, Hand | Ayrı araştırma ve ayrı onay |
 
@@ -502,7 +534,7 @@ flowchart TD
 | Seviye | Test | Kabul |
 |---|---|---|
 | Topoloji | N 8–32, F 3–9, p 0–2 | %100 quad, uç halkalar N, 6'lı kutup yok, non-manifold yok |
-| Topoloji | 3'lü ve 5'li kutup sayıları | Eşit |
+| Topoloji | 3'lü ve 5'li kutup sayıları | Eşit; Elbow Cap'te ikişer ve eklem hizasında |
 | Yön | Sentetik uzuv, 0–90°, oval, gürültülü, non-uniform scale | 5° altı medyan hata veya açık uyarı |
 | Yön | Sentetik uzuv, 120° | Doğru yön veya açık uyarı |
 | Yön | En az 5 gerçek karakter kolu, 90°'ye kadar, 10'ar tıklama | %90'ında elle dönüş gerektirmez |
@@ -518,6 +550,40 @@ flowchart TD
 | Ürün | 3 sanatçı, aynı kol, elle ve araçla | Süre ve tıklama belirgin azalır; sonuç kabul edilir |
 
 Mevcut test düzeni kullanılır: `tests/unit`, `tests/blender`, `tests/gui`.
+
+### Poz testi sonucu (Faz 4)
+
+**[Ölçüldü]** Dört CC0 insan modelinin dirseği, dinlenme pozunda tek tıklama ve üretim koduyla kuruldu (12 segment). Aynı ağırlık alanı ile (linear blend) büküldü; ağırlık geçişi bir ve yarım kol kalınlığı olarak denendi. Sapma, aynı rig ile bükülen yüksek poly yüzeyin sleeve'e ortalama uzaklığıdır: kol kalınlığının yüzdesi, 90° ve 120° ortalaması. "Ortalama" iki geçişin ve iki tarafın ortalamasıdır.
+
+| Rings + Extra | Face | Dış, geniş / dar geçiş | İç, geniş / dar geçiş | Ortalama |
+|---|---|---|---|---|
+| 5 + 0 | 60 | 2,21 / 2,41 | 1,88 / 2,38 | 2,22 |
+| **6 + 0** | 72 | 1,76 / 1,91 | 1,50 / 1,76 | **1,73** |
+| 5 + 2 Outer (eski varsayılan) | 76 | 1,69 / 1,58 | 1,83 / 2,28 | 1,84 |
+| 5 + 2 Inner | 76 | 2,17 / 2,34 | 1,51 / 1,68 | 1,92 |
+| 7 + 0 | 84 | 1,57 / 1,69 | 1,43 / 1,63 | 1,58 |
+| 5 + 4 Outer | 92 | 1,81 / 2,16 | 1,82 / 2,31 | 2,02 |
+| 8 + 0 | 96 | 1,46 / 1,54 | 1,36 / 1,47 | 1,46 |
+| 7 + 2 Outer | 100 | 1,46 / 1,48 | 1,42 / 1,60 | 1,49 |
+| 5 + Elbow Cap | 76 | 1,59 / 1,77 | 1,89 / 2,87 | 2,03 |
+| **6 + Elbow Cap (varsayılan)** | 88 | 1,46 / 1,49 | 1,53 / 1,82 | **1,58** |
+| 7 + Elbow Cap | 100 | 1,40 / 1,42 | 1,45 / 1,66 | 1,48 |
+
+- **Elbow Cap toplamda düz ring'lerle aynı düzeydedir** (88 face: 1,58; 84 face: 1,58). Dirsek ucu daha iyi, iç kıvrım biraz daha kötüdür. Seçilme nedeni sayı değil, sanatçının istediği akış ve kutup sayısının azlığıdır. Tek ring sayısında eklem ortalanmaz; 5 yerine 6 kullanılmalı.
+
+- **Ek loop'lar toplam kaliteyi artırmaz, yerini değiştirir.** Aynı face bütçesinde 5 + 2 Outer dirsek ucunu 6 + 0'dan daha yuvarlak yapar (sapma %4 – 17 az), iç kıvrımı kötüleştirir (%22 – 30 fazla).
+- Hacim aynıdır: dinlenme pozundaki yüksek poly hacmin %86,9 ve %87,0'ı (geniş geçiş). Kaybın çoğu rig'den ve segment sayısından gelir.
+- **5 + 4 kötüdür.** Yan yana gelmeme kuralı ek loop'ları eklemin iki yanına iter; dirsek ucunda 5 + 0'dan az farklıdır, 32 face fazladır.
+- Joint Zone'u kısaltmak (0,75 ve 0,5) genelde yardım etmedi; varsayılan kalır.
+- Kendini kesme 90°'de modellerin çoğunda, 120°'de hepsinde her desende vardır. Sayısı face sayısıyla arttığı için desenleri ayırmaz.
+- 45°'de desenler arasındaki fark küçüktür.
+- Denenmeyenler: gerçek sculpt, elle boyanmış veya otomatik ağırlık, subdivision, dual quaternion, düzeltici shape key. Ağırlıklar yapay, dört model aynı pakettendir.
+
+### Sanatçı testi sonucu (Faz 4)
+
+Bir sanatçı, CC0 gerçekçi erkek kolu, iki açık loop arası (12 / 12). Elle: Patches, Contours, Knife ve merge ile "birkaç dakika". Araçla: "çok kolay, hemen oluştu". İtiraz topoloji akışınaydı: dirsek ucunu saran halka istendi. Karar: **desen değişikliği**, yukarıdaki Elbow Cap.
+
+Kaydedilen sonuçlar aynı poz testiyle ölçüldü (tek model): elle 280 üçgen 2,12; araç, eski desen 10 ring ile 368 üçgen 1,43; aynı loop'lar arasında 6 + Elbow Cap 296 üçgen 1,70. Elle yapılanda 4 üçgen ve iki 6'lı kutup vardı. Süre ve tıklama sayılmadı; plan 3 sanatçıydı, 1 yapıldı.
 
 ## Kaynaklar
 
