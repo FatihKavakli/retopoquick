@@ -81,7 +81,7 @@
         <ol class="steps">
           <li><div class="en">In Blender, open <b>Edit › Preferences</b>.</div><div class="tr">Blender'da <b>Edit › Preferences</b> menüsünü aç.</div></li>
           <li><div class="en">Go to <b>Get Extensions</b>. Open the small arrow menu at the top right.</div><div class="tr"><b>Get Extensions</b> sekmesine geç. Sağ üstteki küçük ok menüsünü aç.</div></li>
-          <li><div class="en">Choose <b>Install from Disk…</b> and pick <code>RetopoQuick_1.0.0.zip</code>.</div><div class="tr"><b>Install from Disk…</b> seç ve <code>RetopoQuick_1.0.0.zip</code> dosyasını göster.</div></li>
+          <li><div class="en">Choose <b>Install from Disk…</b> and pick the RetopoQuick zip file. Do not unzip it.</div><div class="tr"><b>Install from Disk…</b> seç ve RetopoQuick zip dosyasını göster. Zip'i açma.</div></li>
           <li><div class="en">Make sure the RetopoQuick box is ticked. That's it.</div><div class="tr">RetopoQuick kutusunun işaretli olduğunu kontrol et. Hepsi bu.</div></li>
         </ol>
         <figure class="media" data-file="media/01-install.png" data-w="1280" data-h="667">
@@ -109,17 +109,17 @@
         </figure>
       </div>
       <div class="media-row">
-        <figure class="media" data-file="media/03-toolbar.png" data-w="466" data-h="268">
-          <span class="en" data-desc>The seven RetopoQuick tools in the toolbar.</span>
-          <span class="tr" data-desc>Araç çubuğundaki yedi RetopoQuick aracı.</span>
+        <figure class="media" data-file="media/03-toolbar.png" data-w="466" data-h="292">
+          <span class="en" data-desc>The eight RetopoQuick tools in the toolbar.</span>
+          <span class="tr" data-desc>Araç çubuğundaki sekiz RetopoQuick aracı.</span>
         </figure>
         <figure class="media" data-file="media/04-sidebar.png" data-w="890" data-h="596">
           <span class="en" data-desc>Settings: press N, open the Tool tab, find the RetopoQuick panel.</span>
           <span class="tr" data-desc>Ayarlar: N'ye bas, Tool sekmesini aç, RetopoQuick panelini bul.</span>
         </figure>
       </div>
-      <p class="note en">The main settings of the active tool are in the bar above the 3D view. All of them are in the sidebar: press <kbd>N</kbd>, then open the <b>Tool</b> tab. The status bar at the bottom of Blender always shows the keys you can use right now.</p>
-      <p class="note tr">Seçili aracın temel ayarları 3D görünümün üstündeki çubuktadır. Hepsi yan paneldedir: <kbd>N</kbd>'ye bas, sonra <b>Tool</b> sekmesini aç. Blender'ın altındaki durum çubuğu, o an kullanabileceğin tuşları her zaman gösterir.</p>
+      <p class="note en">The main settings of the active tool are in the bar at the bottom of the 3D view: click an icon to pick a mode, drag a number or click its arrows to change it. All settings are in the sidebar: press <kbd>N</kbd>, then open the <b>Tool</b> tab. The status bar at the bottom of Blender always shows the keys you can use right now.</p>
+      <p class="note tr">Seçili aracın temel ayarları 3D görünümün altındaki çubuktadır: mod seçmek için ikona tıkla, sayıyı değiştirmek için sürükle ya da oklarına tıkla. Bütün ayarlar yan paneldedir: <kbd>N</kbd>'ye bas, sonra <b>Tool</b> sekmesini aç. Blender'ın altındaki durum çubuğu, o an kullanabileceğin tuşları her zaman gösterir.</p>
     </section>
 
     <!-- ============================================================ tools -->
@@ -372,18 +372,18 @@
 
         <article class="tool" id="anatomy">
           <div class="tool-head"><img class="tool-icon" src="icons/anatomy.png" alt="" width="44" height="44"><h3>Anatomy</h3>
-            <p class="what en">Click an elbow and get a ready sleeve of quads with extra loops on the outer side. Adjust it with handles, then make the mesh.</p>
-            <p class="what tr">Dirseğe tıkla; dış tarafında ek halkaları olan hazır bir dörtgen kılıf çıksın. Tutamaçlarla ayarla, sonra mesh yap.</p></div>
+            <p class="what en">Click an elbow or a knee and get a ready sleeve of quads with a ring of quads around the tip. Your own topology can be a preset too.</p>
+            <p class="what tr">Dirseğe ya da dize tıkla; ucunu saran bir halkası olan hazır bir dörtgen kılıf çıksın. Kendi topolojin de preset olabilir.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/26-anatomy.png" data-w="1087" data-h="735">
-              <span class="en" data-desc>The preview on an elbow with its handles.</span>
-              <span class="tr" data-desc>Dirsek üzerinde önizleme ve tutamaçları.</span>
+            <figure class="media" data-file="media/26-anatomy.mp4" data-w="1280" data-h="720">
+              <span class="en" data-desc>Click the elbow, drag the ends, add a ring, press Enter.</span>
+              <span class="tr" data-desc>Dirseğe tıkla, uçları sürükle, bir halka ekle, Enter bas.</span>
             </figure>
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
               <ul class="do">
-                <li class="en">Click the elbow on the high-poly model. A preview with handles appears.</li><li class="tr">High-poly modelde dirseğe tıkla. Tutamaçlı bir önizleme çıkar.</li>
-                <li class="en">Drag the handles until the ends, the bend and the extra loops sit right.</li><li class="tr">Uçlar, büküm ve ek halkalar yerine oturana kadar tutamaçları sürükle.</li>
+                <li class="en">Pick Elbow or Knee in the bar at the bottom of the view, then click the joint on the high-poly model. A preview with handles appears.</li><li class="tr">Görünümün altındaki çubukta Elbow ya da Knee seç, sonra high-poly modelde ekleme tıkla. Tutamaçlı bir önizleme çıkar.</li>
+                <li class="en">Drag the handles until the ends, the bend and the cap sit right.</li><li class="tr">Uçlar, büküm ve kapak yerine oturana kadar tutamaçları sürükle.</li>
                 <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
@@ -397,6 +397,21 @@
                 <tr><td><kbd>Enter</kbd></td><td><span class="en">Make the mesh; without a preview: use the selected faces</span><span class="tr">Mesh yap; önizleme yokken: seçili yüzleri kullan</span></td></tr>
                 <tr><td><kbd>Esc</kbd></td><td><span class="en">Take the preview away</span><span class="tr">Önizlemeyi kaldır</span></td></tr>
               </tbody></table>
+            </div>
+          </div>
+          <div class="tool-body" style="padding-top:0">
+            <figure class="media" data-file="media/27-anatomy-preset.mp4" data-w="1280" data-h="720">
+              <span class="en" data-desc>A preset of your own: click its name in the bar, click the eye, drag the points, add a loop.</span>
+              <span class="tr" data-desc>Kendi preset'in: çubukta adına tıkla, göze tıkla, noktaları sürükle, bir halka ekle.</span>
+            </figure>
+            <div>
+              <h4><span class="en">Your own presets</span><span class="tr">Kendi preset'lerin</span></h4>
+              <ul class="do">
+                <li class="en">Model a topology once, select its faces and press <b>New From Faces</b> in the sidebar under <b>My Presets</b>.</li><li class="tr">Bir topolojiyi bir kez modelle, yüzlerini seç ve yan panelde <b>My Presets</b> altında <b>New From Faces</b> bas.</li>
+                <li class="en">Choose what you can set later: points to drag and loops to count.</li><li class="tr">Sonradan neyi ayarlayacağını belirle: sürüklenecek noktalar ve sayısı değişecek halkalar.</li>
+                <li class="en">Its name is now in the bar, in every file. Click it, then the place on the model.</li><li class="tr">Adı artık her dosyada çubukta durur. Önce ona, sonra modeldeki yere tıkla.</li>
+              </ul>
+              <p><a href="anatomy.html#presets"><span class="en">Step by step ›</span><span class="tr">Adım adım ›</span></a></p>
             </div>
           </div>
           <p class="more"><a href="anatomy.html"><span class="en">In depth: every key, setting and detail ›</span><span class="tr">Derinlemesine: her tuş, ayar ve ayrıntı ›</span></a></p>
@@ -416,6 +431,7 @@
         <tr><td><kbd>Alt</kbd><span class="plus">+</span><kbd>Click</kbd></td><td><span class="en">Select an edge loop (Blender)</span><span class="tr">Kenar halkası seç (Blender)</span></td></tr>
         <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>R</kbd></td><td><span class="en">Add an edge loop and slide it (all tools except Contour)</span><span class="tr">Kenar halkası ekle ve kaydır (Contour hariç tüm araçlar)</span></td></tr>
         <tr><td><kbd>G</kbd></td><td><span class="en">Move the selection</span><span class="tr">Seçimi taşı</span></td></tr>
+        <tr><td><kbd>R</kbd></td><td><span class="en">Hold: the tool ring to switch tools</span><span class="tr">Basılı tut: araç değiştirmek için araç halkası</span></td></tr>
         <tr><td><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Z</kbd></td><td><span class="en">Undo (Blender)</span><span class="tr">Geri al (Blender)</span></td></tr>
       </tbody></table>
     </section>

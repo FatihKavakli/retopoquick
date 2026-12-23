@@ -14,7 +14,7 @@ RetopoQuick is based on [RetopoFlow](https://github.com/CGCookie/retopoflow) 3.4
 
 | Group | Tools |
 | --- | --- |
-| Create | Draw, Build, Trace, Contour, Patch, Smart Fill |
+| Create | Draw, Build, Trace, Contour, Patch, Smart Fill, Anatomy (Elbow, Knee and presets of your own) |
 | Edit | Sculpt, Relax, Cut, Curve, Loops, Select |
 | Topology (Edit Mode menu) | Even, Diamond, Twist, Curve Edit, Flow Rotate, Auto Fill |
 | Analysis | Repair, Topology Health |
@@ -25,16 +25,16 @@ Former RetopoFlow names: Draw = PolyPen, Build = PolyStrips, Trace = Strokes, Co
 
 ## Requirements
 
-Blender 3.6 or later (tested with Blender 5.3).
+Blender 4.2 or later (tested with Blender 5.3).
 
 
 ## Installing
 
-1. Open Blender, go to Edit > Preferences > Add-ons > Install.
-2. Select the RetopoQuick zip file (do not unzip it) and press Install.
-3. Enable the add-on: `3D View: RetopoQuick`.
+1. Open Blender, go to Edit > Preferences > Get Extensions > the arrow menu at the top right > Install from Disk.
+2. Select the RetopoQuick zip file (do not unzip it). RetopoQuick turns on by itself.
 
-To update, remove the old version, restart Blender, then install the new zip.
+To update, install the new zip the same way. Blender replaces the add-on's folder, so the settings start from the defaults again;
+your Anatomy presets (`RetopoQuick_anatomy` in Blender's user data) stay.
 Settings are saved in `RetopoQuick_options.json` and custom keymaps in `RetopoQuick_keymaps.json`. Settings saved under the earlier names (`RetopoFlow_options.json`, `RetopoFlow_keymaps.json`) are copied to the new names the first time; the old files are left as they are.
 
 Blender shortcuts that you assigned yourself to the earlier operator ids (`cgcookie.retopoflow_*`) need to be assigned again: the operators are now `retopoquick.*`.
@@ -45,7 +45,7 @@ Blender shortcuts that you assigned yourself to the earlier operator ids (`cgcoo
 | Folder | Contents |
 | --- | --- |
 | `core/` | the tool context (`context.py`) and its parts, the tool and widget base classes |
-| `tools/` | one folder per tool: `draw`, `build`, `trace`, `contour`, `patch`, `sculpt`, `relax`, `knife`, `select` |
+| `tools/` | one folder per tool: `draw`, `build`, `trace`, `contour`, `patch`, `sculpt`, `relax`, `anatomy`, `knife`, `select` |
 | `geometry/` | mesh data and the shared mesh cores (no UI, no drawing) |
 | `widgets/` | the tools' viewport widgets |
 | `ui/` | toolbar tools and Properties panels |
@@ -89,7 +89,8 @@ RetopoQuick problems to RetopoQuick, not to the RetopoFlow team.
   undo stack are gone.
 - **Tools reworked and renamed:** Draw (PolyPen), Build (PolyStrips), Trace (Strokes), Contour
   (Contours), Patch (Patches, with a new patch solver), Sculpt (Tweak), Relax; plus new ones: Smart
-  Fill, Curve handles, Loops, Auto Fill, Even, Diamond, Twist, Curve Edit, Flow Rotate.
+  Fill, Curve handles, Loops, Auto Fill, Even, Diamond, Twist, Curve Edit, Flow Rotate, and Anatomy
+  (ready elbow and knee topology, and presets you model yourself).
 - **Mesh and topology:** a central mesh operation layer, Repair (mesh cleanup), Topology Health
   (n-gon / triangle / pole display), symmetry that works with the Mirror modifier.
 - **Snapping and source queries** rewritten for dense source meshes (BVH based), with the

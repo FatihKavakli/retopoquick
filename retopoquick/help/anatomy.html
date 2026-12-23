@@ -60,9 +60,9 @@
             <p class="what en">Click an elbow or a knee and get a ready sleeve of quads with a ring of quads around the tip. Adjust it with handles, then make the mesh.</p>
             <p class="what tr">Dirseğe ya da dize tıkla; ucunu saran bir halkası olan hazır bir dörtgen kılıf çıksın. Tutamaçlarla ayarla, sonra mesh yap.</p></div>
           <div class="tool-body">
-            <figure class="media" data-file="media/26-anatomy.png" data-w="1087" data-h="735">
-              <span class="en" data-desc>The preview on an elbow with its handles.</span>
-              <span class="tr" data-desc>Dirsek üzerinde önizleme ve tutamaçları.</span>
+            <figure class="media" data-file="media/26-anatomy.mp4" data-w="1280" data-h="720">
+              <span class="en" data-desc>Click the elbow, drag the ends, add a ring, press Enter.</span>
+              <span class="tr" data-desc>Dirseğe tıkla, uçları sürükle, bir halka ekle, Enter bas.</span>
             </figure>
             <div>
               <h4><span class="en">How</span><span class="tr">Nasıl</span></h4>
@@ -70,6 +70,7 @@
                 <li class="en">Pick Elbow or Knee under Joint and click it on the high-poly model. A preview with handles appears.</li><li class="tr">Joint'ten Elbow ya da Knee seç ve high-poly modelde o ekleme tıkla. Tutamaçlı bir önizleme çıkar.</li>
                 <li class="en">Drag the handles until the ends, the bend and the cap sit right.</li><li class="tr">Uçlar, büküm ve kapak yerine oturana kadar tutamaçları sürükle.</li>
                 <li class="en">Press <kbd>Enter</kbd> to make the mesh.</li><li class="tr">Mesh için <kbd>Enter</kbd> bas.</li>
+                <li class="en">Your own topology can be a preset too: see <a href="#presets">Your own presets</a>.</li><li class="tr">Kendi topolojin de preset olabilir: <a href="#presets">Kendi preset'lerin</a>.</li>
               </ul>
               <h4><span class="en">Keys</span><span class="tr">Tuşlar</span></h4>
               <table class="keys"><tbody>
@@ -96,6 +97,26 @@
           <tr><td><b>Ring</b></td><td><span class="en">Turns the side that gets the cap or the extra loops around the limb.</span><span class="tr">Kapağın ya da ek halkaların geleceği tarafı uzvun çevresinde döndürür.</span></td></tr>
           <tr><td><b>Arrow</b></td><td><span class="en">How far the bend and its extra loops spread along the limb.</span><span class="tr">Bükümün ve ek halkaların uzuv boyunca ne kadar yayıldığı.</span></td></tr>
         </tbody></table>
+        <h2 id="presets"><span class="en">Your own presets</span><span class="tr">Kendi preset'lerin</span></h2>
+        <p class="en">Model a topology once, place it as often as you like. Presets sit in the bar next to Elbow and Knee, in every file. Open <kbd>N</kbd> › <b>Tool</b> › <b>My Presets</b>.</p>
+        <p class="tr">Bir topolojiyi bir kez modelle, istediğin kadar yerleştir. Preset'ler her dosyada alt barda Elbow ve Knee'nin yanında durur. <kbd>N</kbd> › <b>Tool</b> › <b>My Presets</b> bölümünü aç.</p>
+        <figure class="media" data-file="media/27-anatomy-preset.mp4" data-w="1280" data-h="720">
+          <span class="en" data-desc>Click the preset in the bar, click the eye, drag the points, add a loop, press Enter.</span>
+          <span class="tr" data-desc>Çubukta preset'e tıkla, göze tıkla, noktaları sürükle, bir halka ekle, Enter bas.</span>
+        </figure>
+        <ol class="do">
+          <li class="en">Model the faces in Edit Mode, select them and press <b>New From Faces</b>. The name appears in the bar.</li><li class="tr">Yüzleri Edit Mode'da modelle, seç ve <b>New From Faces</b> bas. Adı alt bara gelir.</li>
+          <li class="en">Select the vertices you want to drag later and press <b>Add Points</b>.</li><li class="tr">Sonradan sürüklemek istediğin vertexleri seç ve <b>Add Points</b> bas.</li>
+          <li class="en">Select one edge, or edges in a row, that go across the loops and press <b>Add Loop Count</b>. The number appears in the bar.</li><li class="tr">Halkaların arasından geçen bir kenarı ya da art arda kenarları seç ve <b>Add Loop Count</b> bas. Sayı alt bara gelir.</li>
+          <li class="en">Click the preset in the bar, then the place on the high-poly model. Drag the points, set the numbers and press <kbd>Enter</kbd>.</li><li class="tr">Alt barda preset'e, sonra high-poly modelde yerine tıkla. Noktaları sürükle, sayıları ayarla ve <kbd>Enter</kbd> bas.</li>
+        </ol>
+        <table class="settings"><tbody>
+          <tr><td><b>Tube or patch</b></td><td><span class="en">Faces that go all the way around, with two open ends, wrap a limb. Everything else is laid on the surface where you click, such as a ring around an eye.</span><span class="tr">Çepeçevre dönen ve iki ucu açık yüzler uzvu sarar. Diğer her şekil tıkladığın yüzeye serilir, örneğin göz çevresindeki halka.</span></td></tr>
+          <tr><td><b>Loop count</b></td><td><span class="en"><kbd>Alt</kbd> + <kbd>Wheel</kbd> changes the first number, <kbd>Shift</kbd> + <kbd>Wheel</kbd> the second. At most 4 in a preset.</span><span class="tr"><kbd>Alt</kbd> + <kbd>Wheel</kbd> ilk sayıyı, <kbd>Shift</kbd> + <kbd>Wheel</kbd> ikincisini değiştirir. Bir preset'te en çok 4 sayı olur.</span></td></tr>
+          <tr><td><b>Joining</b></td><td><span class="en">The ends of a tube and the outer border of a patch are joined to an open loop near them. Holes inside a patch stay open.</span><span class="tr">Tüpün uçları ve parçanın dış kenarı yakındaki açık halkaya bağlanır. Parçanın içindeki delikler açık kalır.</span></td></tr>
+          <tr><td><b>Edit / Update</b></td><td><span class="en">Edit puts the faces of the preset back into the mesh, selected. Change them and press Update. Update asks first, because it replaces the shape in the preset.</span><span class="tr">Edit, preset'in yüzlerini seçili olarak mesh'e geri koyar. Değiştir ve Update'e bas. Update önce sorar, çünkü preset'teki şeklin yerine geçer.</span></td></tr>
+          <tr><td><b>Open Folder</b></td><td><span class="en">Every preset is one file. Copy it to share it.</span><span class="tr">Her preset bir dosyadır. Paylaşmak için kopyala.</span></td></tr>
+        </tbody></table>
         <h2><span class="en">Tips</span><span class="tr">İpuçları</span></h2>
         <ul class="do">
           <li class="en">No rig is needed: the tool only looks at the surface.</li><li class="tr">Rig gerekmez: araç sadece yüzeye bakar.</li>
@@ -106,10 +127,10 @@
           <li class="en">The preview is saved with the object and follows Undo; Undo after Enter brings it back.</li><li class="tr">Önizleme objeyle kaydedilir ve Geri Al ile birlikte gider; Enter sonrası Geri Al onu geri getirir.</li>
         </ul>
         <h2><span class="en">Settings</span><span class="tr">Ayarlar</span></h2>
-        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bar above the 3D view.</p>
-        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün üstündeki çubukta da var.</p>
+        <p class="en">Press <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b> to see all of them. The ones marked <span class="badge">header</span> are also in the bars at the bottom of the 3D view and above it.</p>
+        <p class="tr">Hepsini görmek için <kbd>N</kbd> › <b>Tool</b> › <b>RetopoQuick</b>. <span class="badge">üst çubuk</span> işaretliler 3D görünümün altındaki ve üstündeki çubukta da var.</p>
         <table class="settings"><tbody>
-          <tr><td><b>Joint</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">The body part, elbow or knee. It decides the shape of the cap.</span><span class="tr">Vücut bölümü, dirsek ya da diz. Kapağın biçimini belirler.</span></td></tr>
+          <tr><td><b>Joint</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Elbow, Knee or one of your presets. It decides the shape.</span><span class="tr">Elbow, Knee ya da kendi preset'lerinden biri. Şekli belirler.</span></td></tr>
           <tr><td><b>Rings</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Rings from the upper to the lower end, on the side without extra loops.</span><span class="tr">Ek halka olmayan tarafta üst uçtan alt uca halka sayısı.</span> <span class="range">3 – 64</span></td></tr>
           <tr><td><b>Segments</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Vertices around the limb.</span><span class="tr">Uzvun çevresindeki vertex sayısı.</span> <span class="range">6 – 256</span></td></tr>
           <tr><td><b>Pattern</b> <span class="badge"><span class="en">header</span><span class="tr">üst çubuk</span></span></td><td><span class="en">Cap: a ring of quads around the tip of the elbow or the kneecap. Plain Rings: the same loops all around. 2 or 4 Extra Loops: more loops on one side of the joint.</span><span class="tr">Cap: dirsek ucunu ya da diz kapağını saran dörtgen halka. Plain Rings: her yanda aynı halkalar. 2 ya da 4 Extra Loops: eklemin bir tarafında ek halkalar.</span></td></tr>
@@ -125,6 +146,8 @@
           <tr><td><span class="en">No preview appears</span><span class="tr">Önizleme çıkmıyor</span></td><td><span class="en">The place has no closed round section there. Click nearer to the middle of the joint, or add a place with Shift + click.</span><span class="tr">O yerde kapalı, yuvarlak bir kesit yok. Eklemin ortasına daha yakın tıkla ya da Shift + tıkla ile bir yer ekle.</span></td></tr>
           <tr><td><span class="en">The preview is red</span><span class="tr">Önizleme kırmızı</span></td><td><span class="en">The text beside it says why. Move the ends away from the body or the hand, or change the number of rings.</span><span class="tr">Yanındaki yazı nedenini söyler. Uçları gövdeden ya da elden uzaklaştır ya da halka sayısını değiştir.</span></td></tr>
           <tr><td><span class="en">The new part is not joined to the rest</span><span class="tr">Yeni parça ağın kalanına bağlı değil</span></td><td><span class="en">Only an open border that runs all the way around the limb is joined, at most one limb thickness away from the end. Move the end closer to it.</span><span class="tr">Sadece uzvu tam saran bir açık halka bağlanır, uca en fazla bir uzuv kalınlığı uzakta. Ucu ona yaklaştır.</span></td></tr>
+          <tr><td><span class="en">A preset cannot be made</span><span class="tr">Preset oluşmuyor</span></td><td><span class="en">The message says why. The faces must be one piece, with at most two faces on an edge and at most 5000 vertices.</span><span class="tr">Mesaj nedenini söyler. Yüzler tek parça olmalı, bir kenarda en çok iki yüz ve toplamda en çok 5000 vertex bulunmalı.</span></td></tr>
+          <tr><td><span class="en">Points or counts cannot be added</span><span class="tr">Nokta ya da sayı eklenmiyor</span></td><td><span class="en">The selection must be on the mesh the preset was made of. Press Edit to get it back; after a change press Update first. A count needs quads all along its loops.</span><span class="tr">Seçim, preset'in yapıldığı mesh üzerinde olmalı. Geri getirmek için Edit bas; değişiklikten sonra önce Update bas. Sayı için halkalar boyunca yüzler dörtgen olmalı.</span></td></tr>
           <tr><td><span class="en">A sharp bend looks uneven</span><span class="tr">Keskin büküm düzensiz görünüyor</span></td><td><span class="en">Bends over about 90° are weak. Make the zone wider, or even the result out with Relax.</span><span class="tr">Yaklaşık 90° üstü bükümler zayıf. Bölgeyi genişlet ya da sonucu Relax ile düzelt.</span></td></tr>
         </tbody></table>
         <!-- /deep -->
