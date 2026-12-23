@@ -171,6 +171,13 @@ def driver():
     ev('MOUSEMOVE', 'NOTHING', P(2.6, 1.5)); yield 0.2
     yield from key('EQUAL', P(2.6, 1.5))
     record('= adds a segment to the rings', guides().guides[0].count == n + 1, {'count': guides().guides[0].count})
+    n = [tool().guide_rings]
+    for kind in ('EQUAL', 'MINUS', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'):
+        ev(kind, 'PRESS', P(2.6, 1.5), alt=True); yield 0.1
+        if 'WHEEL' not in kind: ev(kind, 'RELEASE', P(2.6, 1.5), alt=True)
+        yield 0.2
+        n.append(tool().guide_rings)
+    record('Alt = / - and Alt Wheel change the number of rings', n[1] > n[0] and n[2] < n[1] and n[3] > n[2] and n[4] < n[3], {'rings': n})
     with bpy.context.temp_override(**ov()):
         s = bpy.context.window_manager.retopoquick
         s.s_Contours_guide_rings = 9

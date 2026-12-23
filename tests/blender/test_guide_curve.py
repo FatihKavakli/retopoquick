@@ -76,6 +76,24 @@ class TestGuideCurve(unittest.TestCase):
         for rings in (2, 7, 33):
             self.assertEqual(len(G().stations(line, G().spacing_for(line, rings))), rings)
 
+    def test_every_step_changes_the_ring_count(self):
+        '''Even spans skip numbers: a step of one still has to get past them, up and down.'''
+        for points in ([(0, 0, 0), (0, 0, 1), (0, 0, 2)], [(0, 0, i) for i in range(5)], S_CURVE):
+            for closed in (False, True):
+                for adaptive in (0.0, 1.0):
+                    curve = G().evaluate(points, closed=closed)
+                    count = lambda s: len(G().stations(curve, s, adaptive=adaptive))
+                    n = count(G().spacing_for(curve, 1, adaptive))
+                    seen = [n]
+                    for _ in range(8):
+                        n = count(G().spacing_for(curve, n + 1, adaptive, n))
+                        self.assertGreater(n, seen[-1])
+                        seen.append(n)
+                    for _ in range(8):
+                        m = count(G().spacing_for(curve, n - 1, adaptive, n))
+                        self.assertLess(m, n)
+                        n = m
+
     def test_adaptive_is_denser_in_the_bend(self):
         curve = G().evaluate([(0, 0, 0), (0, 0, 3), (0.4, 0, 3.6), (1, 0, 4), (4, 0, 4)])
         plain, dense = (G().stations(curve, 0.25, adaptive=a) for a in (0.0, 1.0))

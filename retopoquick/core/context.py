@@ -957,7 +957,7 @@ TOOL_ACTIONS = {
                    'confirm', 'confirm quick', 'delete', 'cancel', 'draw loop cut'],                      # (the pen of Snapped: Enter / Space, Backspace, Esc)
     'Strokes':    COUNT + BRUSH + ['pie menu alt0', 'draw loop cut', 'cancel', 'confirm',
                                    'increase width', 'decrease width'],                         # span mode; Alt Scroll: shift a bridge
-    'Contours':   COUNT + ['rotate plane', 'rotate screen', 'fill', 'cancel', 'confirm'],
+    'Contours':   COUNT + ['increase width', 'decrease width', 'rotate plane', 'rotate screen', 'fill', 'cancel', 'confirm'],   # Alt Scroll: rings of the guide curve
     'Patches':    COUNT + ['fill', 'strategy next', 'strategy prev', 'patch smooth more', 'patch smooth less',
                            'patch flow next', 'patch flow prev', 'increase width', 'decrease width', 'cancel',
                            'draw loop cut', 'confirm'],

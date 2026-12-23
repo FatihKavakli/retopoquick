@@ -249,15 +249,16 @@ def _density(curve, spacing, adaptive):
     return weights, [_span_rings(w, spacing) for w in weights]
 
 
-def spacing_for(curve, rings, adaptive=0.0):
-    '''The spacing which gives `rings` rings, or the nearest reachable number (one per control point).'''
+def spacing_for(curve, rings, adaptive=0.0, now=0):
+    '''The spacing which gives `rings` rings, or the next reachable number below; above it if that is no step up from `now`.'''
     extra = 0 if curve.closed else 1
+    count = lambda spacing: sum(_density(curve, spacing, adaptive)[1]) + extra
     lo, hi = curve.length / MAX_RINGS, curve.length * MAX_WEIGHT
     for _ in range(40):
         mid = (lo + hi) / 2
-        if sum(_density(curve, mid, adaptive)[1]) + extra > rings: lo = mid
+        if count(mid) > rings: lo = mid
         else: hi = mid
-    return hi
+    return lo if rings > now and count(hi) <= now else hi
 
 
 def stations(curve, spacing, *, adaptive=0.0, axis=None):

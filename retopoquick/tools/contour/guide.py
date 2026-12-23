@@ -90,8 +90,9 @@ def _settle():
         more = tool.guide_settle_step()
     except ReferenceError:
         return None
+    if more: return 0.0
     rq.redraw_view()
-    return 0.0 if more else None
+    return None
 
 
 class Contour_Guide:
@@ -182,7 +183,7 @@ class Contour_Guide:
     def guide_rings(self, rings):
         guide = self.guide
         if guide is None or len(guide.points) < 2: return
-        world = guide_curve.spacing_for(self._guide_curve(guide), rings, guide.adaptive)
+        world = guide_curve.spacing_for(self._guide_curve(guide), rings, guide.adaptive, self.guide_rings)
         self.guide_change(spacing=world / self._guide_scale())
 
     @property
@@ -275,7 +276,7 @@ class Contour_Guide:
         if self.guide is None: return '{{insert}} Start a guide curve inside the source, or edit the curve under the mouse'
         if self.guide_hover and self.guide_hover[0] == 'point': return '{{action}} Move point\t{{curve handle remove}} Remove point'
         return ('{{insert}} Add point\t{{curve handle insert}} Insert on the curve\t{{increase count}} More segments\t'
-                '{{decrease count}} Fewer segments\t{{confirm}} Apply\t{{cancel}} Put aside')
+                '{{decrease count}} Fewer segments\t{{increase width}} More rings\t{{decrease width}} Fewer rings\t{{confirm}} Apply\t{{cancel}} Put aside')
 
     def panel_state(self, name):
         '''(shown, enabled) of a value or an action in the sidebar.'''
@@ -343,6 +344,10 @@ class Contour_Guide:
                 return True
             if actions.pressed('cancel'):
                 self.guide_new()
+                return True
+        for action, step in (('increase width', 1), ('decrease width', -1)):
+            if actions.pressed(action):
+                self.guide_rings += step
                 return True
         if not self.loops_data and not self.strings_data:
             for action, step in (('increase count', 1), ('decrease count', -1)):
@@ -578,13 +583,14 @@ class Contour_Guide:
         return self._guide_strip[1:]
 
     def guide_settle_step(self):
-        '''Cuts one missing exact section; whether more may be missing.'''
+        '''Cuts one missing exact section; whether more are missing.'''
         if not self._guide_missing: return False
         surface = self._ct_surface()
         key, st = self._guide_missing.pop(0)
         if surface is not None and key[0] == self._guide_method_key(): self._guide_remember(key, surface, st)
-        if not self._guide_missing: self._guide_strip = None
-        return True
+        if self._guide_missing: return True
+        self._guide_strip = None
+        return False
 
     # ------------------------------------------------------------------ drawing
 
