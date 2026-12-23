@@ -34,7 +34,7 @@ from ...lib.maths import Point, Point2D, Vec, Plane
 from ...geometry import mesh_ops
 from ...lib.debug import dprint
 from ...config.options import options
-from ...geometry import contour_ops
+from ...geometry import contour_ops, source_query
 
 from .utils import (
     Contour_Loop,
@@ -60,8 +60,9 @@ class Contour_Ops:
         key = tuple(source_arrays_key(rfs.obj) for rfs in srcs)
         cached = Contour_Ops._ct_surface_shared
         if cached and cached[0] == key: return cached[1]
-        parts = [source_arrays(rfs.obj)[:2] for rfs in srcs]
-        surface = contour_ops.Surface.from_parts(parts) if parts else None
+        parts = [source_arrays(rfs.obj, normals=False)[:2] for rfs in srcs]
+        bvh = source_query.shared_bvh([rfs.obj for rfs in srcs])       # (built already, for snapping)
+        surface = contour_ops.Surface.from_parts(parts, bvh) if parts else None
         Contour_Ops._ct_surface_shared = (key, surface)
         return surface
 

@@ -41,21 +41,6 @@ MIRRORED_SIDE = {'x': -1.0, 'y': 1.0, 'z': -1.0}
 AXES = ('x', 'y', 'z')
 
 
-def mesh_arrays(mesh, matrix_world):
-    '''(V world float64 (n,3), T int (m,3), N unit triangle normals world (m,3)) of a Mesh.'''
-    mesh.calc_loop_triangles()
-    nv, nt = len(mesh.vertices), len(mesh.loop_triangles)
-    co = np.empty(nv * 3, dtype=np.float64)
-    mesh.vertices.foreach_get('co', co)
-    co = co.reshape(nv, 3)
-    tri = np.empty(nt * 3, dtype=np.int64)
-    mesh.loop_triangles.foreach_get('vertices', tri)
-    tri = tri.reshape(nt, 3)
-    M = np.array(matrix_world, dtype=np.float64)
-    V = co @ M[:3, :3].T + M[:3, 3]
-    return V, tri, triangle_normals(V, tri)
-
-
 def triangle_normals(V, T):
     if len(T) == 0: return np.zeros((0, 3))
     a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]

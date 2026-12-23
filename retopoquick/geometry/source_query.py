@@ -416,6 +416,51 @@ def uninstall_all():
 
 # ----------------------------------------------------------------------------- queries
 
+class WorldBVH:
+    '''Object-space BVHs of similarity-transformed sources, asked in world space like one BVHTree.'''
+
+    def __init__(self, parts):
+        '''parts: [(bvh, matrix_world)]'''
+        self._parts = []
+        for bvh, m in parts:
+            m3 = m.to_3x3()
+            facing = m3 if m3.determinant() > 0 else m3 * -1.0          # (the winding's normal, also when mirrored)
+            self._parts.append((bvh, m.copy(), m.inverted(), facing, m3.col[0].length))
+
+    def ray_cast(self, origin, direction, max_dist=1.0e30):
+        '''Like BVHTree.ray_cast; the index is the polygon's in its own source.'''
+        best = (None, None, None, None)
+        for bvh, m, inv, facing, scale in self._parts:
+            hit = bvh.ray_cast(inv @ origin, inv.to_3x3() @ direction, max_dist / scale)
+            best = self._nearer(best, hit, origin, m, facing)
+        return best
+
+    def find_nearest(self, point, max_dist=1.0e30):
+        '''Like BVHTree.find_nearest; the index is the polygon's in its own source.'''
+        best = (None, None, None, None)
+        for bvh, m, inv, facing, scale in self._parts:
+            best = self._nearer(best, bvh.find_nearest(inv @ point, max_dist / scale), point, m, facing)
+        return best
+
+    @staticmethod
+    def _nearer(best, hit, origin, m, facing):
+        if hit[0] is None: return best
+        p = m @ hit[0]
+        dist = (p - origin).length
+        if best[0] is not None and best[3] <= dist: return best
+        return p, (facing @ hit[1]).normalized(), hit[2], dist
+
+
+def shared_bvh(objects, depsgraph=None, cache=None):
+    '''The cached BVHs of the sources as one world-space BVH, or None when a transform rules it out
+    (non-uniform scale: the nearest point differs between the spaces).'''
+    depsgraph = depsgraph or bpy.context.evaluated_depsgraph_get()
+    parts = [((cache or CACHE).get(o, depsgraph).bvh, o.matrix_world) for o in objects]
+    if len(parts) == 1 and parts[0][1] == Matrix.Identity(4): return parts[0][0]
+    if not parts or not all(_is_similarity(m.to_3x3()) for _, m in parts): return None
+    return WorldBVH(parts)
+
+
 class SourceIndex:
     '''
     World-space queries against a set of source objects.

@@ -32,7 +32,8 @@ class TestMirrorVizGeometry(unittest.TestCase):
         bpy.data.meshes.remove(self.me)
 
     def arrays(self, M=Matrix.Identity(4)):
-        return MV().mesh_arrays(self.me, M)
+        V, T = rf_headless.module('geometry.contour_ops').mesh_arrays(self.me, M)
+        return V, T, MV().triangle_normals(V, T)
 
     def test_arrays_world_space(self):
         V, T, N = self.arrays(Matrix.Translation((5, 0, 0)))

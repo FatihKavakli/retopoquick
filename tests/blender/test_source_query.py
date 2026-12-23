@@ -305,5 +305,39 @@ class TestSourcesNeverModified(Scene):
         self.assertEqual([bl_mesh.fingerprint(o) for o in objs], before)
 
 
+class TestSharedBVH(Scene):
+    def test_answers_like_a_world_space_bvh(self):
+        turn = Matrix.Rotation(0.7, 4, Vector((1, 2, 3)).normalized())
+        cases = {
+            'identity': Matrix.Identity(4),
+            'similar': Matrix.Translation((1, -2, 0.5)) @ turn @ Matrix.Scale(2.5, 4),
+            'mirrored': Matrix.Translation((1, 0, 0)) @ turn @ Matrix.Scale(-1, 4, (1, 0, 0)),
+        }
+        contour = rf_headless.module('geometry.contour_ops')
+        for name, m in cases.items():
+            obj = self.fixture('sphere', 'src_shared_' + name, m)
+            V, T = contour.mesh_arrays(obj.data, m)
+            ref = BVHTree.FromPolygons(V.tolist(), T.tolist(), all_triangles=True)
+            got = sq().shared_bvh([obj], cache=self.cache)
+            centre, size = m.translation, m.to_scale().length
+            for k in range(12):
+                d = Vector((math.cos(k * 1.3), math.sin(k * 1.3), math.cos(k * 0.7))).normalized()
+                for a, b in ((got.ray_cast(centre + d * size * 3, -d), ref.ray_cast(centre + d * size * 3, -d)),
+                             (got.find_nearest(centre + d * size), ref.find_nearest(centre + d * size))):
+                    self.assertLess((a[0] - b[0]).length, 1e-3, name)
+                    self.assertGreater(a[1].dot(b[1]), 0.9, name)
+                    self.assertAlmostEqual(a[3], b[3], places=3, msg=name)
+            self.assertIsNone(got.find_nearest(centre + Vector((size * 9, 0, 0)), size)[0])
+
+    def test_nearest_of_two_sources_and_non_uniform_scale(self):
+        a = self.fixture('sphere', 'src_pair_a')
+        b = self.fixture('sphere', 'src_pair_b', Matrix.Translation((5, 0, 0)))
+        got = sq().shared_bvh([a, b], cache=self.cache)
+        self.assertAlmostEqual(got.ray_cast(Vector((10, 0, 0)), Vector((-1, 0, 0)))[0].x, 6.0, places=2)
+        self.assertAlmostEqual(got.find_nearest(Vector((-3, 0, 0)))[0].x, -1.0, places=2)
+        c = self.fixture('sphere', 'src_squashed', Matrix.Scale(2, 4, (0, 0, 1)))
+        self.assertIsNone(sq().shared_bvh([a, c], cache=self.cache))
+
+
 if __name__ == '__main__':
     unittest.main()

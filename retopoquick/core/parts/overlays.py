@@ -11,7 +11,7 @@ import gpu
 from mathutils import Vector
 
 from ...lib import gpustate
-from ...lib.drawing import CC_DRAW, CC_2D_POINTS, CC_2D_LINES, CC_2D_TRIANGLES
+from ...lib.drawing import CC_DRAW, CC_2D_POINTS
 from ...lib.globals import Globals
 from ...lib.hasher import Hasher
 from ...lib.maths import Point, Point2D
@@ -183,6 +183,19 @@ class RQContext_Overlays:
                     quad = [ l2w(Point((mx, my, 0))), l2w(Point((mx, My, 0))), l2w(Point((Mx, My, 0))), l2w(Point((Mx, my, 0))) ]
                     drawing.draw3D_triangles([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]], [b, b, b, b, b, b])
 
+    def _draw2D_batch(self, kind, points, color):
+        '''Many screen-space 'LINES' or 'TRIS' of one color in one draw call.'''
+        if not points or bpy.app.background: return
+        from gpu_extras.batch import batch_for_shader
+        shader = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR' if kind == 'LINES' else 'UNIFORM_COLOR')
+        batch = batch_for_shader(shader, kind, {'pos': [(p[0], p[1], 0.0) for p in points]})
+        shader.bind()
+        shader.uniform_float('color', color)
+        if kind == 'LINES':
+            shader.uniform_float('lineWidth', self.drawing.scale(1))
+            shader.uniform_float('viewportSize', self.drawing.get_screensize())
+        batch.draw(shader)
+
     def draw_patch_preview(self, pv, *, fill_alpha=0.2, line_alpha=1.0, point_size=4):
         """
         Topology that does not exist yet (Patch Solver preview data: points, faces, new, poles,
@@ -195,20 +208,17 @@ class RQContext_Overlays:
         line = (base[0], base[1], base[2], base[3] * line_alpha)
         fill = (base[0], base[1], base[2], base[3] * fill_alpha)
         odd = (1.0, 0.55, 0.1, 0.45 * max(line_alpha, fill_alpha * 2))      # triangles / n-gons: obvious
-        with Globals.drawing.draw(CC_2D_LINES) as draw:
-            draw.color(line)
-            for f in pv['faces']:
-                for k in range(len(f)):
-                    a, b = pts[f[k]], pts[f[(k + 1) % len(f)]]
-                    if a and b:
-                        draw.vertex(a); draw.vertex(b)
-        with Globals.drawing.draw(CC_2D_TRIANGLES) as draw:
-            for f in pv['faces']:
-                co = [pts[i] for i in f]
-                if not all(co): continue
-                draw.color(fill if len(f) == 4 else odd)
-                for k in range(1, len(co) - 1):
-                    draw.vertex(co[0]); draw.vertex(co[k]); draw.vertex(co[k + 1])
+        edges, quads, others = [], [], []
+        for f in pv['faces']:
+            co = [pts[i] for i in f]
+            for a, b in zip(co, co[1:] + co[:1]):
+                if a and b: edges += (a, b)
+            if not all(co): continue
+            tris = quads if len(f) == 4 else others
+            for a, b in zip(co[1:], co[2:]): tris += (co[0], a, b)
+        self._draw2D_batch('LINES', edges, line)
+        self._draw2D_batch('TRIS', quads, fill)
+        self._draw2D_batch('TRIS', others, odd)
         CC_DRAW.point_size(point_size)
         with Globals.drawing.draw(CC_2D_POINTS) as draw:
             draw.color(line)                          # the new vertices

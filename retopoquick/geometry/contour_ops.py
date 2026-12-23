@@ -57,6 +57,7 @@ from mathutils.bvhtree import BVHTree
 
 METHODS = ('WALK', 'SDF', 'FAST')
 PLACEMENTS = ('UNIFORM', 'CURVATURE')
+BLOCK = 256             # consecutive triangles sharing one bounding box (Surface.near_plane)
 
 
 class ContourError(ValueError):
@@ -69,11 +70,12 @@ def mesh_arrays(mesh, matrix_world):
     '''(V world (n,3) float64, T (m,3) int64) of a Mesh's loop triangles.'''
     mesh.calc_loop_triangles()
     nv, nt = len(mesh.vertices), len(mesh.loop_triangles)
-    co = np.empty(nv * 3, dtype=np.float64)
+    co = np.empty(nv * 3, dtype=np.float32)
     mesh.vertices.foreach_get('co', co)
-    co = co.reshape(nv, 3)
-    tri = np.empty(nt * 3, dtype=np.int64)
+    co = co.reshape(nv, 3).astype(np.float64)
+    tri = np.empty(nt * 3, dtype=np.int32)
     mesh.loop_triangles.foreach_get('vertices', tri)
+    tri = tri.astype(np.int64)
     M = np.array(matrix_world, dtype=np.float64)
     return co @ M[:3, :3].T + M[:3, 3], tri.reshape(nt, 3)
 
@@ -81,23 +83,25 @@ def mesh_arrays(mesh, matrix_world):
 class Surface:
     '''World-space triangles of the sources with a BVH (built once per session / transform).'''
 
-    def __init__(self, V, T):
+    def __init__(self, V, T, bvh=None):
+        '''bvh: a world-space BVH of the same surface, when there is one already.'''
         self.V = np.asarray(V, dtype=np.float64).reshape(-1, 3)
         self.T = np.asarray(T, dtype=np.int64).reshape(-1, 3)
-        self.bvh = BVHTree.FromPolygons(self.V.tolist(), self.T.tolist(), all_triangles=True)
+        self.bvh = bvh or BVHTree.FromPolygons(self.V.tolist(), self.T.tolist(), all_triangles=True)
         ext = self.V.max(axis=0) - self.V.min(axis=0) if len(self.V) else np.ones(3)
         self.size = float(np.linalg.norm(ext)) or 1.0
-        if len(self.T): self.tri_bounds()        # (once, with the surface: every section uses them)
+        self._blocks = self._block_bounds()
 
     @classmethod
-    def from_parts(cls, parts):
+    def from_parts(cls, parts, bvh=None):
         '''parts: iterable of (V, T) (each with its own vertex numbering).'''
         Vs, Ts, off = [], [], 0
         for V, T in parts:
             Vs.append(np.asarray(V, dtype=np.float64)); Ts.append(np.asarray(T, dtype=np.int64) + off)
             off += len(V)
         if not Vs: raise ContourError('no source surface')
-        return cls(np.concatenate(Vs), np.concatenate(Ts))
+        if len(Vs) == 1: return cls(Vs[0], Ts[0], bvh)
+        return cls(np.concatenate(Vs), np.concatenate(Ts), bvh)
 
     def raycast(self, o, d, max_dist=1.0e30):
         loc, nrm, idx, dist = self.bvh.ray_cast(Vector(o), Vector(d).normalized(), max_dist)
@@ -126,23 +130,26 @@ class Surface:
         loc, nrm, idx, dist = self.bvh.find_nearest(Vector(p))
         return None if loc is None else (loc, nrm, idx, dist)
 
-    def tri_bounds(self):
-        '''Bounding sphere (centre, radius) of every triangle, computed once (a plane can only
-        cross or come within r of a triangle whose sphere it comes within r of).'''
-        b = getattr(self, '_tri_bounds', None)
-        if b is None:
-            A, B, Cc = self.V[self.T[:, 0]], self.V[self.T[:, 1]], self.V[self.T[:, 2]]
-            C = (A + B + Cc) / 3.0
-            R = np.sqrt(np.maximum(np.maximum(((A - C) ** 2).sum(axis=1), ((B - C) ** 2).sum(axis=1)), ((Cc - C) ** 2).sum(axis=1)))
-            b = self._tri_bounds = (C, R)
-        return b
+    def _block_bounds(self):
+        '''Bounding box (centre, half size) of every BLOCK consecutive triangles: neighbours in a mesh
+        are mostly neighbours in space, so a plane reaches few blocks.'''
+        if not len(self.T): return np.zeros((0, 3)), np.zeros((0, 3))
+        starts = np.arange(0, len(self.T), BLOCK)
+        corners = [self.V[self.T[:, k]] for k in range(3)]
+        lo = np.minimum.reduce([np.minimum.reduceat(c, starts) for c in corners])
+        hi = np.maximum.reduce([np.maximum.reduceat(c, starts) for c in corners])
+        return (lo + hi) / 2, (hi - lo) / 2
 
     def near_plane(self, origin, normal, dist):
-        '''Indices of the triangles that may come within `dist` of the plane (a superset).'''
-        C, R = self.tri_bounds()
-        n = np.asarray(normal, dtype=np.float64)
-        d = (C - np.asarray(origin, dtype=np.float64)) @ n
-        return np.nonzero(np.abs(d) <= R + dist)[0]
+        '''Indices of the triangles that come within `dist` of the plane, in order.'''
+        centre, half = self._blocks
+        o, n = np.asarray(origin, dtype=np.float64), np.asarray(normal, dtype=np.float64)
+        blocks = np.nonzero(np.abs((centre - o) @ n) <= half @ np.abs(n) + dist)[0]
+        ids = (blocks[:, None] * BLOCK + np.arange(BLOCK)).ravel()
+        ids = ids[ids < len(self.T)]
+        many = len(ids) * 4 >= len(self.T)
+        d = ((self.V - o) @ n)[self.T[ids]] if many else (self.V[self.T[ids]] - o) @ n
+        return ids[(d.min(axis=1) <= dist) & (d.max(axis=1) >= -dist)]
 
     def slab(self, origin, normal, dist):
         '''The surface as seen from the plane (origin, normal), answering from the triangles within
@@ -194,7 +201,7 @@ def _crossing(surface, origin, normal):
     segments at each key. Raises ContourError when there are none.'''
     o, n = Vector(origin), Vector(normal).normalized()
     V, T = surface.V, surface.T
-    # only triangles whose bounding sphere reaches the plane can cross it (a triangle with a vertex
+    # only triangles that reach the plane can cross it (a triangle with a vertex
     # within the on-plane tolerance counts as crossing: the margin covers it); the plane distances
     # are needed at their vertices only
     cand = surface.near_plane(o, n, 2e-9 * surface.size)
@@ -202,8 +209,7 @@ def _crossing(surface, origin, normal):
     s = np.zeros(len(V))
     s[vs] = (V[vs] - np.asarray(o)) @ np.asarray(n)
     s[vs[np.abs(s[vs]) < 1e-9 * surface.size]] = 0.0          # on the plane: counts as + side
-    neg = s < 0
-    tn = neg[T[cand]]
+    tn = s[T[cand]] < 0
     cross = tn.any(axis=1) & ~tn.all(axis=1)
     ids = cand[cross]
     if len(ids) == 0: raise ContourError('the plane does not cross the surface')
@@ -213,7 +219,7 @@ def _crossing(surface, origin, normal):
     edges = []
     for p_, q_ in ((0, 1), (1, 2), (2, 0)):
         i, j = A[:, p_], A[:, q_]
-        hit = neg[i] != neg[j]
+        hit = (s[i] < 0) != (s[j] < 0)
         lo, hi = np.minimum(i, j), np.maximum(i, j)
         slo, shi = s[lo], s[hi]
         kind = np.where(slo == 0.0, 1, np.where(shi == 0.0, 2, 0))       # 1: vertex lo, 2: vertex hi, 0: edge

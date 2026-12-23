@@ -49,7 +49,7 @@ from ...geometry.snapping import Snapper
 # arrays, read once per geometry / transform change and shared by everything that needs them
 # (symmetry snapping, the mirror display, Contour); queries go through SourceIndex (BVH).
 
-_ARRAYS = {}            # object name -> (key, (V world, T, N))
+_ARRAYS = {}            # object name -> (key, (V world, T, N or None: not asked for yet))
 
 
 def _matrix_key(M):
@@ -64,22 +64,27 @@ def _content_version(obj, depsgraph=None):
     return source_query.CACHE.content_version(obj.name)
 
 
-def source_arrays(obj, depsgraph=None):
-    '''(V world (n, 3), T (m, 3), N (m, 3)) of the evaluated source, cached while it is unchanged.'''
-    from ...geometry import mirror_viz
+def source_arrays(obj, depsgraph=None, *, normals=True):
+    '''(V world (n, 3), T (m, 3), N (m, 3)) of the evaluated source, cached while it is unchanged; N
+    may be None without `normals`.'''
+    from ...geometry import contour_ops, mirror_viz
     key = (obj.session_uid, obj.data.as_pointer() if obj.data else 0, _matrix_key(obj.matrix_world),
            _content_version(obj, depsgraph))
     hit = _ARRAYS.get(obj.name)
-    if hit is not None and hit[0] == key: return hit[1]
-    dg = depsgraph or bpy.context.evaluated_depsgraph_get()
-    eobj = obj.evaluated_get(dg)
-    me = eobj.to_mesh()
-    try:
-        arrays = mirror_viz.mesh_arrays(me, obj.matrix_world)
-    finally:
-        eobj.to_mesh_clear()
-    _ARRAYS[obj.name] = (key, arrays)
-    return arrays
+    if hit is not None and hit[0] == key:
+        V, T, N = hit[1]
+    else:
+        dg = depsgraph or bpy.context.evaluated_depsgraph_get()
+        eobj = obj.evaluated_get(dg)
+        me = eobj.to_mesh()
+        try:
+            V, T = contour_ops.mesh_arrays(me, obj.matrix_world)
+        finally:
+            eobj.to_mesh_clear()
+        N = None
+    if normals and N is None: N = mirror_viz.triangle_normals(V, T)
+    _ARRAYS[obj.name] = (key, (V, T, N))
+    return V, T, N
 
 
 def source_arrays_key(obj):

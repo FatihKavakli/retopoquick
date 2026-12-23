@@ -317,5 +317,27 @@ class TestRefinementAndLoops(unittest.TestCase):
             C().section(self.s, 'NOPE', self.o, self.n, self.o)
 
 
+class TestNearPlane(unittest.TestCase):
+    def check(self, V, T):
+        s = C().Surface(V, T)
+        rng = np.random.default_rng(1)
+        for _ in range(20):
+            o, n = rng.uniform(-1, 1, 3), rng.normal(size=3)
+            n /= np.linalg.norm(n)
+            for dist in (0.0, 0.05, 5.0):
+                d = (V[T] - o) @ n
+                want = np.nonzero((d.min(axis=1) <= dist) & (d.max(axis=1) >= -dist))[0]
+                self.assertEqual(s.near_plane(o, n, dist).tolist(), want.tolist())
+
+    def test_same_triangles_as_brute_force(self):
+        V, T = to_arrays(cylinder(segments=48, rings=20))
+        self.check(V, T)
+        self.check(V, np.random.default_rng(2).permutation(T))
+
+    def test_empty_surface(self):
+        s = C().Surface(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64))
+        self.assertEqual(len(s.near_plane((0, 0, 0), (0, 0, 1), 1.0)), 0)
+
+
 if __name__ == '__main__':
     unittest.main()
